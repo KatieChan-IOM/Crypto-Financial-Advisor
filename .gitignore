@@ -8,6 +8,7 @@ data/*
 data/snapshots/*
 !data/snapshots/.gitkeep
 !data/snapshots/snapshot_manifest.json
+ledger.csv
 
 # Python
 __pycache__/
