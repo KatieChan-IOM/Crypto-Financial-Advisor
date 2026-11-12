@@ -1,0 +1,24 @@
+phase: prototype
+seed: 7
+fee_rate: 0.001
+slippage_enabled: true
+reward: differential_sharpe
+dsr_eta: 0.01
+device: cpu
+total_timesteps: 200000
+window:
+  data_start: "2017-08-17"
+  train_start: "2017-10-16"
+  train_end: "2019-05-01"
+  validation_start: "2019-05-01"
+  validation_end: "2019-08-01"
+  # Conservative earliest plausible test boundary; confirm against the frozen split.
+  test_start: "2019-08-01"
+ppo:
+  learning_rate: 0.0003
+  n_steps: 256
+  batch_size: 64
+  n_epochs: 10
+  gamma: 0.99
+  clip_range: 0.2
+  ent_coef: 0.01

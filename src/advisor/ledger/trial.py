@@ -1,0 +1,120 @@
+"""Append-only CSV recording for experiment trials."""
+
+from __future__ import annotations
+
+import csv
+import math
+import re
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Literal
+from uuid import uuid4
+
+TrialStatus = Literal["ok", "crashed", "aborted"]
+METRIC_FIELDS = (
+    "annualized_return",
+    "sharpe",
+    "sortino",
+    "max_drawdown",
+    "turnover",
+    "total_costs",
+    "time_in_market",
+)
+LEDGER_FIELDS = (
+    "run_id",
+    "timestamp_utc",
+    "git_commit",
+    "config_hash",
+    "seed",
+    "reward",
+    "phase",
+    "status",
+    *METRIC_FIELDS,
+    "error",
+)
+
+
+@dataclass(frozen=True)
+class TrialRecord:
+    git_commit: str
+    config_hash: str
+    seed: int
+    reward: str
+    phase: str
+    status: TrialStatus
+    run_id: str = ""
+    timestamp_utc: datetime | None = None
+    annualized_return: float | None = None
+    sharpe: float | None = None
+    sortino: float | None = None
+    max_drawdown: float | None = None
+    turnover: float | None = None
+    total_costs: float | None = None
+    time_in_market: float | None = None
+    error: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.git_commit.strip():
+            raise ValueError("git_commit must not be empty")
+        if not re.fullmatch(r"[0-9a-f]{64}", self.config_hash):
+            raise ValueError("config_hash must be a lowercase SHA-256 hex digest")
+        if type(self.seed) is not int or not 0 <= self.seed <= 2**32 - 1:
+            raise ValueError("seed must be between 0 and 2**32 - 1")
+        if self.status not in ("ok", "crashed", "aborted"):
+            raise ValueError(f"unsupported trial status: {self.status}")
+        if self.status == "crashed" and not self.error.strip():
+            raise ValueError("crashed trials must include an error description")
+        for field in METRIC_FIELDS:
+            value = getattr(self, field)
+            if value is not None and (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+            ):
+                raise ValueError(f"{field} must be finite when provided")
+        if self.timestamp_utc is not None and (
+            self.timestamp_utc.tzinfo is None
+            or self.timestamp_utc.utcoffset() is None
+        ):
+            raise ValueError("timestamp_utc must include a timezone")
+
+    def to_row(self) -> dict[str, object]:
+        timestamp = self.timestamp_utc or datetime.now(timezone.utc)
+        return {
+            "run_id": self.run_id or str(uuid4()),
+            "timestamp_utc": timestamp.astimezone(timezone.utc).isoformat(),
+            "git_commit": self.git_commit,
+            "config_hash": self.config_hash,
+            "seed": self.seed,
+            "reward": self.reward,
+            "phase": self.phase,
+            "status": self.status,
+            **{field: getattr(self, field) for field in METRIC_FIELDS},
+            "error": self.error,
+        }
+
+
+class TrialLedger:
+    """Append rows without replacing prior trial results."""
+
+    def __init__(self, path: str | Path = "ledger.csv") -> None:
+        self.path = Path(path)
+
+    def append(self, record: TrialRecord) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with self.path.open("a+", newline="", encoding="utf-8") as stream:
+            stream.seek(0, 2)
+            is_empty = stream.tell() == 0
+            writer = csv.DictWriter(stream, fieldnames=LEDGER_FIELDS)
+            if is_empty:
+                writer.writeheader()
+            else:
+                stream.seek(0)
+                existing_fields = next(csv.reader(stream), [])
+                if tuple(existing_fields) != LEDGER_FIELDS:
+                    raise ValueError(
+                        f"{self.path} has an unexpected trial-ledger header"
+                    )
+                stream.seek(0, 2)
+            writer.writerow(record.to_row())
