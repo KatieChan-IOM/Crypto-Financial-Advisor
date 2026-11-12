@@ -4,6 +4,10 @@
 # Data (raw and cached)
 data/*
 !data/.gitkeep
+!data/snapshots/
+data/snapshots/*
+!data/snapshots/.gitkeep
+!data/snapshots/snapshot_manifest.json
 
 # Python
 __pycache__/
@@ -23,3 +27,6 @@ runs/
 .DS_Store
 .vscode/
 .idea/
+
+# note
+todo.md
