@@ -1,3 +1,22 @@
 {
-  "snapshots": []
+  "snapshots": [
+    {
+      "file": "binance_1d_20261113.parquet",
+      "exchange": "binance",
+      "timeframe": "1d",
+      "symbols": [
+        "BTC/USDT",
+        "ETH/USDT"
+      ],
+      "date_range": {
+        "start": "2017-08-17",
+        "end": "2019-07-31"
+      },
+      "row_counts": {
+        "BTC/USDT": 714,
+        "ETH/USDT": 714
+      },
+      "sha256": "f1bc087dd7e899edaf3791cd066853d533ef1511d1de151c09a128c2513f5508"
+    }
+  ]
 }

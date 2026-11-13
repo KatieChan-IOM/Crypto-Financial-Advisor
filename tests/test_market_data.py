@@ -67,6 +67,11 @@ def test_validate_ohlcv_rejects_invalid_prices_and_negative_volume() -> None:
         validate_ohlcv(data)
 
     data = _sample_data()
+    data.loc[0, "close"] = 0.0
+    with pytest.raises(ValueError, match="OHLC prices must be positive"):
+        validate_ohlcv(data)
+
+    data = _sample_data()
     data.loc[0, "volume"] = -1.0
     with pytest.raises(ValueError, match="volume must be non-negative"):
         validate_ohlcv(data)
@@ -108,6 +113,28 @@ def test_fetch_symbol_paginates_and_excludes_end_date() -> None:
     assert [candle[0] for candle in result] == timestamps[:3]
     assert len(exchange.calls) == 2
     assert all((call[1], call[3]) == ("1d", 1000) for call in exchange.calls)
+
+
+def test_fetch_symbol_rejects_truncated_history() -> None:
+    start = date(2017, 8, 17)
+    end = date(2017, 8, 20)
+    timestamps = [
+        int(datetime(2017, 8, day, tzinfo=timezone.utc).timestamp() * 1000)
+        for day in (17, 18)
+    ]
+    candles = [
+        [timestamp, 10, 12, 9, 11, 1]
+        for timestamp in timestamps
+    ]
+
+    with pytest.raises(ValueError, match="does not end on 2017-08-19"):
+        _fetch_symbol(
+            FakeExchange(candles),
+            "BTC/USDT",
+            start,
+            end,
+            DataWindow("prototype", end),
+        )
 
 
 def test_fetch_binance_uses_rate_limiting_and_configured_window(monkeypatch) -> None:

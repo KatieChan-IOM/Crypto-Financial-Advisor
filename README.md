@@ -38,12 +38,15 @@ Fetch the configured historical window once and create its local Parquet snapsho
 python scripts\fetch_snapshot.py
 ```
 
-The fetcher excludes the configured `test_start` date. The snapshot is intentionally
-ignored by Git; its date range, per-symbol row counts, and SHA-256 are recorded in the
-tracked `data/snapshots/snapshot_manifest.json`. Experiments should use
+The fetcher excludes the configured `test_start` date and rejects incomplete daily
+history. The snapshot is intentionally ignored by Git; its date range, per-symbol row
+counts, and SHA-256 are recorded in the tracked `data/snapshots/snapshot_manifest.json`.
+Experiments should use
 `advisor.data.load_snapshot` to verify the manifest hash and enforce the prototype
 date guard. The EDA notebook at `notebooks\data_eda.ipynb` flags zero-volume and
 flat bars; these are retained in the data rather than silently dropped.
+Open the notebook in VS Code and select the project's `.venv` Python 3.15 kernel.
+The development dependencies include `ipykernel` for running it.
 
 All prototype trials—including failed and aborted trials—count toward the deflated-Sharpe trial count. The generated `ledger.csv` is append-only and intentionally not committed.
 

@@ -61,6 +61,12 @@ def _fetch_symbol(
         raise ValueError(
             f"Binance history for {symbol} does not start on {start.isoformat()}"
         )
+    expected_last_ms = end_ms - MILLISECONDS_PER_DAY
+    if max(int(candle[0]) for candle in candles) != expected_last_ms:
+        expected_last_date = (end - timedelta(days=1)).isoformat()
+        raise ValueError(
+            f"Binance history for {symbol} does not end on {expected_last_date}"
+        )
     return candles
 
 

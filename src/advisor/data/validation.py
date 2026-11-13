@@ -37,6 +37,8 @@ def validate_ohlcv(data: pd.DataFrame) -> None:
         raise ValueError("OHLCV fields must be numeric")
     if not np.isfinite(data[numeric_columns].to_numpy(dtype=float)).all():
         raise ValueError("OHLCV values must be finite")
+    if (data[list(PRICE_COLUMNS)] <= 0).any().any():
+        raise ValueError("OHLC prices must be positive")
     if not (data["high"] >= data[["open", "close"]].max(axis=1)).all():
         raise ValueError("high must be at least max(open, close)")
     if not (data["low"] <= data[["open", "close"]].min(axis=1)).all():
