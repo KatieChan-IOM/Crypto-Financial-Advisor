@@ -30,13 +30,20 @@ ruff check .
 pytest
 ```
 
-The prototype configuration is `configs/proto.yaml`. Its dates are starting estimates; confirm the fold boundaries against the frozen evaluation protocol before fetching or loading any data. The prototype data guard rejects requests on or after the configured `test_start`.
+The prototype configuration is `configs/proto.yaml`. The first two-year window starts
+on 17 August 2017, with the 60-day feature warm-up inside that window. Training uses
+16 October 2017 to 16 May 2019; validation uses 17 May to 16 August 2019. The
+prototype data guard rejects dates on or after the first test start, 17 August 2019.
+Consequently, the usable fitting period is shorter than two years.
 
 Fetch the configured historical window once and create its local Parquet snapshot with:
 
 ```powershell
 python scripts\fetch_snapshot.py
 ```
+
+For an additional snapshot on the same day, pass `--revision 2` (or a higher
+unused revision); existing snapshots are never overwritten.
 
 The fetcher excludes the configured `test_start` date and rejects incomplete daily
 history. The snapshot is intentionally ignored by Git; its date range, per-symbol row

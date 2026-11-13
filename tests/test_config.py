@@ -12,7 +12,10 @@ def test_loads_typed_config_and_stable_hash() -> None:
 
     assert config.phase == "prototype"
     assert config.device == "cpu"
-    assert config.window.test_start.isoformat() == "2019-08-01"
+    assert config.window.train_end.isoformat() == "2019-05-17"
+    assert config.window.validation_start == config.window.train_end
+    assert config.window.validation_end.isoformat() == "2019-08-17"
+    assert config.window.test_start == config.window.validation_end
     assert len(config.config_hash) == 64
     assert config.config_hash == load_config(CONFIG).config_hash
 

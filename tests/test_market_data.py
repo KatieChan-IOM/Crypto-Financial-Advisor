@@ -39,9 +39,12 @@ class FakeExchange:
     def load_markets(self):
         return self.markets
 
-    def fetch_ohlcv(self, symbol, timeframe, since, limit):
-        self.calls.append((symbol, timeframe, since, limit))
-        return [candle for candle in self.candles if candle[0] >= since][:2]
+    def fetch_ohlcv(self, symbol, timeframe, since, limit, params):
+        self.calls.append((symbol, timeframe, since, limit, params))
+        return [
+            candle for candle in self.candles
+            if since <= candle[0] <= params["until"]
+        ][:min(2, limit)]
 
 
 def test_validate_ohlcv_rejects_missing_days() -> None:
@@ -112,7 +115,9 @@ def test_fetch_symbol_paginates_and_excludes_end_date() -> None:
 
     assert [candle[0] for candle in result] == timestamps[:3]
     assert len(exchange.calls) == 2
-    assert all((call[1], call[3]) == ("1d", 1000) for call in exchange.calls)
+    assert [call[3] for call in exchange.calls] == [3, 1]
+    assert all(call[1] == "1d" for call in exchange.calls)
+    assert all(call[4] == {"until": timestamps[3] - 1} for call in exchange.calls)
 
 
 def test_fetch_symbol_rejects_truncated_history() -> None:
@@ -166,7 +171,22 @@ def test_fetch_binance_uses_rate_limiting_and_configured_window(monkeypatch) -> 
     assert len(data) == 6
     assert data["timestamp"].max() == pd.Timestamp("2017-08-19", tz="UTC")
     assert {call[1] for call in exchange.calls} == {"1d"}
-    assert {call[3] for call in exchange.calls} == {1000}
+    assert {call[3] for call in exchange.calls} == {1, 3}
+    assert all(call[4] == {"until": timestamps[3] - 1} for call in exchange.calls)
+
+
+def test_snapshot_revision_preserves_original(tmp_path) -> None:
+    data = _sample_data()
+    original = write_snapshot(data, tmp_path, date(2026, 11, 13))
+    original_bytes = original.read_bytes()
+    revised = write_snapshot(data, tmp_path, date(2026, 11, 13), revision=2)
+
+    assert revised.name == "binance_1d_20261113_2.parquet"
+    assert original.read_bytes() == original_bytes
+    with pytest.raises(FileExistsError, match="already exists"):
+        write_snapshot(data, tmp_path, date(2026, 11, 13), revision=2)
+    with pytest.raises(ValueError, match="revision"):
+        write_snapshot(data, tmp_path, date(2026, 11, 13), revision=1)
 
 
 def test_snapshot_is_hash_verified_and_guarded(tmp_path) -> None:

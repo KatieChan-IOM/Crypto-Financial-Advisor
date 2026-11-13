@@ -17,7 +17,8 @@ MILLISECONDS_PER_DAY = 86_400_000
 
 class OHLCVExchange(Protocol):
     def fetch_ohlcv(
-        self, symbol: str, timeframe: str, since: int, limit: int
+        self, symbol: str, timeframe: str, since: int, limit: int,
+        params: dict[str, int],
     ) -> Sequence[Sequence[float]]: ...
 
 
@@ -39,7 +40,13 @@ def _fetch_symbol(
 
     while cursor < end_ms:
         window.ensure_allowed(datetime.fromtimestamp(cursor / 1000, timezone.utc))
-        page = exchange.fetch_ohlcv(symbol, TIMEFRAME, cursor, PAGE_LIMIT)
+        remaining_days = (end_ms - cursor + MILLISECONDS_PER_DAY - 1) // (
+            MILLISECONDS_PER_DAY
+        )
+        page = exchange.fetch_ohlcv(
+            symbol, TIMEFRAME, cursor, min(PAGE_LIMIT, remaining_days),
+            {"until": end_ms - 1},
+        )
         if not page:
             break
         eligible = [

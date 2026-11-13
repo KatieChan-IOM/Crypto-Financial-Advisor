@@ -17,6 +17,24 @@
         "ETH/USDT": 714
       },
       "sha256": "f1bc087dd7e899edaf3791cd066853d533ef1511d1de151c09a128c2513f5508"
+    },
+    {
+      "file": "binance_1d_20261113_2.parquet",
+      "exchange": "binance",
+      "timeframe": "1d",
+      "symbols": [
+        "BTC/USDT",
+        "ETH/USDT"
+      ],
+      "date_range": {
+        "start": "2017-08-17",
+        "end": "2019-08-16"
+      },
+      "row_counts": {
+        "BTC/USDT": 730,
+        "ETH/USDT": 730
+      },
+      "sha256": "9af74955739a96e8c8d80d54b46155741415522b9d7384a08436a5062807a9d3"
     }
   ]
 }

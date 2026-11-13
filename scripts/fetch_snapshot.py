@@ -20,6 +20,9 @@ def main() -> None:
     parser.add_argument(
         "--snapshot-date", type=date.fromisoformat, default=date.today()
     )
+    parser.add_argument(
+        "--revision", type=int, help="distinguish another snapshot on the same date"
+    )
     args = parser.parse_args()
 
     config = load_config(args.config)
@@ -27,7 +30,10 @@ def main() -> None:
     data = fetch_binance_ohlcv(
         config.window.data_start, config.window.test_start, window
     )
-    snapshot = write_snapshot(data, ROOT / "data" / "snapshots", args.snapshot_date)
+    snapshot = write_snapshot(
+        data, ROOT / "data" / "snapshots", args.snapshot_date,
+        revision=args.revision,
+    )
     print(f"Snapshot written: {snapshot}")
 
 

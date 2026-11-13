@@ -57,12 +57,17 @@ def write_snapshot(
     data: pd.DataFrame,
     snapshot_dir: str | Path,
     snapshot_date: date,
+    *,
+    revision: int | None = None,
 ) -> Path:
     """Write a dated snapshot once and append its metadata to the manifest."""
+    if revision is not None and (type(revision) is not int or revision < 2):
+        raise ValueError("snapshot revision must be an integer of at least 2")
     validate_ohlcv(data)
     directory = Path(snapshot_dir)
     directory.mkdir(parents=True, exist_ok=True)
-    filename = f"binance_1d_{snapshot_date:%Y%m%d}.parquet"
+    suffix = f"_{revision}" if revision is not None else ""
+    filename = f"binance_1d_{snapshot_date:%Y%m%d}{suffix}.parquet"
     target = directory / filename
     manifest_path = directory / MANIFEST_NAME
     manifest = _read_manifest(manifest_path)
