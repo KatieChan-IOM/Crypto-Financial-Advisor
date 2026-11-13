@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools==75.6.0"]
+requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,24 +7,25 @@ name = "crypto-financial-advisor"
 version = "0.1.0"
 description = "A research prototype for active crypto portfolio management"
 readme = "README.md"
-requires-python = ">=3.11,<3.12"
+requires-python = ">=3.15"
 dependencies = [
-    "ccxt==4.4.50",
-    "gymnasium==1.0.0",
-    "numpy==1.26.4",
-    "pandas==2.2.3",
-    "pyarrow==18.1.0",
-    "PyYAML==6.0.2",
-    "scipy==1.14.1",
-    "stable-baselines3==2.4.1",
+    "ccxt==4.4.99",
+    "gymnasium==1.4.0",
+    "matplotlib==3.11.2",
+    "numpy==2.5.4",
+    "pandas==3.1.1",
+    "pyarrow==26.0.1",
+    "PyYAML==6.0.3",
+    "scipy==1.18.1",
+    "stable-baselines3==2.9.2",
     "tensorboard==2.18.0",
-    "torch==2.5.1+cpu",
+    "torch==2.15.0+cpu",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "pytest==8.3.4",
-    "ruff==0.8.4",
+    "pytest==9.2.0",
+    "ruff==0.17.5",
 ]
 
 [tool.setuptools.packages.find]
@@ -35,7 +36,7 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py311"
+target-version = "py315"
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]

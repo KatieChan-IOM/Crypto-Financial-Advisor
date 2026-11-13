@@ -1,0 +1,170 @@
+import sys
+from datetime import date, datetime, timezone
+from types import SimpleNamespace
+
+import pandas as pd
+import pytest
+
+from advisor.data.fetch import _fetch_symbol, fetch_binance_ohlcv
+from advisor.data.snapshot import load_snapshot, write_snapshot
+from advisor.data.validation import validate_ohlcv
+from advisor.data.window import DataWindow
+
+
+def _sample_data(days: int = 3) -> pd.DataFrame:
+    timestamps = pd.date_range("2017-08-17", periods=days, freq="D", tz="UTC")
+    records = []
+    for symbol in ("BTC/USDT", "ETH/USDT"):
+        for index, timestamp in enumerate(timestamps):
+            records.append(
+                {
+                    "timestamp": timestamp,
+                    "symbol": symbol,
+                    "open": 10.0 + index,
+                    "high": 12.0 + index,
+                    "low": 9.0 + index,
+                    "close": 11.0 + index,
+                    "volume": 1.0,
+                }
+            )
+    return pd.DataFrame(records)
+
+
+class FakeExchange:
+    def __init__(self, candles):
+        self.candles = candles
+        self.calls = []
+        self.markets = {"BTC/USDT": {}, "ETH/USDT": {}}
+
+    def load_markets(self):
+        return self.markets
+
+    def fetch_ohlcv(self, symbol, timeframe, since, limit):
+        self.calls.append((symbol, timeframe, since, limit))
+        return [candle for candle in self.candles if candle[0] >= since][:2]
+
+
+def test_validate_ohlcv_rejects_missing_days() -> None:
+    data = _sample_data()
+    data = data[data["timestamp"] != pd.Timestamp("2017-08-18", tz="UTC")]
+
+    with pytest.raises(ValueError, match="missing daily bars"):
+        validate_ohlcv(data)
+
+
+def test_validate_ohlcv_requires_utc_midnight_candles() -> None:
+    data = _sample_data()
+    data["timestamp"] += pd.Timedelta(hours=1)
+
+    with pytest.raises(ValueError, match="UTC midnight"):
+        validate_ohlcv(data)
+
+
+def test_validate_ohlcv_rejects_invalid_prices_and_negative_volume() -> None:
+    data = _sample_data()
+    data.loc[0, "high"] = 1.0
+    with pytest.raises(ValueError, match="high must be at least"):
+        validate_ohlcv(data)
+
+    data = _sample_data()
+    data.loc[0, "volume"] = -1.0
+    with pytest.raises(ValueError, match="volume must be non-negative"):
+        validate_ohlcv(data)
+
+
+def test_validate_ohlcv_rejects_duplicate_and_unaligned_timestamps() -> None:
+    data = _sample_data()
+    with pytest.raises(ValueError, match="duplicate timestamps"):
+        validate_ohlcv(pd.concat([data, data.iloc[[0]]], ignore_index=True))
+
+    data = _sample_data()
+    eth = data["symbol"] == "ETH/USDT"
+    data.loc[eth, "timestamp"] += pd.Timedelta(days=1)
+    with pytest.raises(ValueError, match="aligned"):
+        validate_ohlcv(data)
+
+
+def test_fetch_symbol_paginates_and_excludes_end_date() -> None:
+    start = date(2017, 8, 17)
+    end = date(2017, 8, 20)
+    timestamps = [
+        int(datetime(2017, 8, day, tzinfo=timezone.utc).timestamp() * 1000)
+        for day in range(17, 21)
+    ]
+    candles = [
+        [timestamp, 10, 12, 9, 11, 1]
+        for timestamp in timestamps
+    ]
+    exchange = FakeExchange(candles)
+
+    result = _fetch_symbol(
+        exchange,
+        "BTC/USDT",
+        start,
+        end,
+        DataWindow("prototype", date(2017, 8, 20)),
+    )
+
+    assert [candle[0] for candle in result] == timestamps[:3]
+    assert len(exchange.calls) == 2
+    assert all((call[1], call[3]) == ("1d", 1000) for call in exchange.calls)
+
+
+def test_fetch_binance_uses_rate_limiting_and_configured_window(monkeypatch) -> None:
+    start = date(2017, 8, 17)
+    end = date(2017, 8, 20)
+    timestamps = [
+        int(datetime(2017, 8, day, tzinfo=timezone.utc).timestamp() * 1000)
+        for day in range(17, 21)
+    ]
+    candles = [
+        [timestamp, 10, 12, 9, 11, 1]
+        for timestamp in timestamps
+    ]
+    exchange = FakeExchange(candles)
+    options = []
+    monkeypatch.setitem(
+        sys.modules,
+        "ccxt",
+        SimpleNamespace(binance=lambda settings: options.append(settings) or exchange),
+    )
+
+    data = fetch_binance_ohlcv(
+        start,
+        end,
+        DataWindow("prototype", end),
+    )
+
+    assert options == [{"enableRateLimit": True}]
+    assert len(data) == 6
+    assert data["timestamp"].max() == pd.Timestamp("2017-08-19", tz="UTC")
+    assert {call[1] for call in exchange.calls} == {"1d"}
+    assert {call[3] for call in exchange.calls} == {1000}
+
+
+def test_snapshot_is_hash_verified_and_guarded(tmp_path) -> None:
+    data = _sample_data()
+    snapshot = write_snapshot(data, tmp_path, date(2026, 11, 13))
+    manifest_path = tmp_path / "snapshot_manifest.json"
+    window = DataWindow("prototype", date(2017, 8, 20))
+
+    loaded = load_snapshot(snapshot, manifest_path, window)
+
+    pd.testing.assert_frame_equal(loaded, data)
+    with pytest.raises(FileExistsError, match="already exists"):
+        write_snapshot(data, tmp_path, date(2026, 11, 13))
+
+    with pytest.raises(ValueError, match="test boundary"):
+        load_snapshot(
+            snapshot,
+            manifest_path,
+            DataWindow("prototype", date(2017, 8, 19)),
+        )
+
+    snapshot.write_bytes(snapshot.read_bytes() + b"tampered")
+    with pytest.raises(ValueError, match="SHA-256"):
+        load_snapshot(
+            snapshot,
+            manifest_path,
+            DataWindow("prototype", date(2017, 8, 20)),
+        )

@@ -3,7 +3,7 @@
 Advisor bot for active crypto portfolio management
 
 ## Status
-Phase 0: project setup
+Phase 1: data pipeline (in progress)
 
 ## Aim
 To design, build and evaluate an advisor bot for active crypto portfolio management that non-technical users can easily interact with,
@@ -11,15 +11,19 @@ and to test whether its recommendations improve on simple baselines.
 
 ## Setup
 
-Requires Python 3.11. From the repository root, create and activate a virtual environment, then install the project and development tools:
+Requires Python 3.15. From the repository root, create and activate a virtual environment, then install the project and development tools:
 
 ```powershell
-py -3.11 -m venv .venv
+py -3.15 -m venv .venv
 .\.venv\Scripts\Activate.ps1
+$env:PYYAML_FORCE_LIBYAML = "0"
 python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu -e ".[dev]"
+Remove-Item Env:PYYAML_FORCE_LIBYAML
 ```
 
-The PyTorch dependency is pinned to its CPU-only wheel. Run checks with:
+The PyTorch dependency is pinned to its CPU-only wheel. The environment variable
+selects PyYAML's pure-Python implementation on Windows, where PyYAML does not yet
+publish a Python 3.15 wheel. Run checks with:
 
 ```powershell
 ruff check .
@@ -27,6 +31,19 @@ pytest
 ```
 
 The prototype configuration is `configs/proto.yaml`. Its dates are starting estimates; confirm the fold boundaries against the frozen evaluation protocol before fetching or loading any data. The prototype data guard rejects requests on or after the configured `test_start`.
+
+Fetch the configured historical window once and create its local Parquet snapshot with:
+
+```powershell
+python scripts\fetch_snapshot.py
+```
+
+The fetcher excludes the configured `test_start` date. The snapshot is intentionally
+ignored by Git; its date range, per-symbol row counts, and SHA-256 are recorded in the
+tracked `data/snapshots/snapshot_manifest.json`. Experiments should use
+`advisor.data.load_snapshot` to verify the manifest hash and enforce the prototype
+date guard. The EDA notebook at `notebooks\data_eda.ipynb` flags zero-volume and
+flat bars; these are retained in the data rather than silently dropped.
 
 All prototype trials—including failed and aborted trials—count toward the deflated-Sharpe trial count. The generated `ledger.csv` is append-only and intentionally not committed.
 
