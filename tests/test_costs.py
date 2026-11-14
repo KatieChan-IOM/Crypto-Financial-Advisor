@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -38,6 +40,45 @@ def test_spread_at_t_ignores_later_bars():
     until_t = corwin_schultz_spread(high.iloc[:3], low.iloc[:3])
 
     pd.testing.assert_series_equal(full.iloc[:3], until_t)
+
+
+def _scalar_reference(highs, lows, window):
+    """Corwin-Schultz (2012) written with plain ``math``, one day at a time.
+
+    Equations 7, 9, 10 and 14 of the paper, kept deliberately independent of
+    the vectorised pandas implementation under test.
+    """
+    k = 3 - 2 * math.sqrt(2)
+    daily = []
+    for t in range(1, len(highs)):
+        beta = (
+            math.log(highs[t] / lows[t]) ** 2
+            + math.log(highs[t - 1] / lows[t - 1]) ** 2
+        )
+        gamma = (
+            math.log(max(highs[t], highs[t - 1]) / min(lows[t], lows[t - 1]))
+            ** 2
+        )
+        alpha = (math.sqrt(2 * beta) - math.sqrt(beta)) / k - math.sqrt(
+            gamma / k
+        )
+        daily.append(2 * (math.exp(alpha) - 1) / (1 + math.exp(alpha)))
+    smoothed = [
+        max(0.0, sum(daily[i - window + 1 : i + 1]) / window)
+        for i in range(window - 1, len(daily))
+    ]
+    return smoothed
+
+
+@pytest.mark.parametrize("window", [1, 5, 30])
+def test_vectorised_spread_matches_a_scalar_reference(window):
+    high, low = _random_bars(120)
+
+    expected = _scalar_reference(high.tolist(), low.tolist(), window)
+    actual = corwin_schultz_spread(high, low, window).dropna().to_numpy()
+
+    assert len(actual) == len(expected)
+    assert actual == pytest.approx(expected, rel=1e-9, abs=1e-12)
 
 
 def test_spread_rejects_inverted_bars():

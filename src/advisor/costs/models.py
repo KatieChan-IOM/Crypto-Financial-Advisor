@@ -55,7 +55,7 @@ def corwin_schultz_spread(
         raise ValueError("window must be a positive integer")
     if (high < low).any() or (low <= 0).any():
         raise ValueError("high and low must be positive with high >= low")
-    log_range = np.log(high / low)
+    log_range = (high / low).transform(np.log)
     beta = log_range**2 + log_range.shift(1) ** 2
     two_day_range = np.log(high.rolling(2).max() / low.rolling(2).min())
     gamma = two_day_range**2
