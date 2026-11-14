@@ -13,6 +13,8 @@ from typing import Literal
 import yaml
 
 RewardType = Literal["differential_sharpe", "volatility_penalized_return"]
+SlippageModel = Literal["none", "fixed_bps", "corwin_schultz"]
+SLIPPAGE_MODELS = ("none", "fixed_bps", "corwin_schultz")
 
 
 @dataclass(frozen=True)
@@ -93,7 +95,9 @@ class ExperimentConfig:
     phase: Literal["prototype"]
     seed: int
     fee_rate: float
-    slippage_enabled: bool
+    slippage_model: SlippageModel
+    slippage_bps: float
+    slippage_window: int
     reward: RewardType
     dsr_eta: float
     device: Literal["cpu"]
@@ -106,8 +110,18 @@ class ExperimentConfig:
             raise ValueError("phase must be 'prototype'")
         if type(self.seed) is not int or not 0 <= self.seed <= 2**32 - 1:
             raise ValueError("seed must be between 0 and 2**32 - 1")
-        if not isinstance(self.slippage_enabled, bool):
-            raise TypeError("slippage_enabled must be a boolean")
+        if self.slippage_model not in SLIPPAGE_MODELS:
+            raise ValueError(
+                f"unsupported slippage model: {self.slippage_model}"
+            )
+        if isinstance(self.slippage_bps, bool) or not isinstance(
+            self.slippage_bps, (int, float)
+        ):
+            raise TypeError("slippage_bps must be numeric")
+        if not math.isfinite(self.slippage_bps) or self.slippage_bps < 0:
+            raise ValueError("slippage_bps must be non-negative and finite")
+        if type(self.slippage_window) is not int or self.slippage_window < 1:
+            raise ValueError("slippage_window must be a positive integer")
         if isinstance(self.fee_rate, bool) or not isinstance(
             self.fee_rate, (int, float)
         ):
@@ -181,7 +195,9 @@ def load_config(path: str | Path) -> ExperimentConfig:
         "phase",
         "seed",
         "fee_rate",
-        "slippage_enabled",
+        "slippage_model",
+        "slippage_bps",
+        "slippage_window",
         "reward",
         "dsr_eta",
         "device",
@@ -227,7 +243,9 @@ def load_config(path: str | Path) -> ExperimentConfig:
         phase=root["phase"],
         seed=root["seed"],
         fee_rate=root["fee_rate"],
-        slippage_enabled=root["slippage_enabled"],
+        slippage_model=root["slippage_model"],
+        slippage_bps=root["slippage_bps"],
+        slippage_window=root["slippage_window"],
         reward=root["reward"],
         dsr_eta=root["dsr_eta"],
         device=root["device"],

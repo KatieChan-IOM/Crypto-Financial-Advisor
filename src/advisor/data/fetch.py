@@ -99,6 +99,8 @@ def fetch_binance_ohlcv(
     The exclusive end lets callers use the configured test-start date without
     requesting any candle in the test block.
     """
+    if type(start) is not date or type(end) is not date:
+        raise TypeError("fetch interval boundaries must be dates")
     if start >= end:
         raise ValueError("start must be earlier than end")
     window.ensure_allowed(start)
