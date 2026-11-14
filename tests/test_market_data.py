@@ -162,7 +162,8 @@ def test_fetch_binance_uses_rate_limiting_and_configured_window(
         sys.modules,
         "ccxt",
         SimpleNamespace(
-            binance=lambda settings: options.append(settings) or exchange
+            binance=lambda settings: options.append(settings) or exchange,
+            NetworkError=ConnectionError,
         ),
     )
 

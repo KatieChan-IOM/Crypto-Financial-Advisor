@@ -15,6 +15,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from filelock import FileLock
 
+from advisor.config import ExperimentConfig
 from advisor.data.validation import MARKET_SYMBOLS, validate_ohlcv
 from advisor.data.window import DataWindow
 
@@ -224,3 +225,43 @@ def load_snapshot(
         )
     window.ensure_allowed(data["timestamp"].tolist())
     return data
+
+
+def load_configured_snapshot(
+    config: ExperimentConfig, snapshot_dir: str | Path
+) -> pd.DataFrame:
+    """Load the snapshot pinned by ``config.snapshot_file``.
+
+    The data is verified against the manifest in ``snapshot_dir`` and must
+    cover ``[window.data_start, window.test_start)``. Because the config hash
+    includes the file name, a hash identifies the exact frozen data used.
+    """
+    directory = Path(snapshot_dir)
+    return load_snapshot(
+        directory / config.snapshot_file,
+        directory / MANIFEST_NAME,
+        DataWindow(config.phase, config.window.test_start),
+        start=config.window.data_start,
+        end=config.window.test_start,
+    )
+
+
+def select_dates(frame: pd.DataFrame, start: date, end: date) -> pd.DataFrame:
+    """Rows with UTC date in ``[start, end)``.
+
+    Works on OHLCV data (``timestamp`` column) and on feature frames
+    (``DatetimeIndex``), so each training or validation slice is explicit.
+    """
+    if type(start) is not date or type(end) is not date:
+        raise TypeError("selection boundaries must be dates")
+    if start >= end:
+        raise ValueError("selection start must be earlier than end")
+    if "timestamp" in frame.columns:
+        timestamps = pd.DatetimeIndex(frame["timestamp"])
+    elif isinstance(frame.index, pd.DatetimeIndex):
+        timestamps = frame.index
+    else:
+        raise ValueError("frame needs a timestamp column or DatetimeIndex")
+    lower = pd.Timestamp(start, tz="UTC")
+    upper = pd.Timestamp(end, tz="UTC")
+    return frame[(timestamps >= lower) & (timestamps < upper)]

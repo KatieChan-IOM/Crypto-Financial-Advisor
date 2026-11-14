@@ -5,11 +5,11 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from advisor.config import WARMUP_DAYS
 from advisor.data.validation import MARKET_SYMBOLS, validate_ohlcv
 
 RETURN_WINDOWS = (1, 5, 20, 60)
 ROLLING_WINDOW = 20
-WARMUP_DAYS = 60
 FEATURE_NAMES = (
     *(f"ret_{n}d" for n in RETURN_WINDOWS),
     "vol_20d",
@@ -48,7 +48,7 @@ def compute_features(data: pd.DataFrame) -> pd.DataFrame:
     for symbol in MARKET_SYMBOLS:
         coin = data[data["symbol"] == symbol].set_index("timestamp")
         coin = coin.sort_index()
-        log_close = np.log(coin["close"])
+        log_close = coin["close"].transform(np.log)
         prefix = _prefix(symbol)
         for window in RETURN_WINDOWS:
             columns[f"{prefix}_ret_{window}d"] = log_close.diff(window)
@@ -56,9 +56,10 @@ def compute_features(data: pd.DataFrame) -> pd.DataFrame:
             log_close.diff().rolling(ROLLING_WINDOW).std()
         )
         with np.errstate(divide="ignore", invalid="ignore"):
-            columns[f"{prefix}_volume_change"] = np.log(
+            volume_ratio = (
                 coin["volume"] / coin["volume"].rolling(ROLLING_WINDOW).mean()
             )
+            columns[f"{prefix}_volume_change"] = volume_ratio.transform(np.log)
 
     features = pd.DataFrame(columns)[feature_columns()].iloc[WARMUP_DAYS:]
     if not np.isfinite(features.to_numpy()).all():

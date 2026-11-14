@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Protocol, Sequence
+from time import sleep
+from typing import Callable, Protocol, Sequence
 
 import pandas as pd
 
@@ -13,6 +14,8 @@ from advisor.data.window import DataWindow
 TIMEFRAME = "1d"
 PAGE_LIMIT = 1000
 MILLISECONDS_PER_DAY = 86_400_000
+MAX_ATTEMPTS = 5
+BACKOFF_SECONDS = 1.0
 
 
 class OHLCVExchange(Protocol):
@@ -26,12 +29,36 @@ class OHLCVExchange(Protocol):
     ) -> Sequence[Sequence[float]]: ...
 
 
+def _fetch_page_with_retry(
+    exchange: OHLCVExchange,
+    symbol: str,
+    since: int,
+    limit: int,
+    params: dict[str, int],
+    retry_on: tuple[type[BaseException], ...],
+    pause: Callable[[float], None],
+) -> Sequence[Sequence[float]]:
+    """Fetch one page, retrying transient errors with exponential backoff."""
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        try:
+            return exchange.fetch_ohlcv(
+                symbol, TIMEFRAME, since, limit, params
+            )
+        except retry_on:
+            if attempt == MAX_ATTEMPTS:
+                raise
+            pause(BACKOFF_SECONDS * 2 ** (attempt - 1))
+    raise AssertionError("unreachable")
+
+
 def _fetch_symbol(
     exchange: OHLCVExchange,
     symbol: str,
     start: date,
     end: date,
     window: DataWindow,
+    retry_on: tuple[type[BaseException], ...] = (),
+    pause: Callable[[float], None] = sleep,
 ) -> list[Sequence[float]]:
     start_ms = int(
         datetime.combine(start, time.min, tzinfo=timezone.utc).timestamp()
@@ -50,12 +77,14 @@ def _fetch_symbol(
         remaining_days = (end_ms - cursor + MILLISECONDS_PER_DAY - 1) // (
             MILLISECONDS_PER_DAY
         )
-        page = exchange.fetch_ohlcv(
+        page = _fetch_page_with_retry(
+            exchange,
             symbol,
-            TIMEFRAME,
             cursor,
             min(PAGE_LIMIT, remaining_days),
             {"until": end_ms - 1},
+            retry_on,
+            pause,
         )
         if not page:
             break
@@ -97,7 +126,9 @@ def fetch_binance_ohlcv(
     """Fetch BTC/ETH daily candles for ``[start, end)`` in UTC.
 
     The exclusive end lets callers use the configured test-start date without
-    requesting any candle in the test block.
+    requesting any candle in the test block. ``volume`` is Binance's volume in
+    the base asset (BTC or ETH), not in USDT. Transient ccxt network errors
+    are retried with exponential backoff before the fetch fails.
     """
     if type(start) is not date or type(end) is not date:
         raise TypeError("fetch interval boundaries must be dates")
@@ -114,7 +145,14 @@ def fetch_binance_ohlcv(
     for symbol in MARKET_SYMBOLS:
         if symbol not in exchange.markets:
             raise ValueError(f"{symbol} is not available on Binance")
-        for candle in _fetch_symbol(exchange, symbol, start, end, window):
+        for candle in _fetch_symbol(
+            exchange,
+            symbol,
+            start,
+            end,
+            window,
+            retry_on=(ccxt.NetworkError,),
+        ):
             timestamp, open_, high, low, close, volume = candle
             result.append(
                 {
