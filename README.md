@@ -27,8 +27,12 @@ publish a Python 3.15 wheel. Run checks with:
 
 ```powershell
 ruff check .
+ruff format --check src tests scripts
 pytest
 ```
+
+This Python codebase follows a 79-character line limit; Ruff checks naming, whitespace,
+and formatting in CI.
 
 The prototype configuration is `configs/proto.yaml`. The first two-year window starts
 on 17 August 2017, with the 60-day feature warm-up inside that window. Training uses
@@ -54,8 +58,11 @@ explicitly selected for version control.
 Experiments should use `advisor.data.load_snapshot`, passing the required `start`
 and exclusive `end` dates as well as a `DataWindow`. The loader checks the hash,
 timestamp metadata and required coverage before reading market rows, then validates
-the data. Snapshot writers use a shared local file lock; keep the lock file in place
-and do not modify the manifest or snapshot files outside this writer while it runs.
+the data. The dates specify minimum coverage, not a filter: the loader returns the
+whole snapshot. Explicitly select each training or validation interval before
+fitting or evaluating to avoid mixing the two. Snapshot writers use a shared local
+file lock; keep the lock file in place and do not modify the manifest or snapshot
+files outside this writer while it runs.
 The EDA notebook at `notebooks\data_eda.ipynb` flags zero-volume and flat bars;
 these are retained in the data rather than silently dropped.
 Open the notebook in VS Code and select the project's `.venv` Python 3.15 kernel.

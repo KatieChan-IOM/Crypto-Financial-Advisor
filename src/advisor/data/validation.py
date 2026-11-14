@@ -5,7 +5,15 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-OHLCV_COLUMNS = ("timestamp", "symbol", "open", "high", "low", "close", "volume")
+OHLCV_COLUMNS = (
+    "timestamp",
+    "symbol",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+)
 MARKET_SYMBOLS = ("BTC/USDT", "ETH/USDT")
 PRICE_COLUMNS = ("open", "high", "low", "close")
 
@@ -14,14 +22,17 @@ def validate_ohlcv(data: pd.DataFrame) -> None:
     """Raise ``ValueError`` when daily BTC/ETH OHLCV data is invalid."""
     missing_columns = set(OHLCV_COLUMNS) - set(data.columns)
     if missing_columns:
-        raise ValueError(f"OHLCV data is missing columns: {sorted(missing_columns)}")
+        raise ValueError(
+            f"OHLCV data is missing columns: {sorted(missing_columns)}"
+        )
     if data.empty:
         raise ValueError("OHLCV data must not be empty")
     if data[list(OHLCV_COLUMNS)].isna().any().any():
         raise ValueError("OHLCV data must not contain missing values")
-    if not isinstance(data["timestamp"].dtype, pd.DatetimeTZDtype) or str(
-        data["timestamp"].dt.tz
-    ) != "UTC":
+    if (
+        not isinstance(data["timestamp"].dtype, pd.DatetimeTZDtype)
+        or str(data["timestamp"].dt.tz) != "UTC"
+    ):
         raise ValueError("timestamps must use UTC")
     if not data["timestamp"].eq(data["timestamp"].dt.normalize()).all():
         raise ValueError("daily timestamps must be at UTC midnight")
@@ -32,7 +43,8 @@ def validate_ohlcv(data: pd.DataFrame) -> None:
 
     numeric_columns = [*PRICE_COLUMNS, "volume"]
     if not all(
-        pd.api.types.is_numeric_dtype(data[column]) for column in numeric_columns
+        pd.api.types.is_numeric_dtype(data[column])
+        for column in numeric_columns
     ):
         raise ValueError("OHLCV fields must be numeric")
     if not np.isfinite(data[numeric_columns].to_numpy(dtype=float)).all():

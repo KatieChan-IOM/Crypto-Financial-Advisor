@@ -16,12 +16,16 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=ROOT / "configs" / "proto.yaml")
+    parser.add_argument(
+        "--config", type=Path, default=ROOT / "configs" / "proto.yaml"
+    )
     parser.add_argument(
         "--snapshot-date", type=date.fromisoformat, default=date.today()
     )
     parser.add_argument(
-        "--revision", type=int, help="distinguish another snapshot on the same date"
+        "--revision",
+        type=int,
+        help="distinguish another snapshot on the same date",
     )
     args = parser.parse_args()
 
@@ -31,7 +35,9 @@ def main() -> None:
         config.window.data_start, config.window.test_start, window
     )
     snapshot = write_snapshot(
-        data, ROOT / "data" / "snapshots", args.snapshot_date,
+        data,
+        ROOT / "data" / "snapshots",
+        args.snapshot_date,
         revision=args.revision,
     )
     print(f"Snapshot written: {snapshot}")

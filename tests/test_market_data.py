@@ -3,16 +3,17 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from pathlib import Path
-from threading import Event
+from threading import Event, local
 from types import SimpleNamespace
 
 import pandas as pd
 import pytest
 from filelock import FileLock
 
+import advisor.data.snapshot as snapshot_module
 from advisor.config import load_config
 from advisor.data.fetch import _fetch_symbol, fetch_binance_ohlcv
-from advisor.data.snapshot import LOCK_NAME, load_snapshot, sha256_file, write_snapshot
+from advisor.data.snapshot import load_snapshot, sha256_file, write_snapshot
 from advisor.data.validation import validate_ohlcv
 from advisor.data.window import DataWindow
 
@@ -48,9 +49,10 @@ class FakeExchange:
     def fetch_ohlcv(self, symbol, timeframe, since, limit, params):
         self.calls.append((symbol, timeframe, since, limit, params))
         return [
-            candle for candle in self.candles
+            candle
+            for candle in self.candles
             if since <= candle[0] <= params["until"]
-        ][:min(2, limit)]
+        ][: min(2, limit)]
 
 
 def test_validate_ohlcv_rejects_missing_days() -> None:
@@ -105,10 +107,7 @@ def test_fetch_symbol_paginates_and_excludes_end_date() -> None:
         int(datetime(2017, 8, day, tzinfo=timezone.utc).timestamp() * 1000)
         for day in range(17, 21)
     ]
-    candles = [
-        [timestamp, 10, 12, 9, 11, 1]
-        for timestamp in timestamps
-    ]
+    candles = [[timestamp, 10, 12, 9, 11, 1] for timestamp in timestamps]
     exchange = FakeExchange(candles)
 
     result = _fetch_symbol(
@@ -123,7 +122,9 @@ def test_fetch_symbol_paginates_and_excludes_end_date() -> None:
     assert len(exchange.calls) == 2
     assert [call[3] for call in exchange.calls] == [3, 1]
     assert all(call[1] == "1d" for call in exchange.calls)
-    assert all(call[4] == {"until": timestamps[3] - 1} for call in exchange.calls)
+    assert all(
+        call[4] == {"until": timestamps[3] - 1} for call in exchange.calls
+    )
 
 
 def test_fetch_symbol_rejects_truncated_history() -> None:
@@ -133,10 +134,7 @@ def test_fetch_symbol_rejects_truncated_history() -> None:
         int(datetime(2017, 8, day, tzinfo=timezone.utc).timestamp() * 1000)
         for day in (17, 18)
     ]
-    candles = [
-        [timestamp, 10, 12, 9, 11, 1]
-        for timestamp in timestamps
-    ]
+    candles = [[timestamp, 10, 12, 9, 11, 1] for timestamp in timestamps]
 
     with pytest.raises(ValueError, match="does not end on 2017-08-19"):
         _fetch_symbol(
@@ -148,23 +146,24 @@ def test_fetch_symbol_rejects_truncated_history() -> None:
         )
 
 
-def test_fetch_binance_uses_rate_limiting_and_configured_window(monkeypatch) -> None:
+def test_fetch_binance_uses_rate_limiting_and_configured_window(
+    monkeypatch,
+) -> None:
     start = date(2017, 8, 17)
     end = date(2017, 8, 20)
     timestamps = [
         int(datetime(2017, 8, day, tzinfo=timezone.utc).timestamp() * 1000)
         for day in range(17, 21)
     ]
-    candles = [
-        [timestamp, 10, 12, 9, 11, 1]
-        for timestamp in timestamps
-    ]
+    candles = [[timestamp, 10, 12, 9, 11, 1] for timestamp in timestamps]
     exchange = FakeExchange(candles)
     options = []
     monkeypatch.setitem(
         sys.modules,
         "ccxt",
-        SimpleNamespace(binance=lambda settings: options.append(settings) or exchange),
+        SimpleNamespace(
+            binance=lambda settings: options.append(settings) or exchange
+        ),
     )
 
     data = fetch_binance_ohlcv(
@@ -178,7 +177,9 @@ def test_fetch_binance_uses_rate_limiting_and_configured_window(monkeypatch) -> 
     assert data["timestamp"].max() == pd.Timestamp("2017-08-19", tz="UTC")
     assert {call[1] for call in exchange.calls} == {"1d"}
     assert {call[3] for call in exchange.calls} == {1, 3}
-    assert all(call[4] == {"until": timestamps[3] - 1} for call in exchange.calls)
+    assert all(
+        call[4] == {"until": timestamps[3] - 1} for call in exchange.calls
+    )
 
 
 def test_snapshot_revision_preserves_original(tmp_path) -> None:
@@ -202,7 +203,11 @@ def test_snapshot_is_hash_verified_and_guarded(tmp_path) -> None:
     window = DataWindow("prototype", date(2017, 8, 20))
 
     loaded = load_snapshot(
-        snapshot, manifest_path, window, start=date(2017, 8, 17), end=date(2017, 8, 20)
+        snapshot,
+        manifest_path,
+        window,
+        start=date(2017, 8, 17),
+        end=date(2017, 8, 20),
     )
 
     pd.testing.assert_frame_equal(loaded, data)
@@ -229,7 +234,26 @@ def test_snapshot_is_hash_verified_and_guarded(tmp_path) -> None:
         )
 
 
-def test_guard_checks_metadata_before_loading_rows(tmp_path, monkeypatch) -> None:
+def test_snapshot_interval_requires_coverage_but_returns_all_rows(
+    tmp_path,
+) -> None:
+    data = _sample_data()
+    snapshot = write_snapshot(data, tmp_path, date(2026, 11, 13))
+
+    loaded = load_snapshot(
+        snapshot,
+        tmp_path / "snapshot_manifest.json",
+        DataWindow("prototype", date(2017, 8, 20)),
+        start=date(2017, 8, 18),
+        end=date(2017, 8, 19),
+    )
+
+    pd.testing.assert_frame_equal(loaded, data)
+
+
+def test_guard_checks_metadata_before_loading_rows(
+    tmp_path, monkeypatch
+) -> None:
     snapshot = write_snapshot(_sample_data(), tmp_path, date(2026, 11, 13))
     manifest_path = tmp_path / "snapshot_manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -252,19 +276,26 @@ def test_guard_checks_metadata_before_loading_rows(tmp_path, monkeypatch) -> Non
 
 @pytest.mark.parametrize(
     ("start", "end"),
-    [(date(2017, 8, 16), date(2017, 8, 20)),
-     (date(2017, 8, 17), date(2017, 8, 21))],
+    [
+        (date(2017, 8, 16), date(2017, 8, 20)),
+        (date(2017, 8, 17), date(2017, 8, 21)),
+    ],
 )
 def test_snapshot_rejects_incomplete_coverage(tmp_path, start, end) -> None:
     snapshot = write_snapshot(_sample_data(), tmp_path, date(2026, 11, 13))
     with pytest.raises(ValueError, match="does not cover requested interval"):
         load_snapshot(
-            snapshot, tmp_path / "snapshot_manifest.json",
-            DataWindow("prototype", date(2017, 8, 21)), start=start, end=end,
+            snapshot,
+            tmp_path / "snapshot_manifest.json",
+            DataWindow("prototype", date(2017, 8, 21)),
+            start=start,
+            end=end,
         )
 
 
-def test_snapshot_rejects_missing_timestamp_statistics(tmp_path, monkeypatch) -> None:
+def test_snapshot_rejects_missing_timestamp_statistics(
+    tmp_path, monkeypatch
+) -> None:
     data = _sample_data()
     snapshot = write_snapshot(data, tmp_path, date(2026, 11, 13))
     data.to_parquet(snapshot, index=False, write_statistics=False)
@@ -274,37 +305,69 @@ def test_snapshot_rejects_missing_timestamp_statistics(tmp_path, monkeypatch) ->
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
     def reject_read(*args, **kwargs):
-        pytest.fail("Parquet rows must not be loaded without timestamp statistics")
+        pytest.fail(
+            "Parquet rows must not be loaded without timestamp statistics"
+        )
 
     monkeypatch.setattr(pd, "read_parquet", reject_read)
     with pytest.raises(ValueError, match="timestamp statistics"):
         load_snapshot(
-            snapshot, manifest_path,
+            snapshot,
+            manifest_path,
             DataWindow("prototype", date(2017, 8, 20)),
-            start=date(2017, 8, 17), end=date(2017, 8, 20),
+            start=date(2017, 8, 17),
+            end=date(2017, 8, 20),
         )
 
 
-def test_concurrent_snapshot_writes_preserve_both_manifest_entries(tmp_path) -> None:
-    started = Event()
+def test_concurrent_snapshot_writes_preserve_both_manifest_entries(
+    tmp_path, monkeypatch
+) -> None:
+    first_at_update = Event()
+    release_first = Event()
+    second_at_lock = Event()
+    writer = local()
     data = _sample_data()
+    atomic_write = snapshot_module._atomic_json_write
+
+    class ObservedFileLock(FileLock):
+        def acquire(self, *args, **kwargs):
+            if getattr(writer, "revision", None) == 3:
+                second_at_lock.set()
+            return super().acquire(*args, **kwargs)
+
+    def pause_first_update(path, value):
+        if writer.revision == 2:
+            first_at_update.set()
+            if not release_first.wait(timeout=30):
+                raise TimeoutError("first writer was not released")
+        atomic_write(path, value)
 
     def write(revision):
-        started.set()
-        return write_snapshot(data, tmp_path, date(2026, 11, 13), revision=revision)
+        writer.revision = revision
+        return write_snapshot(
+            data, tmp_path, date(2026, 11, 13), revision=revision
+        )
 
+    monkeypatch.setattr(snapshot_module, "FileLock", ObservedFileLock)
+    monkeypatch.setattr(
+        snapshot_module, "_atomic_json_write", pause_first_update
+    )
     with ThreadPoolExecutor(max_workers=2) as pool:
-        with FileLock(tmp_path / LOCK_NAME):
-            first = pool.submit(write, 2)
-            assert started.wait(timeout=10)
+        first = pool.submit(write, 2)
+        try:
+            assert first_at_update.wait(timeout=10)
+            second = pool.submit(write, 3)
+            assert second_at_lock.wait(timeout=10)
             with pytest.raises(TimeoutError):
-                first.result(timeout=0.5)
-        second = pool.submit(write, 3)
+                second.result(timeout=0.5)
+        finally:
+            release_first.set()
         paths = {first.result(timeout=30).name, second.result(timeout=30).name}
 
-    manifest = json.loads((tmp_path / "snapshot_manifest.json").read_text(
-        encoding="utf-8"
-    ))
+    manifest = json.loads(
+        (tmp_path / "snapshot_manifest.json").read_text(encoding="utf-8")
+    )
     assert {entry["file"] for entry in manifest["snapshots"]} == paths
 
 
@@ -312,13 +375,17 @@ def test_committed_snapshot_files_match_manifest() -> None:
     root = Path(__file__).resolve().parents[1]
     directory = root / "data" / "snapshots"
     manifest_path = directory / "snapshot_manifest.json"
-    entries = json.loads(manifest_path.read_text(encoding="utf-8"))["snapshots"]
+    entries = json.loads(manifest_path.read_text(encoding="utf-8"))[
+        "snapshots"
+    ]
     assert entries
     for entry in entries:
         assert sha256_file(directory / entry["file"]) == entry["sha256"]
     config = load_config(root / "configs" / "proto.yaml")
     load_snapshot(
-        directory / entries[-1]["file"], manifest_path,
+        directory / entries[-1]["file"],
+        manifest_path,
         DataWindow(config.phase, config.window.test_start),
-        start=config.window.data_start, end=config.window.validation_end,
+        start=config.window.data_start,
+        end=config.window.validation_end,
     )

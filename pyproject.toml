@@ -37,8 +37,8 @@ where = ["src"]
 testpaths = ["tests"]
 
 [tool.ruff]
-line-length = 88
+line-length = 79
 target-version = "py315"
 
 [tool.ruff.lint]
-select = ["E", "F", "I"]
+select = ["E", "E501", "F", "I", "N", "W"]

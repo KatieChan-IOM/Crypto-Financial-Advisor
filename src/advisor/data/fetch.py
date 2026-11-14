@@ -17,7 +17,11 @@ MILLISECONDS_PER_DAY = 86_400_000
 
 class OHLCVExchange(Protocol):
     def fetch_ohlcv(
-        self, symbol: str, timeframe: str, since: int, limit: int,
+        self,
+        symbol: str,
+        timeframe: str,
+        since: int,
+        limit: int,
         params: dict[str, int],
     ) -> Sequence[Sequence[float]]: ...
 
@@ -30,7 +34,8 @@ def _fetch_symbol(
     window: DataWindow,
 ) -> list[Sequence[float]]:
     start_ms = int(
-        datetime.combine(start, time.min, tzinfo=timezone.utc).timestamp() * 1000
+        datetime.combine(start, time.min, tzinfo=timezone.utc).timestamp()
+        * 1000
     )
     end_ms = int(
         datetime.combine(end, time.min, tzinfo=timezone.utc).timestamp() * 1000
@@ -39,40 +44,47 @@ def _fetch_symbol(
     candles: list[Sequence[float]] = []
 
     while cursor < end_ms:
-        window.ensure_allowed(datetime.fromtimestamp(cursor / 1000, timezone.utc))
+        window.ensure_allowed(
+            datetime.fromtimestamp(cursor / 1000, timezone.utc)
+        )
         remaining_days = (end_ms - cursor + MILLISECONDS_PER_DAY - 1) // (
             MILLISECONDS_PER_DAY
         )
         page = exchange.fetch_ohlcv(
-            symbol, TIMEFRAME, cursor, min(PAGE_LIMIT, remaining_days),
+            symbol,
+            TIMEFRAME,
+            cursor,
+            min(PAGE_LIMIT, remaining_days),
             {"until": end_ms - 1},
         )
         if not page:
             break
         eligible = [
-            candle
-            for candle in page
-            if cursor <= int(candle[0]) < end_ms
+            candle for candle in page if cursor <= int(candle[0]) < end_ms
         ]
         if not eligible:
             break
         candles.extend(eligible)
         next_cursor = int(eligible[-1][0]) + MILLISECONDS_PER_DAY
         if next_cursor <= cursor:
-            raise RuntimeError(f"Binance pagination did not advance for {symbol}")
+            raise RuntimeError(
+                f"Binance pagination did not advance for {symbol}"
+            )
         cursor = next_cursor
 
     if not candles:
         raise ValueError(f"Binance returned no daily candles for {symbol}")
     if min(int(candle[0]) for candle in candles) != start_ms:
         raise ValueError(
-            f"Binance history for {symbol} does not start on {start.isoformat()}"
+            f"Binance history for {symbol} does not start on "
+            f"{start.isoformat()}"
         )
     expected_last_ms = end_ms - MILLISECONDS_PER_DAY
     if max(int(candle[0]) for candle in candles) != expected_last_ms:
         expected_last_date = (end - timedelta(days=1)).isoformat()
         raise ValueError(
-            f"Binance history for {symbol} does not end on {expected_last_date}"
+            f"Binance history for {symbol} does not end on "
+            f"{expected_last_date}"
         )
     return candles
 
@@ -118,5 +130,3 @@ def fetch_binance_ohlcv(
     data = data.sort_values(["timestamp", "symbol"], ignore_index=True)
     validate_ohlcv(data)
     return data
-
-
