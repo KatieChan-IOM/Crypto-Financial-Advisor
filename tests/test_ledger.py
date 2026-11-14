@@ -1,9 +1,19 @@
 import csv
+import re
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event, Thread
 
 import pytest
+from filelock import FileLock
 
-from advisor.ledger.trial import LEDGER_FIELDS, TrialLedger, TrialRecord
+from advisor.ledger.trial import (
+    LEDGER_FIELDS,
+    TrialLedger,
+    TrialRecord,
+    git_revision,
+)
 
 HASH = "a" * 64
 
@@ -71,3 +81,70 @@ def test_crashed_trial_requires_an_error_description() -> None:
             phase="prototype",
             status="crashed",
         )
+
+
+def _record(seed: int = 7) -> TrialRecord:
+    return TrialRecord(
+        git_commit="abc123",
+        config_hash=HASH,
+        seed=seed,
+        reward="differential_sharpe",
+        phase="prototype",
+        status="ok",
+    )
+
+
+def test_append_waits_for_the_ledger_lock(tmp_path: Path) -> None:
+    path = tmp_path / "ledger.csv"
+    done = Event()
+
+    def append() -> None:
+        TrialLedger(path).append(_record())
+        done.set()
+
+    with FileLock(tmp_path / ".ledger.csv.lock"):
+        worker = Thread(target=append)
+        worker.start()
+        assert not done.wait(0.5)
+    worker.join(timeout=10)
+
+    assert done.is_set()
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 2
+
+
+def test_parallel_appends_keep_one_header_and_every_row(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "ledger.csv"
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(
+            pool.map(lambda s: TrialLedger(path).append(_record(s)), range(40))
+        )
+
+    with path.open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    assert sorted(int(row["seed"]) for row in rows) == list(range(40))
+    assert path.read_text(encoding="utf-8").count("run_id") == 1
+
+
+def test_git_revision_flags_uncommitted_changes(tmp_path: Path) -> None:
+    def git(*args: str) -> None:
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+            cwd=tmp_path,
+            check=True,
+            capture_output=True,
+        )
+
+    git("init")
+    (tmp_path / "a.txt").write_text("1", encoding="utf-8")
+    git("add", ".")
+    git("commit", "-m", "init")
+
+    clean = git_revision(tmp_path)
+    (tmp_path / "a.txt").write_text("2", encoding="utf-8")
+    dirty = git_revision(tmp_path)
+
+    assert re.fullmatch(r"[0-9a-f]{40}", clean)
+    assert dirty == f"{clean}+dirty"

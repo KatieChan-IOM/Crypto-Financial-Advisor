@@ -11,6 +11,9 @@ data/snapshots/*
 !data/snapshots/binance_1d_20261113.parquet
 !data/snapshots/binance_1d_20261113_2.parquet
 ledger.csv
+.ledger.csv.lock
+.coverage
+.mypy_cache/
 
 # Python
 __pycache__/

@@ -5,11 +5,14 @@ from __future__ import annotations
 import csv
 import math
 import re
+import subprocess
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
+
+from filelock import FileLock
 
 TrialStatus = Literal["ok", "crashed", "aborted"]
 METRIC_FIELDS = (
@@ -99,15 +102,44 @@ class TrialRecord:
         }
 
 
+def git_revision(repo: str | Path = ".") -> str:
+    """Current commit hash, suffixed ``+dirty`` if the tree has changes.
+
+    A trial run from uncommitted code cannot be reproduced from its hash
+    alone, so the ledger records that explicitly.
+    """
+
+    def run(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(repo), *args],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+
+    commit = run("rev-parse", "HEAD")
+    return f"{commit}+dirty" if run("status", "--porcelain") else commit
+
+
 class TrialLedger:
-    """Append rows without replacing prior trial results."""
+    """Append rows without replacing prior trial results.
+
+    Appends are serialised with a file lock so parallel seeds cannot
+    interleave rows or write the header twice.
+    """
 
     def __init__(self, path: str | Path = "ledger.csv") -> None:
         self.path = Path(path)
 
     def append(self, record: TrialRecord) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a+", newline="", encoding="utf-8") as stream:
+        lock = FileLock(
+            self.path.with_name(f".{self.path.name}.lock"), timeout=30
+        )
+        with (
+            lock,
+            self.path.open("a+", newline="", encoding="utf-8") as stream,
+        ):
             stream.seek(0, 2)
             is_empty = stream.tell() == 0
             writer = csv.DictWriter(stream, fieldnames=LEDGER_FIELDS)
