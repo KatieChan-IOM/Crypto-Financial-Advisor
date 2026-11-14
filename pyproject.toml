@@ -26,8 +26,12 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "ipykernel==7.4.0",
+    "mypy==2.4.1",
+    "pandas-stubs==3.1.0.261029",
     "pytest==9.2.0",
+    "pytest-cov==7.1.0",
     "ruff==0.17.5",
+    "types-PyYAML==6.0.12.20261113",
 ]
 
 [tool.setuptools.packages.find]
@@ -35,6 +39,15 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.mypy]
+files = ["src"]
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+# These dependencies publish no type information.
+module = ["ccxt", "ccxt.*", "pyarrow", "pyarrow.*"]
+ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 79

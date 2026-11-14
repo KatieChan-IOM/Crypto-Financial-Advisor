@@ -19,5 +19,7 @@ jobs:
         run: ruff check .
       - name: Check formatting
         run: ruff format --check src tests scripts
+      - name: Type check
+        run: mypy
       - name: Test
-        run: pytest
+        run: pytest --cov=advisor --cov-report=term-missing --cov-fail-under=85
