@@ -1,12 +1,18 @@
+import json
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
+from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 
 import pandas as pd
 import pytest
+from filelock import FileLock
 
+from advisor.config import load_config
 from advisor.data.fetch import _fetch_symbol, fetch_binance_ohlcv
-from advisor.data.snapshot import load_snapshot, write_snapshot
+from advisor.data.snapshot import LOCK_NAME, load_snapshot, sha256_file, write_snapshot
 from advisor.data.validation import validate_ohlcv
 from advisor.data.window import DataWindow
 
@@ -195,7 +201,9 @@ def test_snapshot_is_hash_verified_and_guarded(tmp_path) -> None:
     manifest_path = tmp_path / "snapshot_manifest.json"
     window = DataWindow("prototype", date(2017, 8, 20))
 
-    loaded = load_snapshot(snapshot, manifest_path, window)
+    loaded = load_snapshot(
+        snapshot, manifest_path, window, start=date(2017, 8, 17), end=date(2017, 8, 20)
+    )
 
     pd.testing.assert_frame_equal(loaded, data)
     with pytest.raises(FileExistsError, match="already exists"):
@@ -206,6 +214,8 @@ def test_snapshot_is_hash_verified_and_guarded(tmp_path) -> None:
             snapshot,
             manifest_path,
             DataWindow("prototype", date(2017, 8, 19)),
+            start=date(2017, 8, 17),
+            end=date(2017, 8, 19),
         )
 
     snapshot.write_bytes(snapshot.read_bytes() + b"tampered")
@@ -214,4 +224,101 @@ def test_snapshot_is_hash_verified_and_guarded(tmp_path) -> None:
             snapshot,
             manifest_path,
             DataWindow("prototype", date(2017, 8, 20)),
+            start=date(2017, 8, 17),
+            end=date(2017, 8, 20),
         )
+
+
+def test_guard_checks_metadata_before_loading_rows(tmp_path, monkeypatch) -> None:
+    snapshot = write_snapshot(_sample_data(), tmp_path, date(2026, 11, 13))
+    manifest_path = tmp_path / "snapshot_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["snapshots"][0]["date_range"]["end"] = "2017-08-18"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def reject_read(*args, **kwargs):
+        pytest.fail("Parquet rows must not be loaded before the guard")
+
+    monkeypatch.setattr(pd, "read_parquet", reject_read)
+    with pytest.raises(ValueError, match="test boundary"):
+        load_snapshot(
+            snapshot,
+            manifest_path,
+            DataWindow("prototype", date(2017, 8, 19)),
+            start=date(2017, 8, 17),
+            end=date(2017, 8, 19),
+        )
+
+
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [(date(2017, 8, 16), date(2017, 8, 20)),
+     (date(2017, 8, 17), date(2017, 8, 21))],
+)
+def test_snapshot_rejects_incomplete_coverage(tmp_path, start, end) -> None:
+    snapshot = write_snapshot(_sample_data(), tmp_path, date(2026, 11, 13))
+    with pytest.raises(ValueError, match="does not cover requested interval"):
+        load_snapshot(
+            snapshot, tmp_path / "snapshot_manifest.json",
+            DataWindow("prototype", date(2017, 8, 21)), start=start, end=end,
+        )
+
+
+def test_snapshot_rejects_missing_timestamp_statistics(tmp_path, monkeypatch) -> None:
+    data = _sample_data()
+    snapshot = write_snapshot(data, tmp_path, date(2026, 11, 13))
+    data.to_parquet(snapshot, index=False, write_statistics=False)
+    manifest_path = tmp_path / "snapshot_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["snapshots"][0]["sha256"] = sha256_file(snapshot)
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def reject_read(*args, **kwargs):
+        pytest.fail("Parquet rows must not be loaded without timestamp statistics")
+
+    monkeypatch.setattr(pd, "read_parquet", reject_read)
+    with pytest.raises(ValueError, match="timestamp statistics"):
+        load_snapshot(
+            snapshot, manifest_path,
+            DataWindow("prototype", date(2017, 8, 20)),
+            start=date(2017, 8, 17), end=date(2017, 8, 20),
+        )
+
+
+def test_concurrent_snapshot_writes_preserve_both_manifest_entries(tmp_path) -> None:
+    started = Event()
+    data = _sample_data()
+
+    def write(revision):
+        started.set()
+        return write_snapshot(data, tmp_path, date(2026, 11, 13), revision=revision)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        with FileLock(tmp_path / LOCK_NAME):
+            first = pool.submit(write, 2)
+            assert started.wait(timeout=10)
+            with pytest.raises(TimeoutError):
+                first.result(timeout=0.5)
+        second = pool.submit(write, 3)
+        paths = {first.result(timeout=30).name, second.result(timeout=30).name}
+
+    manifest = json.loads((tmp_path / "snapshot_manifest.json").read_text(
+        encoding="utf-8"
+    ))
+    assert {entry["file"] for entry in manifest["snapshots"]} == paths
+
+
+def test_committed_snapshot_files_match_manifest() -> None:
+    root = Path(__file__).resolve().parents[1]
+    directory = root / "data" / "snapshots"
+    manifest_path = directory / "snapshot_manifest.json"
+    entries = json.loads(manifest_path.read_text(encoding="utf-8"))["snapshots"]
+    assert entries
+    for entry in entries:
+        assert sha256_file(directory / entry["file"]) == entry["sha256"]
+    config = load_config(root / "configs" / "proto.yaml")
+    load_snapshot(
+        directory / entries[-1]["file"], manifest_path,
+        DataWindow(config.phase, config.window.test_start),
+        start=config.window.data_start, end=config.window.validation_end,
+    )

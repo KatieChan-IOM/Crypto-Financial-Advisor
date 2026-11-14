@@ -8,6 +8,8 @@ data/*
 data/snapshots/*
 !data/snapshots/.gitkeep
 !data/snapshots/snapshot_manifest.json
+!data/snapshots/binance_1d_20261113.parquet
+!data/snapshots/binance_1d_20261113_2.parquet
 ledger.csv
 
 # Python

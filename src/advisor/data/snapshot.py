@@ -6,16 +6,20 @@ import hashlib
 import json
 import os
 import tempfile
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
+from filelock import FileLock
 
 from advisor.data.validation import MARKET_SYMBOLS, validate_ohlcv
 from advisor.data.window import DataWindow
 
 MANIFEST_NAME = "snapshot_manifest.json"
+LOCK_NAME = ".snapshot_manifest.lock"
 
 
 def sha256_file(path: str | Path) -> str:
@@ -70,44 +74,45 @@ def write_snapshot(
     filename = f"binance_1d_{snapshot_date:%Y%m%d}{suffix}.parquet"
     target = directory / filename
     manifest_path = directory / MANIFEST_NAME
-    manifest = _read_manifest(manifest_path)
-    if target.exists() or any(
-        entry.get("file") == filename for entry in manifest["snapshots"]
-    ):
-        raise FileExistsError(f"snapshot already exists: {target}")
+    with FileLock(directory / LOCK_NAME, timeout=30):
+        manifest = _read_manifest(manifest_path)
+        if target.exists() or any(
+            entry.get("file") == filename for entry in manifest["snapshots"]
+        ):
+            raise FileExistsError(f"snapshot already exists: {target}")
 
-    handle, temporary_name = tempfile.mkstemp(
-        dir=directory, prefix=f".{filename}.", suffix=".parquet"
-    )
-    os.close(handle)
-    temporary_path = Path(temporary_name)
-    target_written = False
-    try:
-        data.to_parquet(temporary_path, index=False)
-        entry = {
-            "file": filename,
-            "exchange": "binance",
-            "timeframe": "1d",
-            "symbols": list(MARKET_SYMBOLS),
-            "date_range": {
-                "start": data["timestamp"].min().date().isoformat(),
-                "end": data["timestamp"].max().date().isoformat(),
-            },
-            "row_counts": {
-                symbol: int((data["symbol"] == symbol).sum())
-                for symbol in MARKET_SYMBOLS
-            },
-            "sha256": sha256_file(temporary_path),
-        }
-        os.replace(temporary_path, target)
-        target_written = True
-        manifest["snapshots"].append(entry)
-        _atomic_json_write(manifest_path, manifest)
-    except Exception:
-        temporary_path.unlink(missing_ok=True)
-        if target_written:
-            target.unlink(missing_ok=True)
-        raise
+        handle, temporary_name = tempfile.mkstemp(
+            dir=directory, prefix=f".{filename}.", suffix=".parquet"
+        )
+        os.close(handle)
+        temporary_path = Path(temporary_name)
+        target_written = False
+        try:
+            data.to_parquet(temporary_path, index=False)
+            entry = {
+                "file": filename,
+                "exchange": "binance",
+                "timeframe": "1d",
+                "symbols": list(MARKET_SYMBOLS),
+                "date_range": {
+                    "start": data["timestamp"].min().date().isoformat(),
+                    "end": data["timestamp"].max().date().isoformat(),
+                },
+                "row_counts": {
+                    symbol: int((data["symbol"] == symbol).sum())
+                    for symbol in MARKET_SYMBOLS
+                },
+                "sha256": sha256_file(temporary_path),
+            }
+            os.replace(temporary_path, target)
+            target_written = True
+            manifest["snapshots"].append(entry)
+            _atomic_json_write(manifest_path, manifest)
+        except Exception:
+            temporary_path.unlink(missing_ok=True)
+            if target_written:
+                target.unlink(missing_ok=True)
+            raise
     return target
 
 
@@ -115,8 +120,17 @@ def load_snapshot(
     snapshot_path: str | Path,
     manifest_path: str | Path,
     window: DataWindow,
+    *,
+    start: date,
+    end: date,
 ) -> pd.DataFrame:
-    """Load a frozen snapshot after verifying its manifest hash and date guard."""
+    """Load a verified snapshot covering the requested interval ``[start, end)``."""
+    if type(start) is not date or type(end) is not date:
+        raise TypeError("snapshot interval boundaries must be dates")
+    if start >= end:
+        raise ValueError("snapshot interval start must be earlier than end")
+    window.ensure_allowed(start)
+    window.ensure_allowed(end - timedelta(days=1))
     snapshot = Path(snapshot_path)
     manifest = _read_manifest(Path(manifest_path))
     entry = next(
@@ -129,9 +143,44 @@ def load_snapshot(
     )
     if entry is None:
         raise ValueError(f"snapshot is not recorded in the manifest: {snapshot.name}")
+
     actual_hash = sha256_file(snapshot)
     if actual_hash != entry.get("sha256"):
         raise ValueError(f"snapshot SHA-256 does not match manifest: {snapshot}")
+
+    parquet = pq.ParquetFile(snapshot)
+    timestamp_index = parquet.schema_arrow.get_field_index("timestamp")
+    if timestamp_index < 0:
+        raise ValueError(f"snapshot must have one timestamp column: {snapshot}")
+    timestamp_type = parquet.schema_arrow.field(timestamp_index).type
+    if not pa.types.is_timestamp(timestamp_type) or timestamp_type.tz != "UTC":
+        raise ValueError(f"snapshot timestamps must use UTC: {snapshot}")
+    if parquet.metadata.num_row_groups == 0:
+        raise ValueError(f"snapshot has no row groups: {snapshot}")
+    physical_indices = [
+        i for i in range(parquet.metadata.num_columns)
+        if parquet.metadata.row_group(0).column(i).path_in_schema == "timestamp"
+    ]
+    if len(physical_indices) != 1:
+        raise ValueError(f"snapshot must have one timestamp column: {snapshot}")
+    physical_index = physical_indices[0]
+    bounds = []
+    for index in range(parquet.metadata.num_row_groups):
+        column = parquet.metadata.row_group(index).column(physical_index)
+        stats = column.statistics
+        if stats is None or not stats.has_min_max or stats.null_count != 0:
+            raise ValueError(
+                f"snapshot needs complete timestamp statistics: {snapshot}"
+            )
+        window.ensure_allowed([stats.min, stats.max])
+        bounds.append((stats.min.date(), stats.max.date()))
+    first = min(bound[0] for bound in bounds)
+    last = max(bound[1] for bound in bounds)
+    expected_range = {"start": first.isoformat(), "end": last.isoformat()}
+    if entry.get("date_range") != expected_range:
+        raise ValueError(f"snapshot date range does not match manifest: {snapshot}")
+    if first > start or last < end - timedelta(days=1):
+        raise ValueError(f"snapshot does not cover requested interval: {snapshot}")
 
     data = pd.read_parquet(snapshot)
     validate_ohlcv(data)
@@ -140,11 +189,11 @@ def load_snapshot(
     }
     if entry.get("row_counts") != expected_counts:
         raise ValueError(f"snapshot row counts do not match manifest: {snapshot}")
-    expected_range = {
+    actual_range = {
         "start": data["timestamp"].min().date().isoformat(),
         "end": data["timestamp"].max().date().isoformat(),
     }
-    if entry.get("date_range") != expected_range:
+    if actual_range != expected_range:
         raise ValueError(f"snapshot date range does not match manifest: {snapshot}")
     window.ensure_allowed(data["timestamp"].tolist())
     return data
