@@ -11,11 +11,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.15"
           cache: pip
       - name: Install project
         run: python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu -e ".[dev]"
       - name: Lint
         run: ruff check .
+      - name: Check formatting
+        run: ruff format --check src tests scripts
       - name: Test
         run: pytest

@@ -44,7 +44,11 @@ class DataWindow:
             raise TypeError("test_start must be a date")
 
     def ensure_allowed(
-        self, requested_dates: date | datetime | str | Iterable[date | datetime | str]
+        self,
+        requested_dates: date
+        | datetime
+        | str
+        | Iterable[date | datetime | str],
     ) -> None:
         """Raise if a prototype loader requests any test-block date."""
         if self.phase != "prototype":
@@ -58,6 +62,7 @@ class DataWindow:
             requested_date = _as_utc_date(value)
             if requested_date >= self.test_start:
                 raise ValueError(
-                    f"prototype data request {requested_date.isoformat()} is on "
-                    f"or after the test boundary {self.test_start.isoformat()}"
+                    f"prototype data request {requested_date.isoformat()} "
+                    f"is on or after the test boundary "
+                    f"{self.test_start.isoformat()}"
                 )

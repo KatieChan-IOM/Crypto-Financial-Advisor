@@ -9,11 +9,10 @@ total_timesteps: 200000
 window:
   data_start: "2017-08-17"
   train_start: "2017-10-16"
-  train_end: "2019-05-01"
-  validation_start: "2019-05-01"
-  validation_end: "2019-08-01"
-  # Conservative earliest plausible test boundary; confirm against the frozen split.
-  test_start: "2019-08-01"
+  train_end: "2019-05-17"
+  validation_start: "2019-05-17"
+  validation_end: "2019-08-17"
+  test_start: "2019-08-17"
 ppo:
   learning_rate: 0.0003
   n_steps: 256

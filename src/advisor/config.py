@@ -71,11 +71,15 @@ class PPOConfig:
             type(value) is not int
             for value in (self.n_steps, self.batch_size, self.n_epochs)
         ):
-            raise TypeError("PPO step, batch, and epoch counts must be integers")
+            raise TypeError(
+                "PPO step, batch, and epoch counts must be integers"
+            )
         if not math.isfinite(self.learning_rate) or self.learning_rate <= 0:
             raise ValueError("ppo.learning_rate must be positive and finite")
         if min(self.n_steps, self.batch_size, self.n_epochs) <= 0:
-            raise ValueError("PPO step, batch, and epoch counts must be positive")
+            raise ValueError(
+                "PPO step, batch, and epoch counts must be positive"
+            )
         if not 0 < self.gamma <= 1:
             raise ValueError("ppo.gamma must be in (0, 1]")
         if not math.isfinite(self.clip_range) or self.clip_range <= 0:
@@ -162,7 +166,9 @@ def _parse_date(value: object, field: str) -> date:
         try:
             return date.fromisoformat(value)
         except ValueError as exc:
-            raise ValueError(f"{field} must be an ISO date (YYYY-MM-DD)") from exc
+            raise ValueError(
+                f"{field} must be an ISO date (YYYY-MM-DD)"
+            ) from exc
     raise ValueError(f"{field} must be an ISO date (YYYY-MM-DD)")
 
 

@@ -58,13 +58,17 @@ class TrialRecord:
         if not self.git_commit.strip():
             raise ValueError("git_commit must not be empty")
         if not re.fullmatch(r"[0-9a-f]{64}", self.config_hash):
-            raise ValueError("config_hash must be a lowercase SHA-256 hex digest")
+            raise ValueError(
+                "config_hash must be a lowercase SHA-256 hex digest"
+            )
         if type(self.seed) is not int or not 0 <= self.seed <= 2**32 - 1:
             raise ValueError("seed must be between 0 and 2**32 - 1")
         if self.status not in ("ok", "crashed", "aborted"):
             raise ValueError(f"unsupported trial status: {self.status}")
         if self.status == "crashed" and not self.error.strip():
-            raise ValueError("crashed trials must include an error description")
+            raise ValueError(
+                "crashed trials must include an error description"
+            )
         for field in METRIC_FIELDS:
             value = getattr(self, field)
             if value is not None and (
