@@ -6,15 +6,18 @@ import hashlib
 import json
 import math
 from dataclasses import asdict, dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import yaml
 
 RewardType = Literal["differential_sharpe", "volatility_penalized_return"]
 SlippageModel = Literal["none", "fixed_bps", "corwin_schultz"]
 SLIPPAGE_MODELS = ("none", "fixed_bps", "corwin_schultz")
+# Leading bars dropped by the features; covers the longest feature look-back
+# (60-day return) and the longest allowed slippage window.
+WARMUP_DAYS = 60
 
 
 @dataclass(frozen=True)
@@ -46,6 +49,13 @@ class WindowConfig:
             <= self.test_start
         ):
             raise ValueError("window dates must be ordered without overlap")
+        first_usable = self.data_start + timedelta(days=WARMUP_DAYS)
+        if self.train_start < first_usable:
+            raise ValueError(
+                f"train_start must be at least {WARMUP_DAYS} days after "
+                f"data_start ({first_usable.isoformat()}) to cover the "
+                "feature warm-up"
+            )
 
 
 @dataclass(frozen=True)
@@ -94,6 +104,7 @@ class PPOConfig:
 class ExperimentConfig:
     phase: Literal["prototype"]
     seed: int
+    snapshot_file: str
     fee_rate: float
     slippage_model: SlippageModel
     slippage_bps: float
@@ -120,14 +131,26 @@ class ExperimentConfig:
             raise TypeError("slippage_bps must be numeric")
         if not math.isfinite(self.slippage_bps) or self.slippage_bps < 0:
             raise ValueError("slippage_bps must be non-negative and finite")
-        if type(self.slippage_window) is not int or self.slippage_window < 1:
-            raise ValueError("slippage_window must be a positive integer")
+        if (
+            type(self.slippage_window) is not int
+            or not 1 <= self.slippage_window <= WARMUP_DAYS
+        ):
+            raise ValueError(
+                f"slippage_window must be an integer from 1 to {WARMUP_DAYS} "
+                "so its estimate is defined after the feature warm-up"
+            )
         if isinstance(self.fee_rate, bool) or not isinstance(
             self.fee_rate, (int, float)
         ):
             raise TypeError("fee_rate must be numeric")
-        if not math.isfinite(self.fee_rate) or self.fee_rate < 0:
-            raise ValueError("fee_rate must be non-negative and finite")
+        if (
+            not isinstance(self.snapshot_file, str)
+            or Path(self.snapshot_file).name != self.snapshot_file
+            or not self.snapshot_file.endswith(".parquet")
+        ):
+            raise ValueError("snapshot_file must be a .parquet file name")
+        if not math.isfinite(self.fee_rate) or not 0 <= self.fee_rate < 1:
+            raise ValueError("fee_rate must be in [0, 1)")
         if self.reward not in (
             "differential_sharpe",
             "volatility_penalized_return",
@@ -157,7 +180,11 @@ class ExperimentConfig:
 
 def _require_keys(
     value: object, expected: set[str], section: str
-) -> dict[str, object]:
+) -> dict[str, Any]:
+    """Return the mapping if it has exactly the expected keys.
+
+    Values stay untyped here; each dataclass validates its own fields.
+    """
     if not isinstance(value, dict):
         raise ValueError(f"{section} must be a mapping")
     actual = set(value)
@@ -194,6 +221,7 @@ def load_config(path: str | Path) -> ExperimentConfig:
     root_keys = {
         "phase",
         "seed",
+        "snapshot_file",
         "fee_rate",
         "slippage_model",
         "slippage_bps",
@@ -242,6 +270,7 @@ def load_config(path: str | Path) -> ExperimentConfig:
     return ExperimentConfig(
         phase=root["phase"],
         seed=root["seed"],
+        snapshot_file=root["snapshot_file"],
         fee_rate=root["fee_rate"],
         slippage_model=root["slippage_model"],
         slippage_bps=root["slippage_bps"],

@@ -47,6 +47,44 @@ def test_slippage_model_is_validated_and_part_of_the_hash(
         load_config(variant("slippage_bps: 5", "slippage_bps: -1"))
 
 
+def test_inconsistent_windows_and_inputs_are_rejected(tmp_path: Path) -> None:
+    def variant(old: str, new: str) -> Path:
+        text = CONFIG.read_text(encoding="utf-8")
+        assert old in text
+        path = tmp_path / f"{abs(hash(new))}.yaml"
+        path.write_text(text.replace(old, new), encoding="utf-8")
+        return path
+
+    # A slippage window longer than the warm-up leaves NaN rates in training.
+    with pytest.raises(ValueError, match="from 1 to 60"):
+        load_config(variant("slippage_window: 30", "slippage_window: 61"))
+    # Training may not start before the 60-day feature warm-up has finished.
+    with pytest.raises(ValueError, match="at least 60 days after"):
+        load_config(
+            variant('train_start: "2017-10-16"', 'train_start: "2017-10-15"')
+        )
+    with pytest.raises(ValueError, match="fee_rate"):
+        load_config(variant("fee_rate: 0.001", "fee_rate: 1.0"))
+    with pytest.raises(ValueError, match="snapshot_file"):
+        load_config(
+            variant(
+                "snapshot_file: binance_1d_20261113_2.parquet",
+                "snapshot_file: ../other.parquet",
+            )
+        )
+
+
+def test_snapshot_file_is_part_of_the_hash(tmp_path: Path) -> None:
+    text = CONFIG.read_text(encoding="utf-8")
+    other = tmp_path / "other.yaml"
+    other.write_text(
+        text.replace("binance_1d_20261113_2", "binance_1d_20261113"),
+        encoding="utf-8",
+    )
+
+    assert load_config(other).config_hash != load_config(CONFIG).config_hash
+
+
 def test_rejects_unknown_config_fields(tmp_path: Path) -> None:
     text = CONFIG.read_text(encoding="utf-8").replace(
         "seed: 7", "seed: 7\nunexpected: true"
