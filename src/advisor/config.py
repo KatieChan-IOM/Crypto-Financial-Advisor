@@ -111,6 +111,8 @@ class ExperimentConfig:
     slippage_window: int
     reward: RewardType
     dsr_eta: float
+    vol_penalty: float
+    episode_length: int
     device: Literal["cpu"]
     total_timesteps: int
     window: WindowConfig
@@ -162,6 +164,14 @@ class ExperimentConfig:
             raise TypeError("dsr_eta must be numeric")
         if not math.isfinite(self.dsr_eta) or not 0 < self.dsr_eta <= 1:
             raise ValueError("dsr_eta must be in (0, 1]")
+        if isinstance(self.vol_penalty, bool) or not isinstance(
+            self.vol_penalty, (int, float)
+        ):
+            raise TypeError("vol_penalty must be numeric")
+        if not math.isfinite(self.vol_penalty) or self.vol_penalty < 0:
+            raise ValueError("vol_penalty must be non-negative and finite")
+        if type(self.episode_length) is not int or self.episode_length < 1:
+            raise ValueError("episode_length must be a positive integer")
         if self.device != "cpu":
             raise ValueError("device must be 'cpu' for reproducibility")
         if type(self.total_timesteps) is not int or self.total_timesteps <= 0:
@@ -228,6 +238,8 @@ def load_config(path: str | Path) -> ExperimentConfig:
         "slippage_window",
         "reward",
         "dsr_eta",
+        "vol_penalty",
+        "episode_length",
         "device",
         "total_timesteps",
         "window",
@@ -277,6 +289,8 @@ def load_config(path: str | Path) -> ExperimentConfig:
         slippage_window=root["slippage_window"],
         reward=root["reward"],
         dsr_eta=root["dsr_eta"],
+        vol_penalty=root["vol_penalty"],
+        episode_length=root["episode_length"],
         device=root["device"],
         total_timesteps=root["total_timesteps"],
         window=window,

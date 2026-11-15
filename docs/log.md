@@ -1,4 +1,4 @@
-7# Iteration log
+# Iteration log
 
 ## Week 1 & 2 (5/10/2026 to 18/10/2026)
 - Done: chose Financial Advisor Bot from project template, set up repo skeleton
@@ -34,5 +34,7 @@
 - 14/11/2026, config checks: `train_start` must be at least 60 days after `data_start`, and `slippage_window` must be at most the 60-day warm-up, otherwise training rows would hold undefined values.
 - 14/11/2026, ledger: appends are serialised with a file lock (parallel seeds are planned) and git revisions carry a `+dirty` flag.
 - 14/11/2026, features, observations for the report: on the training window `btc_volume_change` has excess kurtosis 4.5 and reaches 7.3 standard deviations, so tail handling (for example clipping z-scores) is an open decision, not yet made. The validation window sits 1.1 training standard deviations above the training mean on `btc_ret_60d`, a regime difference to discuss as a limitation.
-- Open: real spread data for validating the slippage level; a decision on feature clipping.
+- 15/11/2026, environment review: the first environment passed its tests, but a review that measured it on training data found four defects. (1) The differential Sharpe reward started its moving averages at the first return, so its variance was almost zero and rewards reached 1e8 (std about 8e4). Fixed with sample-average moments for the first returns and a 20-step burn-in; rewards now have std about 1 and a maximum near 28. The burn-in length was chosen from reward scale on training returns only, after comparing 0, 10 and 20. (2) Random starts were drawn over the whole window, so a third of episodes were shorter than `episode_length`; starts are now limited to leave a full episode. (3) The window end was reported as `terminated`; there is no terminal state, so episodes now end by truncation. (4) `episode_length` and the volatility-penalty weight were not in the config, so the config hash did not identify a run, and the penalty reused `dsr_eta`. Both are now config fields and the environment is built with `CryptoAllocEnv.from_config`. `vol_penalty: 0.01` keeps the previous effective value and is a placeholder until task 10. Lesson: passing tests are not enough; look at the scale of the values the tests do not assert on.
+- 15/11/2026, environment limitation: next-open and previous-close prices differ by a median of about 0.4 bp (BTC) and 1 bp (ETH) on this data, so a next-open fill models no real execution delay. A one-day-delay sensitivity (fill at open t+2) would test this.
+- Open: real spread data for validating the slippage level; a decision on feature clipping; the `vol_penalty` value (task 10).
 

@@ -3,7 +3,7 @@
 Advisor bot for active crypto portfolio management
 
 ## Status
-Phases 0–2 complete: setup, data pipeline, features and the shared cost model. Next: the Gymnasium trading environment (Phase 3).
+Phases 0–3 complete: setup, data pipeline, features, shared cost model and the Gymnasium trading environment.
 
 ## Aim
 To design, build and evaluate an advisor bot for active crypto portfolio management that non-technical users can easily interact with,
@@ -93,6 +93,42 @@ All prototype trials—including failed and aborted trials—count toward the de
 Flooring each daily estimate before averaging inflates it about threefold on this data (BTC/ETH half-spread ≈ 81/98 bps against ≈ 26/31 bps smoothed), which is why the smoothed version is primary. The choice was fixed before any validation result existed. Decisions are made at day *t*'s close and filled at day *t+1*'s open, so only data up to day *t* is used.
 
 Limitations: the estimator is checked against an independent scalar transcription of the paper's equations and a closed-form case, not against real order-book data, which is unavailable for 2017–19. The smoothed estimate (~26 bps) is therefore an unverified proxy that probably overstates the true top-of-book spread on liquid BTC/USDT; the fixed 5 bps model brackets that from below. Results must be reported under all of these models.
+
+## Trading environment
+`advisor.env.CryptoAllocEnv` exposes the 12 training-scaled features and the
+current cash/BTC/ETH weights, and accepts four long-or-cash allocations: cash,
+100% BTC, 100% ETH and 50/50. Decisions use the close at day *t*, fill at the
+open of day *t+1*, charge the shared fee/slippage model at the fill and account
+for overnight and intraday weight drift. Build it with
+`CryptoAllocEnv.from_config(config, features, market)` so that every setting
+comes from the hashed config, including `episode_length`.
+
+Every episode has exactly `episode_length` steps from a random start inside the
+window. The environment has no terminal state, so episodes end by truncation
+only. The default reward is the differential Sharpe ratio, calculated from
+exponentially weighted moments of net returns with averaging rate `dsr_eta`. The
+first returns use plain sample averages, and the reward stays zero for the first
+20 steps (`DSR_BURN_IN`) because it divides by variance^1.5 and is unusable on
+a handful of returns. The `volatility_penalized_return` ablation is net return
+minus `vol_penalty` times the estimated volatility; `vol_penalty` is a
+placeholder until the reward variants are compared in task 10.
+
+Limitation: crypto trades around the clock, so the next open is almost the same
+price as the previous close (median gap about 0.4 bp for BTC and 1 bp for ETH
+in the training window). A fill at the next open therefore models no real
+execution delay; it guards against look-ahead, and the cost model carries the
+realism.
+
+Sanity equity curves for the random and constant policies can be generated from
+the frozen training window with:
+
+```powershell
+python scripts\sanity_env.py
+```
+
+The script stops with an error if constant-BTC differs from buying at the first
+fill and holding. By default, the plot is written to
+`reports\trading_env_sanity.png`.
 
 ## Structure
 - `src/advisor/`: data, features, costs, environment, agents, baselines, evaluation, and ledger

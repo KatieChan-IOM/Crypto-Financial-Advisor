@@ -1,0 +1,140 @@
+"""Plot training-window equity curves for random and constant policies."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+from advisor.config import ExperimentConfig, load_config
+from advisor.data import load_configured_snapshot, select_dates
+from advisor.env import CryptoAllocEnv
+from advisor.features import FoldScaler, compute_features
+
+ROOT = Path(__file__).parents[1]
+ACTION_NAMES = ("Cash", "100% BTC", "100% ETH", "50/50")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("reports") / "trading_env_sanity.png",
+    )
+    args = parser.parse_args()
+
+    config = load_config(ROOT / "configs" / "proto.yaml")
+    market = load_configured_snapshot(config, ROOT / "data" / "snapshots")
+    training_market = select_dates(
+        market, config.window.data_start, config.window.train_end
+    )
+    features = compute_features(training_market)
+    train_features = select_dates(
+        features, config.window.train_start, config.window.train_end
+    )
+    scaled = pd.DataFrame(
+        FoldScaler().fit(train_features).transform(train_features),
+        index=train_features.index,
+        columns=train_features.columns,
+    )
+
+    curves: dict[str, list[float]] = {}
+    entry_costs: dict[str, float] = {}
+    for action, name in enumerate(ACTION_NAMES):
+        env = _make_env(config, scaled, training_market)
+        env.reset(seed=config.seed)
+        curves[name], entry_costs[name] = _run_policy(env, action)
+
+    random_env = _make_env(config, scaled, training_market)
+    random_env.reset(seed=config.seed)
+    random_env.action_space.seed(config.seed)
+    curves["Random"], _ = _run_policy(random_env, None)
+
+    _check_buy_and_hold(
+        curves["100% BTC"][-1],
+        training_market,
+        pd.DatetimeIndex(scaled.index),
+        entry_costs["100% BTC"],
+    )
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    figure, axis = plt.subplots(figsize=(10, 5))
+    for name, equity in curves.items():
+        axis.plot(np.arange(len(equity)), equity, label=name)
+    axis.set(
+        title="Trading environment sanity run — training window",
+        xlabel="Trading days",
+        ylabel="Equity (initial = 1)",
+    )
+    axis.grid(alpha=0.25)
+    axis.legend()
+    figure.tight_layout()
+    figure.savefig(args.output, dpi=150)
+    plt.close(figure)
+    print(f"Saved equity curves to {args.output}")
+
+
+def _make_env(
+    config: ExperimentConfig, features: pd.DataFrame, market: pd.DataFrame
+) -> CryptoAllocEnv:
+    # One episode over the whole window, so each curve is directly comparable.
+    return CryptoAllocEnv.from_config(
+        config,
+        features,
+        market,
+        episode_length=len(features) - 1,
+        random_start=False,
+    )
+
+
+def _run_policy(
+    env: CryptoAllocEnv, action: int | None
+) -> tuple[list[float], float]:
+    """Equity curve and the first step's fee plus slippage."""
+    equity = [1.0]
+    entry_cost = 0.0
+    truncated = False
+    while not truncated:
+        selected_action = (
+            env.action_space.sample() if action is None else action
+        )
+        _, _, _, truncated, info = env.step(np.int64(selected_action))
+        if not equity[1:]:
+            entry_cost = _number(info, "fee") + _number(info, "slippage")
+        equity.append(_number(info, "equity"))
+    return equity, entry_cost
+
+
+def _number(info: dict[str, object], key: str) -> float:
+    value = info[key]
+    if not isinstance(value, (float, int)):
+        raise TypeError(f"environment {key} must be numeric")
+    return float(value)
+
+
+def _check_buy_and_hold(
+    final_equity: float,
+    market: pd.DataFrame,
+    dates: pd.DatetimeIndex,
+    entry_cost: float,
+) -> None:
+    """Stop if constant-BTC differs from buy-and-hold from the first fill."""
+    btc = market[market["symbol"] == "BTC/USDT"].set_index("timestamp")
+    first_fill = dates[0] + pd.Timedelta(days=1)
+    first_fill_open = btc["open"].loc[[first_fill]].to_numpy(dtype=float)[0]
+    last_close = btc["close"].loc[[dates[-1]]].to_numpy(dtype=float)[0]
+    expected = last_close / first_fill_open * (1 - entry_cost)
+    if not np.isclose(final_equity, expected, rtol=1e-9):
+        raise SystemExit(
+            f"Constant-BTC equity {final_equity:.6f} does not match "
+            f"buy-and-hold {expected:.6f}; fix the environment first."
+        )
+    print(f"Constant-BTC equals buy-and-hold: {final_equity:.6f}")
+
+
+if __name__ == "__main__":
+    main()
