@@ -74,6 +74,30 @@ def test_inconsistent_windows_and_inputs_are_rejected(tmp_path: Path) -> None:
         )
 
 
+def test_environment_settings_are_validated_and_part_of_the_hash(
+    tmp_path: Path,
+) -> None:
+    def variant(old: str, new: str) -> Path:
+        text = CONFIG.read_text(encoding="utf-8")
+        assert old in text
+        path = tmp_path / f"{abs(hash(new))}.yaml"
+        path.write_text(text.replace(old, new), encoding="utf-8")
+        return path
+
+    config = load_config(CONFIG)
+    assert config.episode_length == 180
+    assert config.vol_penalty == 0.01
+    for old, new in (
+        ("episode_length: 180", "episode_length: 90"),
+        ("vol_penalty: 0.01", "vol_penalty: 0.5"),
+    ):
+        assert load_config(variant(old, new)).config_hash != config.config_hash
+    with pytest.raises(ValueError, match="episode_length"):
+        load_config(variant("episode_length: 180", "episode_length: 0"))
+    with pytest.raises(ValueError, match="vol_penalty"):
+        load_config(variant("vol_penalty: 0.01", "vol_penalty: -0.1"))
+
+
 def test_snapshot_file_is_part_of_the_hash(tmp_path: Path) -> None:
     text = CONFIG.read_text(encoding="utf-8")
     other = tmp_path / "other.yaml"

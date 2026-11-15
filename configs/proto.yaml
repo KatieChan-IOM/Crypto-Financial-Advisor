@@ -6,9 +6,11 @@ slippage_model: corwin_schultz # none | fixed_bps | corwin_schultz
 slippage_bps: 5 # half-spread used when slippage_model is fixed_bps
 slippage_window: 30 # trailing days averaged for corwin_schultz (1 = daily stress case)
 reward: differential_sharpe
-dsr_eta: 0.01
+dsr_eta: 0.01 # averaging rate of the reward's running mean and variance
+vol_penalty: 0.01 # weight on volatility in volatility_penalized_return; placeholder until task 10
+episode_length: 180 # trading days per training episode
 device: cpu
-total_timesteps: 200000
+total_timesteps: 50000
 window:
   data_start: "2017-08-17"
   train_start: "2017-10-16"

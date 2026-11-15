@@ -30,6 +30,12 @@ def test_ledger_appends_success_and_crash_rows(tmp_path: Path) -> None:
             reward="differential_sharpe",
             phase="prototype",
             status="ok",
+            fold=1,
+            split="validation",
+            fee_rate=0.001,
+            slippage_model="corwin_schultz",
+            timesteps=50_000,
+            checkpoint=25_000,
             sharpe=0.8,
         )
     )
@@ -51,6 +57,12 @@ def test_ledger_appends_success_and_crash_rows(tmp_path: Path) -> None:
 
     assert tuple(reader.fieldnames or ()) == LEDGER_FIELDS
     assert [row["status"] for row in rows] == ["ok", "crashed"]
+    assert rows[0]["fold"] == "1"
+    assert rows[0]["split"] == "validation"
+    assert rows[0]["fee_rate"] == "0.001"
+    assert rows[0]["slippage_model"] == "corwin_schultz"
+    assert rows[0]["timesteps"] == "50000"
+    assert rows[0]["checkpoint"] == "25000"
     assert rows[0]["sharpe"] == "0.8"
     assert rows[1]["error"] == "training failed"
 
@@ -80,6 +92,39 @@ def test_crashed_trial_requires_an_error_description() -> None:
             reward="differential_sharpe",
             phase="prototype",
             status="crashed",
+        )
+
+
+def test_run_id_exists_before_the_record_is_written() -> None:
+    record = _record()
+
+    assert record.run_id
+    assert record.to_row()["run_id"] == record.run_id
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("fold", 0, "fold must be a positive integer"),
+        ("split", "train", "unsupported trial split"),
+        ("fee_rate", 1.0, "fee_rate must be finite"),
+        ("slippage_model", "other", "unsupported slippage model"),
+        ("timesteps", 0, "timesteps must be a positive integer"),
+        ("checkpoint", 0, "checkpoint must be a positive integer"),
+    ],
+)
+def test_ledger_metadata_is_validated(
+    field: str, value: object, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        TrialRecord(
+            git_commit="abc123",
+            config_hash=HASH,
+            seed=7,
+            reward="differential_sharpe",
+            phase="prototype",
+            status="ok",
+            **{field: value},
         )
 
 
