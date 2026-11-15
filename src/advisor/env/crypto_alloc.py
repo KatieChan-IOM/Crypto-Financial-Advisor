@@ -15,8 +15,9 @@ from advisor.config import (
     RewardType,
     SlippageModel,
 )
-from advisor.costs import compute_costs, slippage_rates
+from advisor.costs import slippage_rates
 from advisor.data.validation import MARKET_SYMBOLS, validate_ohlcv
+from advisor.env.execution import execute_trade_step
 from advisor.features.engineering import feature_columns
 
 _ACTION_WEIGHTS = np.array(
@@ -230,33 +231,18 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         close_today = self._market["close"][index]
         open_tomorrow = self._market["open"][index + 1]
         close_tomorrow = self._market["close"][index + 1]
-
-        overnight_asset_factors = open_tomorrow / close_today
-        overnight_factor = 1.0 + float(
-            self._weights @ (overnight_asset_factors - 1.0)
-        )
-        weights_at_fill = self._weights * overnight_asset_factors
-        weights_at_fill /= overnight_factor
-        costs = compute_costs(
-            weights_at_fill,
+        execution = execute_trade_step(
+            self._weights,
             desired_weights,
+            close_today,
+            open_tomorrow,
+            close_tomorrow,
             self._fee_rate,
             self._slippage[index],
         )
-        if costs.total >= 1:
-            raise ValueError("trade costs must be less than portfolio value")
-
-        intraday_asset_factors = close_tomorrow / open_tomorrow
-        intraday_factor = 1.0 + float(
-            desired_weights @ (intraday_asset_factors - 1.0)
-        )
-        portfolio_factor = (
-            overnight_factor * (1.0 - costs.total) * intraday_factor
-        )
-        portfolio_return = portfolio_factor - 1.0
-        self._equity *= portfolio_factor
-        self._weights = desired_weights * intraday_asset_factors
-        self._weights /= intraday_factor
+        portfolio_return = execution.portfolio_return
+        self._equity *= 1.0 + portfolio_return
+        self._weights = execution.weights_at_close
         reward = self._reward(portfolio_return)
 
         self._index += 1
@@ -270,9 +256,9 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
                 for position, symbol in enumerate(MARKET_SYMBOLS)
             },
             "portfolio_return": portfolio_return,
-            "turnover": costs.turnover,
-            "fee": costs.fee,
-            "slippage": costs.slippage,
+            "turnover": execution.costs.turnover,
+            "fee": execution.costs.fee,
+            "slippage": execution.costs.slippage,
             "equity": self._equity,
             "weights": self._weights.copy(),
         }

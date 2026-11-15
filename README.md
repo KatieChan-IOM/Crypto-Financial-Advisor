@@ -3,7 +3,10 @@
 Advisor bot for active crypto portfolio management
 
 ## Status
-Phases 0–3 complete: setup, data pipeline, features, shared cost model and the Gymnasium trading environment.
+Phases 0–3b implementation complete (the optional open-t+2 sensitivity remains):
+setup, data pipeline, features, shared execution, evaluation metrics, baselines
+and trial ledger. Phase 4 training and project-data PPO results are not yet
+complete.
 
 ## Aim
 To design, build and evaluate an advisor bot for active crypto portfolio management that non-technical users can easily interact with,
@@ -80,6 +83,14 @@ All prototype trials—including failed and aborted trials—count toward the de
 ## Features
 `advisor.features.compute_features` returns 12 features (6 per coin), each using bars up to and including day *t*'s close only: log returns over 1, 5, 20 and 60 days, 20-day realised volatility (sample standard deviation of daily log returns) and `log(volume_t / 20-day mean volume)`. The first 60 days are dropped as warm-up. Binance `volume` is in the base asset (BTC or ETH). Zero-volume bars would make the volume feature infinite, so they raise an error rather than being replaced silently; the frozen snapshot has none. `FoldScaler` fits a z-score on a fold's training rows only, is saved as JSON next to the model, and is applied unchanged to validation. Features are computed on the full history first and then cut with `select_dates`, so no training row loses its look-back window.
 
+Feature-tail decision: training-only standardisation showed one
+`btc_volume_change` value at 7.224 standard deviations and one
+`eth_volume_change` value at 5.725; the other ten features had no training
+values beyond 5 standard deviations. The prototype does not clip z-scores:
+choosing a cap from two observations would be arbitrary and could suppress
+rare information. Revisit only through a pre-specified training-only
+sensitivity, without choosing a cap from validation or test results.
+
 ## Cost model
 `advisor.costs` is the only cost function in the project. Weights are the risky-asset weights `[BTC, ETH]`, with cash implicit. Turnover is `Σ|w_new − w_old|` over those assets (cash → 100% BTC is 1.0), and cost is `turnover × fee` plus, per asset, the traded weight times a slippage rate. The slippage model is a config choice that is part of the config hash:
 
@@ -117,7 +128,10 @@ Limitation: crypto trades around the clock, so the next open is almost the same
 price as the previous close (median gap about 0.4 bp for BTC and 1 bp for ETH
 in the training window). A fill at the next open therefore models no real
 execution delay; it guards against look-ahead, and the cost model carries the
-realism.
+realism. The differential-Sharpe reward also uses running mean and second
+moment statistics that are not included in the observation, so it is not a
+fully observed Markov reward process. A fill-at-open-t+2 sensitivity is not
+implemented yet.
 
 Sanity equity curves for the random and constant policies can be generated from
 the frozen training window with:
@@ -129,6 +143,39 @@ python scripts\sanity_env.py
 The script stops with an error if constant-BTC differs from buying at the first
 fill and holding. By default, the plot is written to
 `reports\trading_env_sanity.png`.
+
+## Evaluation and baselines
+`advisor.env.execute_trade_step` is the shared close-to-next-open execution
+engine used by the environment and baselines. `advisor.baselines.buy_and_hold_btc`
+enters BTC at the first next open and holds; `monthly_equal_weight` enters
+50/50 at the first next open, then rebalances at the first UTC calendar-day
+open of each month. Both accept the same fee and slippage settings as the
+environment and return daily after-cost portfolio results.
+
+`advisor.eval.calculate_metrics` reports geometrically annualised return
+(365-day year), annualised Sharpe (sample standard deviation), Sortino (zero
+minimum acceptable return and downside RMS over all days), peak-to-trough
+maximum drawdown, cumulative risky-asset turnover, cumulative costs, and the
+fraction of days with risky exposure. Undefined Sharpe or Sortino ratios are
+`None`; drawdown is reported as a non-positive fraction.
+
+The append-only `ledger.csv` records the fold, validation/test split, fee,
+slippage model, training timesteps, checkpoint and Sharpe in addition to the
+existing run metadata and metrics. Each `TrialRecord` has a UUID `run_id` as
+soon as it is created, so model and report paths can be keyed to it before the
+ledger row is written.
+
+Run the repeatable synthetic diagnostic with:
+
+```powershell
+python scripts\synthetic_learning_check.py --timesteps 10000 --seeds 11 12 13
+```
+
+It trains SB3 PPO on separate planted-signal and pure-noise synthetic markets,
+fits each scaler on its synthetic training segment only, and reports
+in-sample and fresh synthetic-segment metrics. It does not read the frozen
+project snapshot and does not create ledger trials; its outputs are diagnostics,
+not project-data results.
 
 ## Structure
 - `src/advisor/`: data, features, costs, environment, agents, baselines, evaluation, and ledger
