@@ -6,6 +6,7 @@ from pathlib import Path
 from threading import Event, local
 from types import SimpleNamespace
 
+import numpy as np
 import pandas as pd
 import pytest
 from filelock import FileLock
@@ -16,25 +17,20 @@ from advisor.data.fetch import _fetch_symbol, fetch_binance_ohlcv
 from advisor.data.snapshot import load_snapshot, sha256_file, write_snapshot
 from advisor.data.validation import validate_ohlcv
 from advisor.data.window import DataWindow
+from tests.helpers import daily_index, market_frame
 
 
 def _sample_data(days: int = 3) -> pd.DataFrame:
-    timestamps = pd.date_range("2017-08-17", periods=days, freq="D", tz="UTC")
-    records = []
-    for symbol in ("BTC/USDT", "ETH/USDT"):
-        for index, timestamp in enumerate(timestamps):
-            records.append(
-                {
-                    "timestamp": timestamp,
-                    "symbol": symbol,
-                    "open": 10.0 + index,
-                    "high": 12.0 + index,
-                    "low": 9.0 + index,
-                    "close": 11.0 + index,
-                    "volume": 1.0,
-                }
-            )
-    return pd.DataFrame(records)
+    steps = np.arange(days, dtype=float)
+    bars = {
+        "open": 10.0 + steps,
+        "high": 12.0 + steps,
+        "low": 9.0 + steps,
+        "close": 11.0 + steps,
+    }
+    return market_frame(
+        daily_index(days, "2017-08-17"), bars, bars, volume=1.0
+    )
 
 
 class FakeExchange:

@@ -15,7 +15,6 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 from advisor.config import load_config
 from advisor.env import CryptoAllocEnv
 from advisor.features import FoldScaler
-from advisor.features.engineering import feature_columns
 from advisor.ledger.trial import TrialLedger
 from scripts import train_ppo
 from scripts.train_ppo import (
@@ -27,6 +26,7 @@ from scripts.train_ppo import (
     run_seed,
     summarize_runs,
 )
+from tests.helpers import daily_index, market_frame, ohlc, zero_features
 
 ROOT = Path(__file__).parents[1]
 CONFIG_PATH = ROOT / "configs" / "proto.yaml"
@@ -224,31 +224,13 @@ def test_seed_summary_uses_median_and_iqr():
 
 
 def _synthetic_data() -> tuple[pd.DataFrame, pd.DataFrame]:
-    dates = pd.date_range("2020-01-01", periods=24, freq="D", tz="UTC")
-    frames = []
-    for index, symbol in enumerate(("BTC/USDT", "ETH/USDT")):
-        close = 100.0 + index * 10 + np.arange(len(dates)) ** 2
-        open_ = np.concatenate(([close[0]], close[:-1]))
-        frames.append(
-            pd.DataFrame(
-                {
-                    "timestamp": dates,
-                    "symbol": symbol,
-                    "open": open_,
-                    "high": np.maximum(open_, close) * 1.01,
-                    "low": np.minimum(open_, close) * 0.99,
-                    "close": close,
-                    "volume": 100.0,
-                }
-            )
-        )
-    market = pd.concat(frames, ignore_index=True)
-    features = pd.DataFrame(
-        np.zeros((len(dates), 12)),
-        index=dates,
-        columns=feature_columns(),
-    )
-    return market, features
+    dates = daily_index(24, "2020-01-01")
+    steps = np.arange(len(dates))
+    bars = []
+    for index in range(2):
+        close = 100.0 + index * 10 + steps**2
+        bars.append(ohlc(np.concatenate(([close[0]], close[:-1])), close))
+    return market_frame(dates, *bars), zero_features(dates)
 
 
 def _small_config():

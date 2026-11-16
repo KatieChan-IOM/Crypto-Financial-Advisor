@@ -15,56 +15,17 @@ from advisor.costs import corwin_schultz_spread
 from advisor.env import CryptoAllocEnv
 from advisor.env import crypto_alloc as crypto_alloc_module
 from advisor.features import FoldScaler, compute_features
-from advisor.features.engineering import WARMUP_DAYS, feature_columns
+from advisor.features.engineering import WARMUP_DAYS
+from tests.helpers import (
+    SYMBOLS,
+    daily_index,
+    market_frame,
+    ohlc,
+    random_market,
+    zero_features,
+)
 
-SYMBOLS = ("BTC/USDT", "ETH/USDT")
-START = "2017-10-16"
 CONFIG_PATH = Path(__file__).parents[1] / "configs" / "proto.yaml"
-
-
-def _ohlc(open_, close, widen=0.01) -> dict[str, np.ndarray]:
-    open_ = np.asarray(open_, dtype=float)
-    close = np.asarray(close, dtype=float)
-    return {
-        "open": open_,
-        "high": np.maximum(open_, close) * (1 + widen),
-        "low": np.minimum(open_, close) * (1 - widen),
-        "close": close,
-    }
-
-
-def _market(timestamps, btc, eth) -> pd.DataFrame:
-    frames = [
-        pd.DataFrame(
-            {
-                "timestamp": timestamps,
-                "symbol": symbol,
-                **bars,
-                "volume": 100.0,
-            }
-        )
-        for symbol, bars in zip(SYMBOLS, (btc, eth), strict=True)
-    ]
-    return pd.concat(frames, ignore_index=True)
-
-
-def _zero_features(timestamps) -> pd.DataFrame:
-    return pd.DataFrame(
-        np.zeros((len(timestamps), 12)),
-        index=timestamps,
-        columns=feature_columns(),
-    )
-
-
-def _random_market(days: int, seed: int) -> pd.DataFrame:
-    rng = np.random.default_rng(seed)
-    timestamps = pd.date_range(START, periods=days, freq="D", tz="UTC")
-    bars = []
-    for _ in SYMBOLS:
-        close = 100 * np.exp(np.cumsum(rng.normal(0, 0.03, days)))
-        open_ = np.concatenate(([100.0], close[:-1]))
-        bars.append(_ohlc(open_, close, rng.uniform(0.002, 0.03, days)))
-    return _market(timestamps, *bars)
 
 
 def _environment(
@@ -77,10 +38,10 @@ def _environment(
     **settings: object,
 ) -> CryptoAllocEnv:
     """Small deterministic market: BTC +10% a day, ETH flat, no gaps."""
-    timestamps = pd.date_range(START, periods=days, freq="D", tz="UTC")
+    timestamps = daily_index(days)
     close = 100.0 * 1.1 ** np.arange(days)
-    btc = btc or _ohlc(np.concatenate(([100.0], close[:-1])), close)
-    eth = eth or _ohlc(np.full(days, 50.0), np.full(days, 50.0))
+    btc = btc or ohlc(np.concatenate(([100.0], close[:-1])), close)
+    eth = eth or ohlc(np.full(days, 50.0), np.full(days, 50.0))
     settings = {
         "fee_rate": 0.001,
         "slippage_model": "none",
@@ -88,8 +49,8 @@ def _environment(
         **settings,
     }
     return CryptoAllocEnv(
-        _zero_features(timestamps),
-        _market(timestamps, btc, eth),
+        zero_features(timestamps),
+        market_frame(timestamps, btc, eth),
         episode_length=days - 1 if episode_length is None else episode_length,
         random_start=random_start,
         **settings,
@@ -122,7 +83,7 @@ def test_observation_shape_dtype_and_action_space() -> None:
 def test_decision_at_close_fills_at_next_open() -> None:
     close = 100.0 * 1.1 ** np.arange(8)
     opens = [100, 120, 130, 140, 150, 160, 170, 180]
-    env = _environment(btc=_ohlc(opens, close))
+    env = _environment(btc=ohlc(opens, close))
     env.reset()
 
     _, _, _, _, info = env.step(1)
@@ -164,8 +125,8 @@ def test_slippage_is_charged_on_each_traded_weight_at_the_fill() -> None:
 def test_two_asset_drift_and_rebalance_match_a_hand_worked_example() -> None:
     # BTC: close 100, then +10% overnight and +10% in the day, then flat.
     # ETH: close 50, flat overnight and -20% in the day, then +10% overnight.
-    btc = _ohlc([100, 110, 121, 121], [100, 121, 121, 121])
-    eth = _ohlc([50, 50, 44, 44], [50, 40, 44, 44])
+    btc = ohlc([100, 110, 121, 121], [100, 121, 121, 121])
+    eth = ohlc([50, 50, 44, 44], [50, 40, 44, 44])
     env = _environment(days=4, btc=btc, eth=eth, episode_length=2)
     env.reset()
 
@@ -226,11 +187,11 @@ def test_same_seed_and_config_repeat_the_same_returns() -> None:
 
 def test_observations_and_rewards_at_t_ignore_every_later_bar() -> None:
     days, last_day = 120, 90
-    original = _random_market(days, seed=1)
+    original = random_market(days, seed=1)
     changed = original.copy()
     later = changed["timestamp"] > original["timestamp"].iloc[last_day]
     # Replace everything after the last compared day with a different market.
-    changed.loc[later] = _random_market(days, seed=2).loc[later].to_numpy()
+    changed.loc[later] = random_market(days, seed=2).loc[later].to_numpy()
 
     def environment(market: pd.DataFrame) -> CryptoAllocEnv:
         features = compute_features(market)
@@ -276,8 +237,8 @@ def test_observations_and_rewards_at_t_ignore_every_later_bar() -> None:
 
 def test_fill_slippage_uses_only_bars_up_to_the_decision_day() -> None:
     days, decision, window = 40, 20, 5
-    market = _random_market(days, seed=3)
-    dates = pd.date_range(START, periods=days, freq="D", tz="UTC")
+    market = random_market(days, seed=3)
+    dates = daily_index(days)
     # Blow out the fill day's high-low range; it must not change the cost.
     changed = market.copy()
     fill_day = changed["timestamp"] == dates[decision + 1]
@@ -291,7 +252,7 @@ def test_fill_slippage_uses_only_bars_up_to_the_decision_day() -> None:
 
     for frame in (market, changed):
         env = CryptoAllocEnv(
-            _zero_features(dates[decision:]),
+            zero_features(dates[decision:]),
             frame,
             slippage_model="corwin_schultz",
             slippage_window=window,
@@ -309,10 +270,10 @@ def test_differential_sharpe_stays_bounded_on_noisy_markets(
 ) -> None:
     rewards = []
     for seed in range(40):
-        market = _random_market(260, seed=seed)
-        dates = pd.date_range(START, periods=260, freq="D", tz="UTC")
+        market = random_market(260, seed=seed)
+        dates = daily_index(260)
         env = CryptoAllocEnv(
-            _zero_features(dates[60:]),
+            zero_features(dates[60:]),
             market,
             slippage_model="corwin_schultz",
             dsr_eta=0.01,
@@ -374,7 +335,7 @@ def test_reward_variants_remain_finite(reward_type: RewardType) -> None:
 def test_every_episode_has_the_configured_length_and_is_truncated() -> None:
     days, length = 30, 10
     env = _environment(days=days, episode_length=length, random_start=True)
-    dates = pd.date_range(START, periods=days, freq="D", tz="UTC")
+    dates = daily_index(days)
     starts = set()
     for seed in range(200):
         _, info = env.reset(seed=seed)
@@ -410,9 +371,9 @@ def test_from_config_passes_every_environment_setting() -> None:
         vol_penalty=2.0,
         episode_length=25,
     )
-    market = _random_market(150, seed=5)
-    dates = pd.date_range(START, periods=150, freq="D", tz="UTC")
-    features = _zero_features(dates[60:])
+    market = random_market(150, seed=5)
+    dates = daily_index(150)
+    features = zero_features(dates[60:])
     explicit = CryptoAllocEnv(
         features,
         market,

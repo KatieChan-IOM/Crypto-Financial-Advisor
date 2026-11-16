@@ -4,28 +4,19 @@ import pytest
 
 from advisor.baselines import buy_and_hold_btc, monthly_equal_weight
 from advisor.data.validation import MARKET_SYMBOLS
+from tests.helpers import market_frame, ohlc
 
 
 def _market(dates: pd.DatetimeIndex) -> pd.DataFrame:
-    rows = []
-    for symbol, initial_price, daily_change in (
-        (MARKET_SYMBOLS[0], 100.0, 0.01),
-        (MARKET_SYMBOLS[1], 50.0, 0.0),
-    ):
-        for index, timestamp in enumerate(dates):
-            close = initial_price * (1 + daily_change) ** index
-            rows.append(
-                {
-                    "timestamp": timestamp,
-                    "symbol": symbol,
-                    "open": close,
-                    "high": close * 1.01,
-                    "low": close * 0.99,
-                    "close": close,
-                    "volume": 1000.0,
-                }
-            )
-    return pd.DataFrame(rows)
+    steps = np.arange(len(dates))
+    btc_close = 100.0 * (1 + 0.01) ** steps
+    eth_close = np.full(len(dates), 50.0)
+    return market_frame(
+        dates,
+        ohlc(btc_close, btc_close),
+        ohlc(eth_close, eth_close),
+        volume=1000.0,
+    )
 
 
 def test_buy_and_hold_has_one_entry_cost_and_matches_price_ratio() -> None:

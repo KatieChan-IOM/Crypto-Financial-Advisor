@@ -8,52 +8,23 @@ import pytest
 
 from advisor.features import FoldScaler, compute_features
 from advisor.features.engineering import WARMUP_DAYS, feature_columns
-
-SYMBOLS = ("BTC/USDT", "ETH/USDT")
-
-
-def _market(days: int, seed: int = 0) -> pd.DataFrame:
-    rng = np.random.default_rng(seed)
-    timestamps = pd.date_range("2017-08-17", periods=days, freq="D", tz="UTC")
-    frames = []
-    for symbol in SYMBOLS:
-        close = 100 * np.exp(np.cumsum(rng.normal(0, 0.03, days)))
-        open_ = np.concatenate([[100.0], close[:-1]])
-        high = np.maximum(open_, close) * (1 + rng.uniform(0, 0.02, days))
-        low = np.minimum(open_, close) * (1 - rng.uniform(0, 0.02, days))
-        frames.append(
-            pd.DataFrame(
-                {
-                    "timestamp": timestamps,
-                    "symbol": symbol,
-                    "open": open_,
-                    "high": high,
-                    "low": low,
-                    "close": close,
-                    "volume": rng.uniform(100, 200, days),
-                }
-            )
-        )
-    return pd.concat(frames, ignore_index=True)
+from tests.helpers import daily_index, market_frame, random_market
 
 
 def _steady_market(days: int) -> pd.DataFrame:
     """Close grows 1% a day with constant volume, so features are known."""
-    data = _market(days)
-    steps = np.arange(days)
-    for symbol in SYMBOLS:
-        rows = data["symbol"] == symbol
-        close = 100 * 1.01**steps
-        data.loc[rows, "close"] = close
-        data.loc[rows, "open"] = close
-        data.loc[rows, "high"] = close * 1.001
-        data.loc[rows, "low"] = close * 0.999
-        data.loc[rows, "volume"] = 150.0
-    return data
+    close = 100 * 1.01 ** np.arange(days)
+    bars = {
+        "open": close,
+        "high": close * 1.001,
+        "low": close * 0.999,
+        "close": close,
+    }
+    return market_frame(daily_index(days), bars, bars, volume=150.0)
 
 
 def test_twelve_features_with_warmup_dropped():
-    data = _market(100)
+    data = random_market(100)
     features = compute_features(data)
 
     assert list(features.columns) == feature_columns()
@@ -78,11 +49,11 @@ def test_features_match_hand_worked_values():
 
 def test_features_at_t_ignore_every_later_bar():
     days, t = 120, 90
-    original = _market(days, seed=1)
+    original = random_market(days, seed=1)
     changed = original.copy()
     later = changed["timestamp"] > original["timestamp"].iloc[t]
     # Replace everything after day t with a different, valid market.
-    changed.loc[later] = _market(days, seed=2).loc[later].to_numpy()
+    changed.loc[later] = random_market(days, seed=2).loc[later].to_numpy()
 
     truncated = original[
         original["timestamp"] <= original["timestamp"].iloc[t]
@@ -97,7 +68,7 @@ def test_features_at_t_ignore_every_later_bar():
 
 
 def test_zero_volume_bars_are_reported_not_hidden():
-    data = _market(100)
+    data = random_market(100)
     data.loc[data["symbol"] == "BTC/USDT", "volume"] = 0.0
 
     with pytest.raises(ValueError, match="finite"):
@@ -105,7 +76,7 @@ def test_zero_volume_bars_are_reported_not_hidden():
 
 
 def test_scaler_uses_training_statistics_only(tmp_path):
-    features = compute_features(_market(200))
+    features = compute_features(random_market(200))
     train, validation = features.iloc[:100], features.iloc[100:]
 
     scaler = FoldScaler().fit(train)
@@ -130,7 +101,7 @@ def test_scaler_uses_training_statistics_only(tmp_path):
 
 
 def test_scaler_rejects_unfitted_mismatched_and_non_finite_input():
-    features = compute_features(_market(100))
+    features = compute_features(random_market(100))
 
     with pytest.raises(ValueError, match="not been fitted"):
         FoldScaler().transform(features)
