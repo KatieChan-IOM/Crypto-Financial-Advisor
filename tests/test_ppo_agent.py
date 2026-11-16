@@ -99,9 +99,7 @@ def test_clipped_policy_loss_matches_hand_worked_example() -> None:
         clip_range=0.2,
     )
 
-    torch.testing.assert_close(
-        loss, torch.tensor(-0.2), atol=1e-6, rtol=0
-    )
+    torch.testing.assert_close(loss, torch.tensor(-0.2), atol=1e-6, rtol=0)
 
 
 def test_same_seed_and_rollout_produce_identical_update() -> None:
@@ -166,9 +164,7 @@ def test_one_rollout_update_matches_sb3() -> None:
     sb3_env.close()
 
     seed_everything(seed)
-    scratch = PPOAgent(
-        15, 4, config, ent_coef=config.ent_coef, seed=seed
-    )
+    scratch = PPOAgent(15, 4, config, ent_coef=config.ent_coef, seed=seed)
     scratch.train(
         [TinyEnv(index / 10) for index in range(4)],
         total_timesteps=config.n_steps * 4,

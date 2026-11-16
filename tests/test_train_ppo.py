@@ -132,9 +132,7 @@ def test_callback_logs_and_saves_checkpoints(tmp_path: Path):
         ).is_file()
         metadata = json.loads(
             (
-                tmp_path
-                / "checkpoints"
-                / f"checkpoint_{milestone}.json"
+                tmp_path / "checkpoints" / f"checkpoint_{milestone}.json"
             ).read_text(encoding="utf-8")
         )
         assert metadata["requested_timestep"] == milestone
@@ -226,9 +224,7 @@ def test_seed_summary_uses_median_and_iqr():
 
 
 def _synthetic_data() -> tuple[pd.DataFrame, pd.DataFrame]:
-    dates = pd.date_range(
-        "2020-01-01", periods=24, freq="D", tz="UTC"
-    )
+    dates = pd.date_range("2020-01-01", periods=24, freq="D", tz="UTC")
     frames = []
     for index, symbol in enumerate(("BTC/USDT", "ETH/USDT")):
         close = 100.0 + index * 10 + np.arange(len(dates)) ** 2

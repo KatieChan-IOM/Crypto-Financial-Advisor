@@ -88,8 +88,7 @@ def compute_gae(
             - values[index]
         )
         following_advantage = (
-            delta
-            + gamma * gae_lambda * continue_trace * following_advantage
+            delta + gamma * gae_lambda * continue_trace * following_advantage
         )
         advantages[index] = following_advantage
     return advantages, advantages + values
@@ -98,9 +97,7 @@ def compute_gae(
 def _flatten_env_major(values: np.ndarray) -> np.ndarray:
     if values.ndim < 2:
         raise ValueError("rollout arrays must have time and environment axes")
-    return np.swapaxes(values, 0, 1).reshape(
-        (-1, *values.shape[2:])
-    )
+    return np.swapaxes(values, 0, 1).reshape((-1, *values.shape[2:]))
 
 
 def clipped_policy_loss(
@@ -118,19 +115,13 @@ def clipped_policy_loss(
     if not math.isfinite(clip_range) or clip_range <= 0:
         raise ValueError("clip_range must be positive and finite")
     ratio = torch.exp(new_log_probabilities - old_log_probabilities)
-    clipped_ratio = torch.clamp(
-        ratio, 1.0 - clip_range, 1.0 + clip_range
-    )
-    objective = torch.minimum(
-        ratio * advantages, clipped_ratio * advantages
-    )
+    clipped_ratio = torch.clamp(ratio, 1.0 - clip_range, 1.0 + clip_range)
+    objective = torch.minimum(ratio * advantages, clipped_ratio * advantages)
     return -objective.mean()
 
 
 class _ActorCritic(nn.Module):
-    def __init__(
-        self, observation_size: int, action_count: int
-    ) -> None:
+    def __init__(self, observation_size: int, action_count: int) -> None:
         super().__init__()
         self.policy_net = nn.Sequential(
             nn.Linear(observation_size, 64),
@@ -259,9 +250,7 @@ class PPOAgent:
         rollout_steps = self.config.n_steps * len(environments)
         updates = math.ceil(total_timesteps / rollout_steps)
         observations = [
-            environment.reset(
-                seed=(self.seed + index) % 2**32
-            )[0]
+            environment.reset(seed=(self.seed + index) % 2**32)[0]
             for index, environment in enumerate(environments)
         ]
 
@@ -304,18 +293,14 @@ class PPOAgent:
             self.config.gamma,
         )
         flattened_observations = torch.as_tensor(
-            _flatten_env_major(observations).reshape(
-                -1, self.observation_size
-            )
+            _flatten_env_major(observations).reshape(-1, self.observation_size)
         )
         flattened_actions = torch.as_tensor(
             _flatten_env_major(arrays["actions"]).reshape(-1),
             dtype=torch.long,
         )
         flattened_old_log_probabilities = torch.as_tensor(
-            _flatten_env_major(
-                arrays["old_log_probabilities"]
-            ).reshape(-1)
+            _flatten_env_major(arrays["old_log_probabilities"]).reshape(-1)
         )
         flattened_advantages = torch.as_tensor(
             _flatten_env_major(advantages).reshape(-1),
@@ -343,9 +328,9 @@ class PPOAgent:
                 indices = order[start : start + self.config.batch_size]
                 batch_observations = flattened_observations[indices]
                 batch_actions = flattened_actions[indices]
-                batch_old_log_probabilities = (
-                    flattened_old_log_probabilities[indices]
-                )
+                batch_old_log_probabilities = flattened_old_log_probabilities[
+                    indices
+                ]
                 batch_advantages = flattened_advantages[indices]
                 if batch_advantages.numel() > 1:
                     batch_advantages = (
@@ -393,8 +378,7 @@ class PPOAgent:
                 batch_count += 1
 
         return {
-            name: value / batch_count
-            for name, value in metric_totals.items()
+            name: value / batch_count for name, value in metric_totals.items()
         }
 
     def _collect_rollout(
@@ -459,9 +443,7 @@ class PPOAgent:
             observations,
         )
 
-    def _observation_tensor(
-        self, observations: np.ndarray
-    ) -> torch.Tensor:
+    def _observation_tensor(self, observations: np.ndarray) -> torch.Tensor:
         values = np.asarray(observations, dtype=np.float32)
         if (
             values.ndim != 2

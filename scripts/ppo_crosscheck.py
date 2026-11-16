@@ -28,9 +28,7 @@ OOS_SEGMENTS = 3
 ENVIRONMENT_COUNT = 4
 SCENARIOS = (("planted_signal", 0.3), ("pure_noise", 0.0))
 SHARPE_TOLERANCE = 0.5
-SyntheticSegment = tuple[
-    pd.DataFrame, pd.DataFrame, pd.DataFrame, FoldScaler
-]
+SyntheticSegment = tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, FoldScaler]
 Evaluation = Callable[
     [ActionPolicy, ExperimentConfig, pd.DataFrame, pd.DataFrame],
     dict[str, float | None],
@@ -46,8 +44,8 @@ def main() -> None:
     config = load_config(ROOT / "configs" / "proto.yaml")
     started = time.perf_counter()
     rollout_size = config.ppo.n_steps * ENVIRONMENT_COUNT
-    actual_timesteps = (
-        rollout_size * ((TIMESTEPS + rollout_size - 1) // rollout_size)
+    actual_timesteps = rollout_size * (
+        (TIMESTEPS + rollout_size - 1) // rollout_size
     )
     runs = []
     for scenario, signal in SCENARIOS:
@@ -121,9 +119,7 @@ def _run_pair(
         for index in range(OOS_SEGMENTS)
     ]
 
-    sb3_model = _train_sb3(
-        config, training_features, training_market, seed
-    )
+    sb3_model = _train_sb3(config, training_features, training_market, seed)
     scratch_model = _train_scratch(
         config, training_features, training_market, seed
     )
@@ -131,12 +127,20 @@ def _run_pair(
         "scenario": scenario,
         "seed": seed,
         "sb3": _evaluate_run(
-            sb3_model, config, training_features, training_market,
-            oos_segments, _evaluate
+            sb3_model,
+            config,
+            training_features,
+            training_market,
+            oos_segments,
+            _evaluate,
         ),
         "scratch": _evaluate_run(
-            scratch_model, config, training_features, training_market,
-            oos_segments, _evaluate
+            scratch_model,
+            config,
+            training_features,
+            training_market,
+            oos_segments,
+            _evaluate,
         ),
     }
 
@@ -186,9 +190,7 @@ def _train_scratch(
 ) -> ActionPolicy:
     seed_everything(seed)
     environments = [
-        CryptoAllocEnv.from_config(
-            config, features, market, random_start=True
-        )
+        CryptoAllocEnv.from_config(config, features, market, random_start=True)
         for _ in range(ENVIRONMENT_COUNT)
     ]
     agent = PPOAgent(
@@ -214,9 +216,7 @@ def _evaluate_run(
     oos_segments: list[SyntheticSegment],
     evaluate: Evaluation,
 ) -> dict[str, object]:
-    in_sample = evaluate(
-        model, config, training_features, training_market
-    )
+    in_sample = evaluate(model, config, training_features, training_market)
     oos_results = [
         evaluate(model, config, features, market)
         for market, _, features, _ in oos_segments
@@ -226,9 +226,7 @@ def _evaluate_run(
         for result in oos_results
         if result["sharpe"] is not None
     ]
-    median_oos = (
-        float(statistics.median(oos_sharpes)) if oos_sharpes else None
-    )
+    median_oos = float(statistics.median(oos_sharpes)) if oos_sharpes else None
     in_sample_sharpe = in_sample["sharpe"]
     gap = (
         float(in_sample_sharpe - median_oos)
@@ -250,9 +248,7 @@ def _summarize(
     summary = {}
     for scenario, _ in SCENARIOS:
         summary[scenario] = {}
-        scenario_runs = [
-            run for run in runs if run["scenario"] == scenario
-        ]
+        scenario_runs = [run for run in runs if run["scenario"] == scenario]
         for algorithm in ("sb3", "scratch"):
             results = [run[algorithm] for run in scenario_runs]
             sharpes = [

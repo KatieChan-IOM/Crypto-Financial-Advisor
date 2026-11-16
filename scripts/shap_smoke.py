@@ -26,9 +26,7 @@ def feature_groups(columns: list[str]) -> dict[str, tuple[int, ...]]:
     """Map the 12 market features and three weights into four groups."""
     groups = {
         "recent trend": tuple(
-            index
-            for index, name in enumerate(columns)
-            if "_ret_" in name
+            index for index, name in enumerate(columns) if "_ret_" in name
         ),
         "volatility": tuple(
             index
@@ -137,9 +135,7 @@ def explain_observation(
             values = values[..., np.newaxis]
     expected_shape = (1, group_count, ACTION_COUNT)
     if values.shape != expected_shape or not np.isfinite(values).all():
-        raise ValueError(
-            f"unexpected KernelSHAP values: shape={values.shape}"
-        )
+        raise ValueError(f"unexpected KernelSHAP values: shape={values.shape}")
     return values.shape
 
 

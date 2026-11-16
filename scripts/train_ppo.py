@@ -74,9 +74,7 @@ class RunResult:
     tensorboard_dir: str
 
 
-def evaluate_policy(
-    model: PPO, env: CryptoAllocEnv
-) -> PerformanceMetrics:
+def evaluate_policy(model: PPO, env: CryptoAllocEnv) -> PerformanceMetrics:
     """Evaluate one deterministic episode and calculate its shared metrics."""
     observation, _ = env.reset(seed=0)
     returns: list[float] = []
@@ -122,8 +120,7 @@ def evaluate_baselines(
         ),
     }
     return {
-        name: _metrics_from_results(frame)
-        for name, frame in results.items()
+        name: _metrics_from_results(frame) for name, frame in results.items()
     }
 
 
@@ -200,9 +197,7 @@ def prepare_fold_data(
     )
 
 
-def _scaled_frame(
-    scaler: FoldScaler, features: pd.DataFrame
-) -> pd.DataFrame:
+def _scaled_frame(scaler: FoldScaler, features: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(
         scaler.transform(features),
         index=features.index,
@@ -241,16 +236,14 @@ class PPOTrainingCallback(BaseCallback):
         self.training_turnover = 0.0
         self.training_cost = 0.0
         self.training_transitions = 0
-        self.validation_evaluations: list[
-            tuple[int, PerformanceMetrics]
-        ] = []
+        self.validation_evaluations: list[tuple[int, PerformanceMetrics]] = []
         self._next_validation_timestep = validation_frequency
         self._saved_milestones: set[int] = set()
 
     def _on_step(self) -> bool:
-        actions = np.asarray(
-            self.locals["actions"], dtype=np.int64
-        ).reshape(-1)
+        actions = np.asarray(self.locals["actions"], dtype=np.int64).reshape(
+            -1
+        )
         if (actions < 0).any() or (actions >= ACTION_COUNT).any():
             raise ValueError("PPO produced an action outside the action space")
         self.action_counts += np.bincount(actions, minlength=ACTION_COUNT)

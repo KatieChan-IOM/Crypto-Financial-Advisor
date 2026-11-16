@@ -42,6 +42,9 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Tests import `scripts.*`; plain `pytest` (unlike `python -m pytest`) does not
+# put the repository root on sys.path.
+pythonpath = ["."]
 
 [tool.mypy]
 files = ["src"]
