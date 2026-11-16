@@ -22,7 +22,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 from advisor.baselines import buy_and_hold_btc, monthly_equal_weight
 from advisor.config import ExperimentConfig, load_config
 from advisor.data import load_configured_snapshot, select_dates
-from advisor.env import CryptoAllocEnv
+from advisor.env import ACTION_COUNT, CryptoAllocEnv
 from advisor.eval import PerformanceMetrics, calculate_metrics
 from advisor.features import FoldScaler, compute_features
 from advisor.ledger.trial import (
@@ -34,10 +34,7 @@ from advisor.ledger.trial import (
 from advisor.reproducibility import seed_everything
 
 ROOT = Path(__file__).resolve().parents[1]
-ENVIRONMENT_COUNT = 4
 VALIDATION_FREQUENCY = 5_000
-CHECKPOINT_MILESTONES = (25_000, 50_000)
-ACTION_COUNT = 4
 DEFAULT_SEED_COUNT = 3
 METRIC_NAMES = (
     "annualized_return",
@@ -387,7 +384,7 @@ def run_seed(
                             random_start=True,
                         )
                     )
-                    for _ in range(ENVIRONMENT_COUNT)
+                    for _ in range(config.ppo.n_envs)
                 ]
             )
             validation_env = CryptoAllocEnv.from_config(
@@ -397,17 +394,12 @@ def run_seed(
                 episode_length=len(data.validation_features) - 1,
                 random_start=False,
             )
-            eligible_milestones = tuple(
-                milestone
-                for milestone in CHECKPOINT_MILESTONES
-                if milestone <= config.total_timesteps
-            )
             callback = PPOTrainingCallback(
                 validation_env,
                 checkpoint_dir,
                 validation_frequency=VALIDATION_FREQUENCY,
-                checkpoint_milestones=eligible_milestones,
-                n_envs=ENVIRONMENT_COUNT,
+                checkpoint_milestones=config.checkpoint_milestones,
+                n_envs=config.ppo.n_envs,
                 n_steps=config.ppo.n_steps,
             )
 
@@ -416,7 +408,7 @@ def run_seed(
             model = PPO(
                 "MlpPolicy",
                 training_env,
-                policy_kwargs={"net_arch": [64, 64]},
+                policy_kwargs={"net_arch": list(config.ppo.net_arch)},
                 learning_rate=config.ppo.learning_rate,
                 n_steps=config.ppo.n_steps,
                 batch_size=config.ppo.batch_size,

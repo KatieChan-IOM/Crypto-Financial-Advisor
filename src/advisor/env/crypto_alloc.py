@@ -24,6 +24,10 @@ _ACTION_WEIGHTS = np.array(
     [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.5, 0.5]],
     dtype=float,
 )
+ACTION_COUNT = len(_ACTION_WEIGHTS)
+# Cash plus one weight per coin, appended to the scaled market features.
+HOLDING_COUNT = len(MARKET_SYMBOLS) + 1
+OBSERVATION_SIZE = len(feature_columns()) + HOLDING_COUNT
 _DSR_VARIANCE_FLOOR = 1e-8
 # Returns observed before the differential Sharpe reward is switched on. The
 # estimate divides by variance**1.5, so with only a few returns it is
@@ -146,9 +150,12 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         self._episode_length = episode_length
         self._random_start = random_start
 
-        self.action_space = spaces.Discrete(4)
+        self.action_space = spaces.Discrete(ACTION_COUNT)
         self.observation_space = spaces.Box(
-            low=-np.inf, high=np.inf, shape=(15,), dtype=np.float32
+            low=-np.inf,
+            high=np.inf,
+            shape=(OBSERVATION_SIZE,),
+            dtype=np.float32,
         )
         self._index = 0
         self._steps = 0

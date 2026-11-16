@@ -18,6 +18,7 @@ GAE_LAMBDA = 0.95
 VALUE_COEFFICIENT = 0.5
 MAX_GRADIENT_NORM = 0.5
 ADAM_EPSILON = 1e-5
+HIDDEN_SIZES = (64, 64)
 
 
 @dataclass(frozen=True)
@@ -180,6 +181,10 @@ class PPOAgent:
             raise ValueError("ent_coef must be non-negative and finite")
         if type(seed) is not int or not 0 <= seed <= 2**32 - 1:
             raise ValueError("seed must be between 0 and 2**32 - 1")
+        if config.net_arch != HIDDEN_SIZES:
+            raise ValueError(
+                f"the scratch PPO supports only a {HIDDEN_SIZES} network"
+            )
         self.observation_size = observation_size
         self.action_count = action_count
         self.config = config
@@ -245,6 +250,11 @@ class PPOAgent:
         """Train full PPO rollouts until the requested step budget is met."""
         if not environments:
             raise ValueError("at least one environment is required")
+        if len(environments) != self.config.n_envs:
+            raise ValueError(
+                f"expected {self.config.n_envs} environments, "
+                f"got {len(environments)}"
+            )
         if type(total_timesteps) is not int or total_timesteps < 1:
             raise ValueError("total_timesteps must be a positive integer")
         rollout_steps = self.config.n_steps * len(environments)

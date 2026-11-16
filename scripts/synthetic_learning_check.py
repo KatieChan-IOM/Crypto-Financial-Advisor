@@ -25,7 +25,6 @@ from advisor.reproducibility import seed_everything
 ROOT = Path(__file__).resolve().parents[1]
 WARMUP_DAYS = 60
 TRAIN_DAYS = 578
-ENVIRONMENTS = 4
 
 
 def main() -> None:
@@ -105,13 +104,13 @@ def _run_trial(
             lambda: CryptoAllocEnv.from_config(
                 config, scaled, market, random_start=True
             )
-            for _ in range(ENVIRONMENTS)
+            for _ in range(config.ppo.n_envs)
         ]
     )
     model = PPO(
         "MlpPolicy",
         vector_env,
-        policy_kwargs={"net_arch": [64, 64]},
+        policy_kwargs={"net_arch": list(config.ppo.net_arch)},
         learning_rate=config.ppo.learning_rate,
         n_steps=config.ppo.n_steps,
         batch_size=config.ppo.batch_size,

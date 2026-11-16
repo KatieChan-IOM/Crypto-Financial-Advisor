@@ -11,6 +11,7 @@ vol_penalty: 0.01 # weight on volatility in volatility_penalized_return; placeho
 episode_length: 180 # trading days per training episode
 device: cpu
 total_timesteps: 50000
+checkpoint_milestones: [25000, 50000] # predeclared checkpoints to save and report
 window:
   data_start: "2017-08-17"
   train_start: "2017-10-16"
@@ -26,3 +27,5 @@ ppo:
   gamma: 0.99
   clip_range: 0.2
   ent_coef: 0.01
+  n_envs: 4 # parallel environments; rollout size is n_envs * n_steps
+  net_arch: [64, 64] # hidden layer sizes of the policy and value networks

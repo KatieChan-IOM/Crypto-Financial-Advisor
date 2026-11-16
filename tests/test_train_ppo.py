@@ -242,6 +242,7 @@ def _small_config():
         slippage_model="none",
         episode_length=4,
         total_timesteps=8,
+        checkpoint_milestones=(4, 8),
         ppo=ppo,
     )
 

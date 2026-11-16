@@ -181,6 +181,13 @@ and per-run metrics are saved under `models\prototype`; TensorBoard logs are in
 inspect episode reward, entropy, KL, value loss and action frequencies.
 The command prints the per-seed metrics and PPO median/IQR.
 
+Everything that shapes a training run is in the config, so `config_hash`
+identifies it: the PPO hyperparameters, `ppo.n_envs` (parallel environments),
+`ppo.net_arch` (hidden layer sizes) and `checkpoint_milestones` (the steps at
+which a checkpoint is saved; none may exceed `total_timesteps`). A 100,000-step
+run therefore needs its own config. `config.experiment_hash` is the same hash
+without the seed, for grouping the seeds of one experiment.
+
 Fold-1 validation is descriptive only: with 92 days its Sharpe standard error
 is about 2, so do not rank seeds, claim a baseline win or select checkpoints
 from validation. The prototype guard rejects test-block dates.

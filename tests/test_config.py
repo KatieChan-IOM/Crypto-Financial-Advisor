@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -5,6 +6,19 @@ import pytest
 from advisor.config import load_config
 
 CONFIG = Path(__file__).parents[1] / "configs" / "proto.yaml"
+
+
+def _variant_factory(tmp_path: Path):
+    """Return ``variant(old, new)``: a copy of the config with one edit."""
+
+    def variant(old: str, new: str) -> Path:
+        text = CONFIG.read_text(encoding="utf-8")
+        assert old in text
+        path = tmp_path / f"{abs(hash(new))}.yaml"
+        path.write_text(text.replace(old, new), encoding="utf-8")
+        return path
+
+    return variant
 
 
 def test_loads_typed_config_and_stable_hash() -> None:
@@ -23,12 +37,7 @@ def test_loads_typed_config_and_stable_hash() -> None:
 def test_slippage_model_is_validated_and_part_of_the_hash(
     tmp_path: Path,
 ) -> None:
-    def variant(old: str, new: str) -> Path:
-        text = CONFIG.read_text(encoding="utf-8")
-        assert old in text
-        path = tmp_path / f"{abs(hash(new))}.yaml"
-        path.write_text(text.replace(old, new), encoding="utf-8")
-        return path
+    variant = _variant_factory(tmp_path)
 
     config = load_config(CONFIG)
     assert config.slippage_model == "corwin_schultz"
@@ -48,12 +57,7 @@ def test_slippage_model_is_validated_and_part_of_the_hash(
 
 
 def test_inconsistent_windows_and_inputs_are_rejected(tmp_path: Path) -> None:
-    def variant(old: str, new: str) -> Path:
-        text = CONFIG.read_text(encoding="utf-8")
-        assert old in text
-        path = tmp_path / f"{abs(hash(new))}.yaml"
-        path.write_text(text.replace(old, new), encoding="utf-8")
-        return path
+    variant = _variant_factory(tmp_path)
 
     # A slippage window longer than the warm-up leaves NaN rates in training.
     with pytest.raises(ValueError, match="from 1 to 60"):
@@ -77,12 +81,7 @@ def test_inconsistent_windows_and_inputs_are_rejected(tmp_path: Path) -> None:
 def test_environment_settings_are_validated_and_part_of_the_hash(
     tmp_path: Path,
 ) -> None:
-    def variant(old: str, new: str) -> Path:
-        text = CONFIG.read_text(encoding="utf-8")
-        assert old in text
-        path = tmp_path / f"{abs(hash(new))}.yaml"
-        path.write_text(text.replace(old, new), encoding="utf-8")
-        return path
+    variant = _variant_factory(tmp_path)
 
     config = load_config(CONFIG)
     assert config.episode_length == 180
@@ -96,6 +95,43 @@ def test_environment_settings_are_validated_and_part_of_the_hash(
         load_config(variant("episode_length: 180", "episode_length: 0"))
     with pytest.raises(ValueError, match="vol_penalty"):
         load_config(variant("vol_penalty: 0.01", "vol_penalty: -0.1"))
+
+
+def test_training_setup_is_validated_and_part_of_the_hash(
+    tmp_path: Path,
+) -> None:
+    variant = _variant_factory(tmp_path)
+
+    config = load_config(CONFIG)
+    assert config.ppo.n_envs == 4
+    assert config.ppo.net_arch == (64, 64)
+    assert config.checkpoint_milestones == (25_000, 50_000)
+    for old, new in (
+        ("n_envs: 4", "n_envs: 2"),
+        ("net_arch: [64, 64]", "net_arch: [32, 32]"),
+        ("[25000, 50000]", "[50000]"),
+    ):
+        assert load_config(variant(old, new)).config_hash != config.config_hash
+    with pytest.raises(ValueError, match="environment counts"):
+        load_config(variant("n_envs: 4", "n_envs: 0"))
+    with pytest.raises(ValueError, match="net_arch"):
+        load_config(variant("net_arch: [64, 64]", "net_arch: []"))
+    with pytest.raises(ValueError, match="net_arch"):
+        load_config(variant("net_arch: [64, 64]", "net_arch: 64"))
+    for milestones in ("[50000, 25000]", "[25000, 60000]", "[0, 50000]"):
+        with pytest.raises(ValueError, match="checkpoint_milestones"):
+            load_config(variant("[25000, 50000]", milestones))
+
+
+def test_experiment_hash_ignores_only_the_seed() -> None:
+    config = load_config(CONFIG)
+    other_seed = replace(config, seed=config.seed + 1)
+
+    assert other_seed.config_hash != config.config_hash
+    assert other_seed.experiment_hash == config.experiment_hash
+    assert replace(config, fee_rate=0.002).experiment_hash != (
+        config.experiment_hash
+    )
 
 
 def test_snapshot_file_is_part_of_the_hash(tmp_path: Path) -> None:

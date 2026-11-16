@@ -17,7 +17,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 from advisor.agents import ActionPolicy, PPOAgent
 from advisor.config import ExperimentConfig, load_config
-from advisor.env import CryptoAllocEnv
+from advisor.env import ACTION_COUNT, OBSERVATION_SIZE, CryptoAllocEnv
 from advisor.features import FoldScaler
 from advisor.reproducibility import seed_everything
 
@@ -25,7 +25,6 @@ ROOT = Path(__file__).resolve().parents[1]
 SEEDS = (7, 8, 9)
 TIMESTEPS = 10_000
 OOS_SEGMENTS = 3
-ENVIRONMENT_COUNT = 4
 SCENARIOS = (("planted_signal", 0.3), ("pure_noise", 0.0))
 SHARPE_TOLERANCE = 0.5
 SyntheticSegment = tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, FoldScaler]
@@ -43,7 +42,7 @@ def main() -> None:
     torch.set_num_threads(1)
     config = load_config(ROOT / "configs" / "proto.yaml")
     started = time.perf_counter()
-    rollout_size = config.ppo.n_steps * ENVIRONMENT_COUNT
+    rollout_size = config.ppo.n_steps * config.ppo.n_envs
     actual_timesteps = rollout_size * (
         (TIMESTEPS + rollout_size - 1) // rollout_size
     )
@@ -157,13 +156,13 @@ def _train_sb3(
             lambda: CryptoAllocEnv.from_config(
                 config, features, market, random_start=True
             )
-            for _ in range(ENVIRONMENT_COUNT)
+            for _ in range(config.ppo.n_envs)
         ]
     )
     model = PPO(
         "MlpPolicy",
         vector_env,
-        policy_kwargs={"net_arch": [64, 64]},
+        policy_kwargs={"net_arch": list(config.ppo.net_arch)},
         learning_rate=config.ppo.learning_rate,
         n_steps=config.ppo.n_steps,
         batch_size=config.ppo.batch_size,
@@ -191,11 +190,11 @@ def _train_scratch(
     seed_everything(seed)
     environments = [
         CryptoAllocEnv.from_config(config, features, market, random_start=True)
-        for _ in range(ENVIRONMENT_COUNT)
+        for _ in range(config.ppo.n_envs)
     ]
     agent = PPOAgent(
-        observation_size=15,
-        action_count=4,
+        observation_size=OBSERVATION_SIZE,
+        action_count=ACTION_COUNT,
         config=config.ppo,
         ent_coef=config.ppo.ent_coef,
         seed=seed,

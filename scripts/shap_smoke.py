@@ -14,11 +14,15 @@ import torch
 from stable_baselines3 import PPO
 
 from advisor.config import ExperimentConfig, load_config
-from advisor.env import CryptoAllocEnv
+from advisor.env import (
+    ACTION_COUNT,
+    HOLDING_COUNT,
+    OBSERVATION_SIZE,
+    CryptoAllocEnv,
+)
 from advisor.features.engineering import feature_columns
 
 ROOT = Path(__file__).resolve().parents[1]
-ACTION_COUNT = 4
 EXPLANATION_DAYS = 5
 
 
@@ -38,10 +42,14 @@ def feature_groups(columns: list[str]) -> dict[str, tuple[int, ...]]:
             for index, name in enumerate(columns)
             if name.endswith("_volume_change")
         ),
-        "current holding": tuple(range(len(columns), len(columns) + 3)),
+        "current holding": tuple(
+            range(len(columns), len(columns) + HOLDING_COUNT)
+        ),
     }
     indices = [index for group in groups.values() for index in group]
-    if len(columns) != 12 or sorted(indices) != list(range(15)):
+    if len(columns) != len(feature_columns()) or sorted(indices) != list(
+        range(OBSERVATION_SIZE)
+    ):
         raise ValueError(
             "expected 12 market features plus three holding weights"
         )
@@ -210,8 +218,8 @@ def main() -> None:
         model, config, data.validation_features, data.validation_market
     )
     groups = feature_groups(feature_columns())
-    baseline = np.zeros(15, dtype=float)
-    baseline[12] = 1.0
+    baseline = np.zeros(OBSERVATION_SIZE, dtype=float)
+    baseline[len(feature_columns())] = 1.0  # all cash
 
     start = time.perf_counter()
     shapes = [

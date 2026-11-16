@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import gymnasium as gym
 import numpy as np
+import pytest
 import torch
 from gymnasium import spaces
 from stable_baselines3 import PPO
@@ -49,7 +52,7 @@ class TinyEnv(gym.Env[np.ndarray, np.int64]):
         return observation, reward, False, self.steps == 3, {}
 
 
-def _config() -> PPOConfig:
+def _config(n_envs: int = 4) -> PPOConfig:
     return PPOConfig(
         learning_rate=3e-4,
         n_steps=4,
@@ -58,6 +61,8 @@ def _config() -> PPOConfig:
         gamma=0.99,
         clip_range=0.2,
         ent_coef=0.01,
+        n_envs=n_envs,
+        net_arch=(64, 64),
     )
 
 
@@ -130,12 +135,26 @@ def test_same_seed_and_rollout_produce_identical_update() -> None:
 
 
 def test_training_completes_one_rollout() -> None:
-    agent = PPOAgent(15, 4, _config(), ent_coef=0.01, seed=5)
+    agent = PPOAgent(15, 4, _config(n_envs=1), ent_coef=0.01, seed=5)
 
     trained_steps = agent.train([TinyEnv()], total_timesteps=4)
 
     assert trained_steps == 4
     assert agent.num_timesteps == 4
+
+
+def test_scratch_ppo_rejects_a_setup_that_differs_from_its_config() -> None:
+    with pytest.raises(ValueError, match="supports only"):
+        PPOAgent(
+            15,
+            4,
+            replace(_config(), net_arch=(32, 32)),
+            ent_coef=0.01,
+            seed=5,
+        )
+    agent = PPOAgent(15, 4, _config(n_envs=2), ent_coef=0.01, seed=5)
+    with pytest.raises(ValueError, match="expected 2 environments"):
+        agent.train([TinyEnv()], total_timesteps=4)
 
 
 def test_one_rollout_update_matches_sb3() -> None:
@@ -148,7 +167,7 @@ def test_one_rollout_update_matches_sb3() -> None:
     sb3 = PPO(
         "MlpPolicy",
         sb3_env,
-        policy_kwargs={"net_arch": [64, 64]},
+        policy_kwargs={"net_arch": list(config.net_arch)},
         learning_rate=config.learning_rate,
         n_steps=config.n_steps,
         batch_size=config.batch_size,

@@ -67,6 +67,8 @@ class PPOConfig:
     gamma: float
     clip_range: float
     ent_coef: float
+    n_envs: int
+    net_arch: tuple[int, ...]
 
     def __post_init__(self) -> None:
         if any(
@@ -81,16 +83,31 @@ class PPOConfig:
             raise TypeError("PPO hyperparameters must be numeric")
         if any(
             type(value) is not int
-            for value in (self.n_steps, self.batch_size, self.n_epochs)
+            for value in (
+                self.n_steps,
+                self.batch_size,
+                self.n_epochs,
+                self.n_envs,
+            )
         ):
             raise TypeError(
-                "PPO step, batch, and epoch counts must be integers"
+                "PPO step, batch, epoch and environment counts must be "
+                "integers"
             )
         if not math.isfinite(self.learning_rate) or self.learning_rate <= 0:
             raise ValueError("ppo.learning_rate must be positive and finite")
-        if min(self.n_steps, self.batch_size, self.n_epochs) <= 0:
+        if min(self.n_steps, self.batch_size, self.n_epochs, self.n_envs) <= 0:
             raise ValueError(
-                "PPO step, batch, and epoch counts must be positive"
+                "PPO step, batch, epoch and environment counts must be "
+                "positive"
+            )
+        if (
+            not isinstance(self.net_arch, tuple)
+            or not self.net_arch
+            or any(type(size) is not int or size < 1 for size in self.net_arch)
+        ):
+            raise ValueError(
+                "ppo.net_arch must be a non-empty list of positive integers"
             )
         if not 0 < self.gamma <= 1:
             raise ValueError("ppo.gamma must be in (0, 1]")
@@ -98,6 +115,16 @@ class PPOConfig:
             raise ValueError("ppo.clip_range must be positive and finite")
         if not math.isfinite(self.ent_coef) or self.ent_coef < 0:
             raise ValueError("ppo.ent_coef must be non-negative and finite")
+
+
+def _stable_hash(payload: dict[str, Any]) -> str:
+    encoded = json.dumps(
+        payload,
+        default=lambda value: value.isoformat(),
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)
@@ -115,6 +142,7 @@ class ExperimentConfig:
     episode_length: int
     device: Literal["cpu"]
     total_timesteps: int
+    checkpoint_milestones: tuple[int, ...]
     window: WindowConfig
     ppo: PPOConfig
 
@@ -176,16 +204,37 @@ class ExperimentConfig:
             raise ValueError("device must be 'cpu' for reproducibility")
         if type(self.total_timesteps) is not int or self.total_timesteps <= 0:
             raise ValueError("total_timesteps must be positive")
+        if (
+            not isinstance(self.checkpoint_milestones, tuple)
+            or any(
+                type(step) is not int for step in self.checkpoint_milestones
+            )
+            or list(self.checkpoint_milestones)
+            != sorted(set(self.checkpoint_milestones))
+            or any(
+                not 1 <= step <= self.total_timesteps
+                for step in self.checkpoint_milestones
+            )
+        ):
+            raise ValueError(
+                "checkpoint_milestones must be a list of increasing positive "
+                "integers, none above total_timesteps"
+            )
 
     @property
     def config_hash(self) -> str:
-        payload = json.dumps(
-            asdict(self),
-            default=lambda value: value.isoformat(),
-            sort_keys=True,
-            separators=(",", ":"),
-        )
-        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        return _stable_hash(asdict(self))
+
+    @property
+    def experiment_hash(self) -> str:
+        """Hash of every setting except the seed.
+
+        Runs that differ only in their seed share this value, so seeds of one
+        experiment can be grouped.
+        """
+        settings = asdict(self)
+        del settings["seed"]
+        return _stable_hash(settings)
 
 
 def _require_keys(
@@ -223,6 +272,11 @@ def _parse_date(value: object, field: str) -> date:
     raise ValueError(f"{field} must be an ISO date (YYYY-MM-DD)")
 
 
+def _as_tuple(value: Any) -> Any:
+    """YAML lists become tuples; other values are left for validation."""
+    return tuple(value) if isinstance(value, list) else value
+
+
 def load_config(path: str | Path) -> ExperimentConfig:
     """Load and validate a YAML experiment config, rejecting unknown fields."""
     with Path(path).open(encoding="utf-8") as stream:
@@ -242,6 +296,7 @@ def load_config(path: str | Path) -> ExperimentConfig:
         "episode_length",
         "device",
         "total_timesteps",
+        "checkpoint_milestones",
         "window",
         "ppo",
     }
@@ -268,6 +323,8 @@ def load_config(path: str | Path) -> ExperimentConfig:
             "gamma",
             "clip_range",
             "ent_coef",
+            "n_envs",
+            "net_arch",
         },
         "ppo",
     )
@@ -278,7 +335,7 @@ def load_config(path: str | Path) -> ExperimentConfig:
             for field, value in window_raw.items()
         }
     )
-    ppo = PPOConfig(**ppo_raw)
+    ppo = PPOConfig(**{**ppo_raw, "net_arch": _as_tuple(ppo_raw["net_arch"])})
     return ExperimentConfig(
         phase=root["phase"],
         seed=root["seed"],
@@ -293,6 +350,7 @@ def load_config(path: str | Path) -> ExperimentConfig:
         episode_length=root["episode_length"],
         device=root["device"],
         total_timesteps=root["total_timesteps"],
+        checkpoint_milestones=_as_tuple(root["checkpoint_milestones"]),
         window=window,
         ppo=ppo,
     )
