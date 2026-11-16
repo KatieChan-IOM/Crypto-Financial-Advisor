@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import statistics
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +14,7 @@ import torch
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import DummyVecEnv
 
+from advisor.agents import ActionPolicy
 from advisor.config import ExperimentConfig, load_config
 from advisor.data.validation import MARKET_SYMBOLS
 from advisor.env import CryptoAllocEnv
@@ -32,6 +34,10 @@ def main() -> None:
     parser.add_argument("--seeds", type=int, nargs="+", default=[11, 12, 13])
     parser.add_argument("--oos-segments", type=int, default=3)
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--reward",
+        choices=("differential_sharpe", "volatility_penalized_return"),
+    )
     args = parser.parse_args()
     if args.timesteps < 1 or args.oos_segments < 1:
         parser.error("--timesteps and --oos-segments must be positive")
@@ -40,6 +46,8 @@ def main() -> None:
 
     torch.set_num_threads(1)
     config = load_config(ROOT / "configs" / "proto.yaml")
+    if args.reward is not None:
+        config = replace(config, reward=args.reward)
     results = []
     for scenario, signal in (("planted_signal", 0.3), ("pure_noise", 0.0)):
         for seed in args.seeds:
@@ -57,6 +65,8 @@ def main() -> None:
     report = {
         "notice": "Synthetic diagnostic only; not a project-data trial.",
         "requested_timesteps": args.timesteps,
+        "reward": config.reward,
+        "config_hash": config.config_hash,
         "results": results,
     }
     rendered = json.dumps(report, indent=2)
@@ -182,7 +192,7 @@ def _make_market(days: int, seed: int, signal: float) -> pd.DataFrame:
 
 
 def _evaluate(
-    model: PPO,
+    model: ActionPolicy,
     config: ExperimentConfig,
     scaled: pd.DataFrame,
     market: pd.DataFrame,

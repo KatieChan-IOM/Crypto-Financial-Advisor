@@ -3,10 +3,11 @@
 Advisor bot for active crypto portfolio management
 
 ## Status
-Phases 0–3b implementation complete (the optional open-t+2 sensitivity remains):
-setup, data pipeline, features, shared execution, evaluation metrics, baselines
-and trial ledger. Phase 4 training and project-data PPO results are not yet
-complete.
+Phase 4 PPO prototype are implemented: setup, data
+pipeline, features, environment, evaluation, baselines, trial ledger and the
+three-seed fold-1 training pipeline.
+The
+Phase 4 SHAP and from-scratch PPO checks also done.
 
 ## Aim
 To design, build and evaluate an advisor bot for active crypto portfolio management that non-technical users can easily interact with,
@@ -165,6 +166,48 @@ existing run metadata and metrics. Each `TrialRecord` has a UUID `run_id` as
 soon as it is created, so model and report paths can be keyed to it before the
 ledger row is written.
 
+Run the fold-1 PPO prototype from the repository root with:
+
+```powershell
+python scripts\train_ppo.py --config configs\proto.yaml
+```
+
+By default this runs three seeds beginning with the configured seed; pass
+`--seeds 7 11 13` to choose three to five explicit seeds. Each run evaluates
+the deterministic policy and both baselines on the same 92 validation returns,
+then appends its result or failure to `ledger.csv`. Config, scaler, checkpoints
+and per-run metrics are saved under `models\prototype`; TensorBoard logs are in
+`runs\prototype`. Open them with `tensorboard --logdir runs\prototype` to
+inspect episode reward, entropy, KL, value loss and action frequencies.
+The command prints the per-seed metrics and PPO median/IQR.
+
+Fold-1 validation is descriptive only: with 92 days its Sharpe standard error
+is about 2, so do not rank seeds, claim a baseline win or select checkpoints
+from validation. The prototype guard rejects test-block dates.
+
+Run the optional grouped KernelSHAP smoke test after installing its extra:
+
+```powershell
+uv sync --extra dev --extra explain
+python scripts\shap_smoke.py --config configs\proto.yaml --model models\prototype\<run-id>\final_policy.zip
+```
+
+It explains action probabilities for the first five fold-1 validation
+decisions, grouped as recent trend, volatility, trading activity, and current
+holding. It reports runtime only; the SHAP values are not interpreted or used
+to select a policy.
+
+The optional from-scratch PPO correctness cross-check is synthetic-only:
+
+```powershell
+python scripts\ppo_crosscheck.py --output reports\ppo_crosscheck.json
+```
+
+It compares paired seeds 7, 8 and 9 on planted-signal and pure-noise markets
+using the fixed PPO configuration (10,000 requested steps per run).
+Stable-Baselines3 remains the source of every reported result; this exercise
+is only a correctness cross-check.
+
 Run the repeatable synthetic diagnostic with:
 
 ```powershell
@@ -176,6 +219,11 @@ fits each scaler on its synthetic training segment only, and reports
 in-sample and fresh synthetic-segment metrics. It does not read the frozen
 project snapshot and does not create ledger trials; its outputs are diagnostics,
 not project-data results.
+Run the one-seed synthetic reward-variant smoke test with:
+
+```powershell
+python scripts\synthetic_learning_check.py --reward volatility_penalized_return --timesteps 1024 --seeds 7 --oos-segments 1
+```
 
 ## Structure
 - `src/advisor/`: data, features, costs, environment, agents, baselines, evaluation, and ledger
