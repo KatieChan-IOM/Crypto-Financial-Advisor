@@ -39,6 +39,10 @@ def _alternating_market(days: int, step: float) -> pd.DataFrame:
 
 
 def test_twelve_features_with_warmup_dropped():
+    """Output has the 12 named features, all finite, from day 60 onwards.
+
+    The first 60 days are warm-up, so the first row is dated at index 60.
+    """
     data = random_market(100)
     features = compute_features(data)
 
@@ -49,6 +53,11 @@ def test_twelve_features_with_warmup_dropped():
 
 
 def test_features_match_hand_worked_values():
+    """A steady 1% daily climb gives hand-worked multiples of ln(1.01).
+
+    The k-day log return is k * ln(1.01) and volatility and volume change
+    are zero, for both BTC and ETH.
+    """
     features = compute_features(_steady_market(80))
     log_growth = np.log(1.01)
 
@@ -63,6 +72,11 @@ def test_features_match_hand_worked_values():
 
 
 def test_volatility_and_volume_change_follow_their_definitions():
+    """Volatility and volume change on an alternating market are hand-worked.
+
+    Volatility is the sample (ddof 1) standard deviation of 20 log returns,
+    and volume change is the log of volume over its 20-day mean.
+    """
     step = 0.02
     features = compute_features(_alternating_market(80, step))
 
@@ -83,6 +97,11 @@ def test_volatility_and_volume_change_follow_their_definitions():
 
 
 def test_features_do_not_depend_on_row_order_or_change_the_input():
+    """Shuffled input rows give identical features and the input is untouched.
+
+    The copy taken before the call proves compute_features neither sorts
+    nor otherwise mutates the caller's frame in place.
+    """
     data = random_market(100, seed=4)
     before = data.copy()
 
@@ -95,6 +114,11 @@ def test_features_do_not_depend_on_row_order_or_change_the_input():
 
 
 def test_features_at_t_ignore_every_later_bar():
+    """Features up to day t are identical whatever happens after day t.
+
+    Replacing, or simply dropping, all later bars must not change them: a
+    leak from the future would make backtests look better than live trading.
+    """
     days, t = 120, 90
     original = random_market(days, seed=1)
     changed = original.copy()
@@ -116,6 +140,10 @@ def test_features_at_t_ignore_every_later_bar():
 
 @pytest.mark.parametrize("zero_days", [slice(None), slice(70, 71)])
 def test_zero_volume_bars_are_reported_not_hidden(zero_days):
+    """Zero-volume BTC bars make compute_features raise, not emit NaN.
+
+    The parameter axis is how many days are zero: all of them, or just one.
+    """
     # Every volume zero gives 0/0; one zero bar gives log(0) on that day.
     data = random_market(100)
     btc_rows = data.index[data["symbol"] == "BTC/USDT"][zero_days]
@@ -126,6 +154,11 @@ def test_zero_volume_bars_are_reported_not_hidden(zero_days):
 
 
 def test_scaler_uses_training_statistics_only(tmp_path):
+    """The scaler's mean and std come from training rows and are reused as is.
+
+    Validation rows are scaled with the training statistics, and a saved
+    scaler reloads to give bit-identical output.
+    """
     features = compute_features(random_market(200))
     train, validation = features.iloc[:100], features.iloc[100:]
 
@@ -151,6 +184,7 @@ def test_scaler_uses_training_statistics_only(tmp_path):
 
 
 def test_scaler_rejects_unfitted_mismatched_and_non_finite_input():
+    """transform rejects an unfitted scaler, wrong columns and NaNs."""
     features = compute_features(random_market(100))
 
     with pytest.raises(ValueError, match="not been fitted"):
@@ -177,6 +211,11 @@ def test_scaler_rejects_unfitted_mismatched_and_non_finite_input():
 def test_scaler_fit_rejects_empty_non_finite_and_non_frame_input(
     training, error, message
 ):
+    """fit rejects bad training data and leaves the scaler unfitted.
+
+    The parameter axis is the bad input: empty frame, NaN values, or an
+    ndarray rather than a DataFrame.
+    """
     scaler = FoldScaler()
 
     with pytest.raises(error, match=message):
@@ -189,6 +228,7 @@ def test_scaler_fit_rejects_empty_non_finite_and_non_frame_input(
 
 
 def test_unfitted_scaler_cannot_be_saved(tmp_path):
+    """Saving an unfitted scaler raises and writes no file."""
     path = tmp_path / "scaler.json"
 
     with pytest.raises(ValueError, match="not been fitted"):
@@ -198,6 +238,7 @@ def test_unfitted_scaler_cannot_be_saved(tmp_path):
 
 
 def test_scaler_handles_constant_columns():
+    """A zero-variance column scales to exactly zero, not NaN or infinity."""
     constant = pd.DataFrame({"a": [1.0, 1.0, 1.0], "b": [1.0, 2.0, 3.0]})
 
     scaled = FoldScaler().fit(constant).transform(constant)
@@ -207,6 +248,11 @@ def test_scaler_handles_constant_columns():
 
 
 def test_scaler_treats_roundoff_constant_as_constant_and_keeps_frame_labels():
+    """A column varying only by float round-off is constant, not blown up.
+
+    Dividing by its ~1e-16 std would give values near one; transform_frame
+    also keeps the input index and column labels.
+    """
     epsilon = np.finfo(float).eps
     features = pd.DataFrame(
         {"almost_constant": [1.0 - epsilon, 1.0, 1.0 + epsilon]},

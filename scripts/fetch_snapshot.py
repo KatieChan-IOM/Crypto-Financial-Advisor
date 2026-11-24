@@ -1,9 +1,9 @@
 """Fetch and freeze Binance candles for the configured prototype window.
 
-Fetches daily BTC/ETH candles from ``data_start`` up to, but excluding,
-``test_start`` of the config, so the test block is never requested, and
-writes them as a new write-once snapshot under ``data/snapshots``. Point the
-config's ``snapshot_file`` at the new file afterwards (this script does not),
+Fetches daily BTC/ETH candles from data_start up to, but excluding,
+test_start of the config, so the test block is never requested, and
+writes them as a new write-once snapshot under data/snapshots. Point the
+config's snapshot_file at the new file afterwards (this script does not),
 so the run's config hash names the data it reads. This is the only script
 that uses the live API.
 """
@@ -25,9 +25,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def main() -> None:
     """Fetch the configured window from Binance and freeze it as a snapshot.
 
-    ``--snapshot-date`` labels the file with the day the data was fetched
+    --snapshot-date labels the file with the day the data was fetched
     (default: today, local time). To freeze again on the same day, pass
-    ``--revision`` of at least 2 rather than overwriting the first file.
+    --revision of at least 2 rather than overwriting the first file.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(

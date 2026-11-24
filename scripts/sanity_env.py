@@ -27,7 +27,7 @@ ACTION_NAMES = ("Cash", "100% BTC", "100% ETH", "50/50")
 def main() -> None:
     """Plot one curve per constant action and a random policy.
 
-    Raises ``SystemExit`` if the constant-BTC curve does not equal
+    Raises SystemExit if the constant-BTC curve does not equal
     buy-and-hold; the plot is then not written.
     """
     parser = argparse.ArgumentParser(description=__doc__)
@@ -49,6 +49,8 @@ def main() -> None:
     )
     scaled = FoldScaler().fit(train_features).transform_frame(train_features)
 
+    # Every policy runs the same whole-window episode, so the curves are
+    # comparable and 100% BTC can be checked against buy-and-hold below.
     curves: dict[str, list[float]] = {}
     entry_costs: dict[str, float] = {}
     for action, name in enumerate(ACTION_NAMES):
@@ -58,9 +60,13 @@ def main() -> None:
 
     random_env = _make_env(config, scaled, training_market)
     random_env.reset(seed=config.seed)
+    # Seeding the action space (not just the environment) makes the random
+    # policy, and so its curve, repeatable.
     random_env.action_space.seed(config.seed)
     curves["Random"], _ = _run_policy(random_env, None)
 
+    # The check runs before anything is written: a plot of an environment
+    # that fails its own sanity test could be mistaken for a valid one.
     _check_buy_and_hold(
         curves["100% BTC"][-1],
         training_market,
@@ -109,15 +115,21 @@ def _run_policy(
 
 
 class _EnvironmentPolicy:
-    """Policy that ignores observations: a fixed action, or random if ``None``.
+    """Policy that ignores observations: a fixed action, or random if None.
 
-    Implements ``ActionPolicy`` so ``rollout_policy`` can run it;
-    ``num_timesteps`` is there only to satisfy that protocol.
+    Implements ActionPolicy so rollout_policy can run it;
+    num_timesteps is there only to satisfy that protocol.
     """
 
     num_timesteps = 0
 
     def __init__(self, env: CryptoAllocEnv, action: int | None) -> None:
+        """Hold the environment (for its seeded action space) and the action.
+
+        action is an index into the environment's four allocations;
+        None draws one at random each step. The sampler belongs to the
+        same environment so seeding its action space makes the run repeatable.
+        """
         self.env = env
         self.action = action
 
@@ -142,11 +154,11 @@ def _check_buy_and_hold(
 ) -> None:
     """Stop if constant-BTC differs from buy-and-hold from the first fill.
 
-    ``dates`` are the decision days. The first fill is the next day's open and
+    dates are the decision days. The first fill is the next day's open and
     the last mark is the final decision day's close, so the expected equity is
-    ``last_close / first_fill_open * (1 - entry_cost)``: the entry fee and
+    last_close / first_fill_open * (1 - entry_cost): the entry fee and
     slippage are the only cost of a position that never trades again.
-    ``SystemExit`` carries the mismatch message.
+    SystemExit carries the mismatch message.
     """
     btc = market[market["symbol"] == "BTC/USDT"].set_index("timestamp")
     first_fill = dates[0] + pd.Timedelta(days=1)

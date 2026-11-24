@@ -1,4 +1,11 @@
-"""Overnight drift, fill costs and intraday drift of one trade step."""
+"""Overnight drift, fill costs and intraday drift of one trade step.
+
+execute_trade_step is the close-to-next-open engine shared by the
+environment and the baselines, so these tests pin its arithmetic with
+hand-worked numbers. The constants below describe one small portfolio (BTC,
+ETH and implicit cash) whose prices make every leg easy to compute by hand,
+and _step runs the engine on it with any argument replaced.
+"""
 
 from __future__ import annotations
 
@@ -19,6 +26,11 @@ FILL_WEIGHTS = np.array([0.55, 0.25]) / 1.05
 
 
 def _step(target=None, fee_rate=0.001, half_spreads=None, **overrides):
+    """Run the engine on the module's example with arguments replaced.
+
+    overrides swap the weights or a price array by name, so a test changes
+    only the input it is about; target=None holds through the fill.
+    """
     arguments = {
         "weights_at_close": WEIGHTS,
         "close_prices": CLOSES,
@@ -38,11 +50,18 @@ def _step(target=None, fee_rate=0.001, half_spreads=None, **overrides):
 
 
 def test_holding_equals_buy_and_hold_with_no_costs() -> None:
+    """Holding through the fill only drifts the portfolio and costs nothing.
+
+    The return is the overnight and intraday price moves weighted by the
+    holdings, with cash earning nothing.
+    """
     result = _step(target=None)
 
     # 0.5 * 21% + 0.25 * -10% over the two legs, with cash earning nothing.
     assert result.portfolio_return == pytest.approx(0.08)
     assert result.weights_at_fill == pytest.approx(FILL_WEIGHTS)
+    # The holdings end at 0.605 BTC, 0.225 ETH and 0.25 cash, a portfolio
+    # worth 1.08, so the weights are divided by 1.08.
     assert result.weights_at_close == pytest.approx(
         np.array([0.5 * 1.21, 0.25 * 0.9]) / 1.08
     )
@@ -51,6 +70,11 @@ def test_holding_equals_buy_and_hold_with_no_costs() -> None:
 
 
 def test_holding_is_the_same_as_targeting_the_drifted_weights() -> None:
+    """Targeting the weights already held at the fill trades nothing.
+
+    Even with a positive spread, holding and "rebalancing" to the drifted
+    weights agree, so a baseline that holds is not charged for drift.
+    """
     held = _step(target=None, half_spreads=np.array([0.01, 0.01]))
 
     explicit = _step(
@@ -62,6 +86,12 @@ def test_holding_is_the_same_as_targeting_the_drifted_weights() -> None:
 
 
 def test_trading_pays_fee_and_slippage_on_the_drifted_weights() -> None:
+    """Costs are charged on the trade from the drifted weights at the fill.
+
+    Moving to all-ETH sells the BTC that has drifted up and buys the missing
+    ETH. Using the close weights instead would mis-state turnover, since the
+    overnight move changes what is held when the order is filled.
+    """
     spreads = np.array([0.001, 0.002])
     sold_btc, bought_eth = FILL_WEIGHTS[0], 1.0 - FILL_WEIGHTS[1]
 
@@ -81,6 +111,11 @@ def test_trading_pays_fee_and_slippage_on_the_drifted_weights() -> None:
 
 
 def test_the_inputs_are_not_changed() -> None:
+    """The caller's weight and target arrays are neither mutated nor aliased.
+
+    Strategies keep their weights between steps, so a result that shared
+    memory with them would corrupt the next step.
+    """
     weights, target = np.array([0.5, 0.25]), np.array([1.0, 0.0])
 
     result = _step(target=target, weights_at_close=weights)
@@ -104,6 +139,11 @@ def test_the_inputs_are_not_changed() -> None:
 def test_weights_and_prices_must_have_matching_shapes(
     overrides: dict[str, np.ndarray],
 ) -> None:
+    """Weights and the three price arrays must be 1-D and the same length.
+
+    Each parameter breaks one argument: an extra price, a missing price and a
+    two-dimensional price or weight array.
+    """
     with pytest.raises(ValueError, match="matching shapes"):
         _step(**overrides)
 
@@ -119,11 +159,23 @@ def test_weights_and_prices_must_have_matching_shapes(
     ],
 )
 def test_invalid_starting_weights_are_rejected(weights: list[float]) -> None:
+    """Negative, over-budget and non-finite starting weights are refused.
+
+    The parameters are a negative weight, a sum above 1, NaN, infinity and a
+    sum just beyond the 1e-9 rounding tolerance accepted below. Long-or-
+    cash holdings are never short or leveraged.
+    """
     with pytest.raises(ValueError, match="finite, non-negative and sum to"):
         _step(weights_at_close=np.array(weights))
 
 
 def test_starting_weights_may_exceed_one_by_rounding_error() -> None:
+    """A weight sum up to 1e-9 above 1 is accepted as rounding error.
+
+    Weights that earlier steps produced can drift by a few ulps, and a strict
+    check would abort a long run. Prices are flat so that nothing but the
+    weights could move the return.
+    """
     result = _step(
         weights_at_close=np.array([0.5, 0.5 + 5e-10]),
         close_prices=OPENS,
@@ -139,6 +191,11 @@ def test_starting_weights_may_exceed_one_by_rounding_error() -> None:
     "argument", ["close_prices", "next_open_prices", "next_close_prices"]
 )
 def test_prices_must_be_finite_and_positive(argument: str, bad: float) -> None:
+    """Zero, negative, NaN and infinite prices are refused in every array.
+
+    The parameters are which price argument is corrupted and the bad value in
+    its first slot; a zero or negative price would make a return undefined.
+    """
     with pytest.raises(ValueError, match="prices must be finite and positive"):
         _step(**{argument: np.array([bad, 50.0])})
 
@@ -149,11 +206,21 @@ def test_prices_must_be_finite_and_positive(argument: str, bad: float) -> None:
 def test_invalid_targets_are_rejected_by_the_shared_cost_function(
     target: np.ndarray,
 ) -> None:
+    """Over-budget, negative and wrong-length targets are refused.
+
+    The check lives in the shared cost function, so the environment and the
+    baselines cannot bypass the long-or-cash rule through the engine.
+    """
     with pytest.raises(ValueError, match="weights must"):
         _step(target=target)
 
 
 def test_costs_must_stay_below_the_portfolio_value() -> None:
+    """Costs that consume the whole portfolio raise instead of going negative.
+
+    A fee rate below 100% does not guarantee this, because a full switch has
+    a turnover of 2: a fee of 0.49 leaves 2% of the portfolio, 0.5 nothing.
+    """
     # A full switch from BTC to ETH trades a turnover of 2.
     all_btc = np.array([1.0, 0.0])
     switch = np.array([0.0, 1.0])
@@ -165,7 +232,9 @@ def test_costs_must_stay_below_the_portfolio_value() -> None:
         "next_close_prices": flat,
     }
 
+    # Prices are flat, so the return is the cost alone: 2 * 0.49 = 98% lost.
     result = _step(target=switch, fee_rate=0.49, **kwargs)
     assert result.portfolio_return == pytest.approx(-0.98)
+    # At 0.5 the cost is 2 * 0.5 = 100% of the portfolio, which is refused.
     with pytest.raises(ValueError, match="less than portfolio value"):
         _step(target=switch, fee_rate=0.5, **kwargs)

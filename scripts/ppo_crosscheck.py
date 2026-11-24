@@ -2,7 +2,7 @@
 
 Both learners train from the same seed on the same synthetic data, then are
 scored in and out of sample. The agreement criterion is fixed in advance (see
-the report's ``agreement_criterion``). It is a correctness check on SB3 only;
+the report's agreement_criterion). It is a correctness check on SB3 only;
 SB3 stays the sole source of reported results, and nothing here is a trial.
 """
 
@@ -52,8 +52,8 @@ def main() -> None:
 
     The report holds each pair's metrics, the per-scenario medians, whether
     the predeclared agreement criterion holds and whether the two learners
-    produced identical results (``implementation_matches_sb3``). A relative
-    ``--output`` is resolved against the repository root.
+    produced identical results (implementation_matches_sb3). A relative
+    --output is resolved against the repository root.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
@@ -63,6 +63,8 @@ def main() -> None:
     config = load_config(ROOT / "configs" / "proto.yaml")
     started = time.perf_counter()
     rollout_size = config.ppo.n_steps * config.ppo.n_envs
+    # PPO only updates on whole rollouts, so the requested budget rounds up
+    # to a multiple of the rollout size (10,000 requests train 10,240 steps).
     actual_timesteps = rollout_size * (
         (TIMESTEPS + rollout_size - 1) // rollout_size
     )
@@ -120,6 +122,10 @@ def _run_pair(
     seed: int,
 ) -> dict[str, object]:
     """Train and evaluate SB3 and the scratch PPO on one synthetic market."""
+    # The same seed offsets as scripts/synthetic_learning_check.py, so for a
+    # given seed both scripts see identical markets. Both learners get the
+    # same training data and seed: any difference must come from the
+    # implementation, not from the data.
     training_market, _, training_features, scaler = make_segment(
         TRAIN_DAYS, 100 + seed, signal
     )
@@ -221,10 +227,10 @@ def _evaluate_run(
 ) -> dict[str, object]:
     """Score a trained model in sample and on held-out synthetic segments.
 
-    ``median_train_minus_oos_gap`` is the in-sample Sharpe less the median
+    median_train_minus_oos_gap is the in-sample Sharpe less the median
     out-of-sample Sharpe, the overfitting measure used for pure noise. Sharpe
-    ratios that are undefined (``None``) are skipped, and the median and gap
-    are ``None`` if nothing remains.
+    ratios that are undefined (None) are skipped, and the median and gap
+    are None if nothing remains.
     """
     in_sample = evaluate(model, config, training_features, training_market)
     oos_results = [
@@ -236,6 +242,8 @@ def _evaluate_run(
         for result in oos_results
         if result["sharpe"] is not None
     ]
+    # Medians, not means: a single seed's out-of-sample Sharpe has a standard
+    # error of about 0.5 on these markets, so one run decides nothing.
     median_oos = float(statistics.median(oos_sharpes)) if oos_sharpes else None
     in_sample_sharpe = in_sample["sharpe"]
     gap = (
@@ -257,8 +265,8 @@ def _summarize(
 ) -> dict[str, dict[str, dict[str, float | None]]]:
     """Take each learner's median over seeds, per scenario.
 
-    Undefined (``None``) medians and gaps are left out of the median, which
-    is ``None`` if no seed defines one.
+    Undefined (None) medians and gaps are left out of the median, which
+    is None if no seed defines one.
     """
     summary = {}
     for scenario, _ in SCENARIOS:
@@ -293,10 +301,10 @@ def _check_agreement(
     """Apply the predeclared agreement criterion to the summary medians.
 
     Planted signal: both learners' median out-of-sample Sharpe is positive
-    and the two differ by at most ``SHARPE_TOLERANCE``. Pure noise: each
-    median is within ``SHARPE_TOLERANCE`` of zero and the two train-minus-OOS
-    gaps differ by at most ``SHARPE_TOLERANCE``. All bounds are inclusive, and
-    an undefined statistic (``None``) fails its scenario.
+    and the two differ by at most SHARPE_TOLERANCE. Pure noise: each
+    median is within SHARPE_TOLERANCE of zero and the two train-minus-OOS
+    gaps differ by at most SHARPE_TOLERANCE. All bounds are inclusive, and
+    an undefined statistic (None) fails its scenario.
     """
     signal = summary["planted_signal"]
     signal_sb3 = signal["sb3"]["median_oos_sharpe"]

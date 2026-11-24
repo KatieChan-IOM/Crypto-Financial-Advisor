@@ -46,8 +46,8 @@ from advisor.training.summary import (
 )
 
 # Repository root, derived from this file's location. That is only correct
-# for an editable install of a source checkout (``pip install -e .``); from a
-# regular install ``parents[3]`` points into site-packages, so config, data,
+# for an editable install of a source checkout (pip install -e .); from a
+# regular install parents[3] points into site-packages, so config, data,
 # ledger and artefact paths would all be wrong.
 ROOT = Path(__file__).resolve().parents[3]
 VALIDATION_FREQUENCY = 5_000  # environment steps between validations
@@ -57,12 +57,13 @@ DEFAULT_SEED_COUNT = 3
 class _RunProgress:
     """What a run has achieved so far, for its ledger row if it stops early.
 
-    ``trained_timesteps`` is only set once ``learn`` returns, so a run that
-    fails inside training records no timesteps, but ``checkpoint`` still
+    trained_timesteps is only set once learn returns, so a run that
+    fails inside training records no timesteps, but checkpoint still
     reports the latest checkpoint the callback saved before the failure.
     """
 
     def __init__(self) -> None:
+        """Start with nothing trained and no callback attached yet."""
         self.trained_timesteps = 0
         self.callback: PPOTrainingCallback | None = None
         self.final_checkpoint: int | None = None
@@ -86,9 +87,13 @@ def _build_environments(
     A context manager so both are closed however the run ends, including when
     building the second one fails after the first exists. Training episodes
     start at random rows; the validation episode is the whole validation
-    slice from its first row (``len(features) - 1`` steps).
+    slice from its first row (len(features) - 1 steps).
     """
     with ExitStack() as stack:
+        # DummyVecEnv steps the environments one after another in this
+        # process: the environment is cheap, so worker processes would add
+        # overhead and make seeded runs harder to reproduce. Monitor records
+        # the episode reward and length that SB3 logs to TensorBoard.
         training_env = DummyVecEnv(
             [
                 lambda: Monitor(
@@ -103,6 +108,9 @@ def _build_environments(
             ]
         )
         stack.callback(training_env.close)
+        # The validation episode is deterministic (starts at the first row,
+        # random_start=False) and covers the whole slice, so every
+        # evaluation scores the same days and values are comparable over time.
         validation_env = CryptoAllocEnv.from_config(
             config,
             data.validation_features,
@@ -119,7 +127,7 @@ def evaluate_baselines(
 ) -> dict[str, PerformanceMetrics]:
     """Evaluate baselines on the policy's exact validation dates.
 
-    Returns metrics for ``buy_and_hold_btc`` and ``equal_weight_btc_eth``,
+    Returns metrics for buy_and_hold_btc and equal_weight_btc_eth,
     traded with the config's fee and slippage model and decided on the same
     days as the policy, so the comparison covers the same returns.
     """
@@ -162,9 +170,9 @@ def _run_diagnostics(
     """Add validation turnover comparisons to the training diagnostics.
 
     Metrics hold turnover summed over the validation days, so dividing by
-    ``validation_days`` gives the average fraction of equity traded per day.
+    validation_days gives the average fraction of equity traded per day.
     The policy-to-equal-weight ratio flags a policy that churns far more than
-    a monthly rebalance; it is ``None`` if the baseline never trades.
+    a monthly rebalance; it is None if the baseline never trades.
     """
     policy_turnover_per_day = policy.turnover / validation_days
     equal_weight_turnover_per_day = (
@@ -185,11 +193,11 @@ def _run_diagnostics(
 def _save_config(
     config_path: Path, config: ExperimentConfig, destination: Path
 ) -> None:
-    """Copy the config YAML to ``destination`` with this run's seed.
+    """Copy the config YAML to destination with this run's seed.
 
-    The file is re-read rather than dumped from ``config`` so every other
-    field stays as written; only ``seed`` is replaced, which makes the saved
-    copy hash to ``config.config_hash`` and lets the run be reproduced from
+    The file is re-read rather than dumped from config so every other
+    field stays as written; only seed is replaced, which makes the saved
+    copy hash to config.config_hash and lets the run be reproduced from
     the model directory alone.
     """
     raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
@@ -208,9 +216,9 @@ def _execute_seed(
 ) -> tuple[RunResult, PerformanceMetrics]:
     """Train one seed and write its model, scaler, config and metrics.
 
-    Artefacts go under ``models/prototype/<run_id>`` and TensorBoard events
-    under ``runs/prototype/<run_id>`` in ``artifact_root``. The snapshot is
-    read from ``artifact_root/data/snapshots``. ``progress`` is updated as the
+    Artefacts go under models/prototype/<run_id> and TensorBoard events
+    under runs/prototype/<run_id> in artifact_root. The snapshot is
+    read from artifact_root/data/snapshots. progress is updated as the
     run advances so the caller can still record a partial run. Returns the
     result and the final policy's validation metrics.
     """
@@ -299,7 +307,7 @@ def _append_trial(
     """Append one ledger row for a run, whatever its outcome.
 
     Metrics are only known for a completed run, so crashed and aborted rows
-    leave them empty. ``timesteps`` is empty until training has finished.
+    leave them empty. timesteps is empty until training has finished.
     """
     metric_fields = asdict(metrics) if metrics is not None else {}
     ledger.append(
@@ -332,18 +340,18 @@ def run_seed(
 ) -> RunResult:
     """Train and evaluate one seed, appending exactly one trial to the ledger.
 
-    ``config_path`` is the YAML ``config`` came from; a copy with this seed is
+    config_path is the YAML config came from; a copy with this seed is
     saved beside the model. Artefacts and the snapshot are read and written
-    under ``artifact_root``. Every attempt counts towards the deflated-Sharpe
-    trial count, so the ledger row is always written: ``ok`` on success,
-    ``crashed`` when an ``Exception`` escapes, and ``aborted`` for any other
-    exit such as ``KeyboardInterrupt`` or ``SystemExit``. A crashed or aborted
+    under artifact_root. Every attempt counts towards the deflated-Sharpe
+    trial count, so the ledger row is always written: ok on success,
+    crashed when an Exception escapes, and aborted for any other
+    exit such as KeyboardInterrupt or SystemExit. A crashed or aborted
     row keeps the latest checkpoint saved before the stop. The original
     exception is always re-raised.
 
     The append, and the ledger backup before it, can itself fail. That error
     then propagates instead of the run's own, which stays attached as its
-    ``__context__``. This is deliberate: a trial must never go unrecorded
+    __context__. This is deliberate: a trial must never go unrecorded
     silently, even at the cost of hiding the original failure in the summary.
     """
     run_id = uuid4().hex
@@ -388,17 +396,17 @@ def run_seed(
 def run_seeds(config_path: Path, seeds: list[int]) -> Path:
     """Run every seed from one config and write a cross-seed summary.
 
-    Returns the path of ``models/prototype/summary_<uuid>.json`` under
-    ``ROOT``. A seed that raises an ``Exception`` is recorded as a failure and
+    Returns the path of models/prototype/summary_<uuid>.json under
+    ROOT. A seed that raises an Exception is recorded as a failure and
     the remaining seeds still run; once the summary is written a
-    ``RuntimeError`` reports the failures. ``KeyboardInterrupt`` stops at
+    RuntimeError reports the failures. KeyboardInterrupt stops at
     once and writes no summary, though finished seeds keep their artefacts
     and ledger rows. The summary is descriptive only: its baselines come from
     the first successful run (they do not depend on the seed).
 
     The commit and dirty flag are read once, before the first seed, so every
-    run of a batch shares them. Raises ``subprocess.CalledProcessError`` if
-    ``ROOT`` is not a git repository with a commit.
+    run of a batch shares them. Raises subprocess.CalledProcessError if
+    ROOT is not a git repository with a commit.
     """
     base_config = load_config(config_path)
     git_commit = git_revision(ROOT)

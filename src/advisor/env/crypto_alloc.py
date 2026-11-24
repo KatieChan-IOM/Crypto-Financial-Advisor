@@ -15,7 +15,7 @@ from advisor.data.validation import MARKET_SYMBOLS, validate_ohlcv
 from advisor.execution import execute_trade_step
 from advisor.features.engineering import feature_columns
 
-# Target ``[BTC, ETH]`` weights of each discrete action: cash, all BTC, all
+# Target [BTC, ETH] weights of each discrete action: cash, all BTC, all
 # ETH, half and half. Weights are never negative and sum to at most 1, so the
 # portfolio is never short or leveraged; cash is whatever is left over.
 _ACTION_WEIGHTS = np.array(
@@ -26,8 +26,8 @@ ACTION_COUNT = len(_ACTION_WEIGHTS)
 # Cash plus one weight per coin, appended to the scaled market features.
 HOLDING_COUNT = len(MARKET_SYMBOLS) + 1
 OBSERVATION_SIZE = len(feature_columns()) + HOLDING_COUNT
-# The differential Sharpe ratio divides by variance**1.5, and ``B - A**2``
-# (see ``_reward``) is only rounding noise when the returns hardly vary, for
+# The differential Sharpe ratio divides by variance**1.5, and B - A**2
+# (see _reward) is only rounding noise when the returns hardly vary, for
 # example when every return is identical. Below this variance (a daily
 # standard deviation of 0.01%) the reward is switched off rather than
 # amplifying that noise.
@@ -36,23 +36,23 @@ _DSR_VARIANCE_FLOOR = 1e-8
 # estimate divides by variance**1.5, so with only a few returns it is
 # dominated by noise (rewards reached 1e8 on training data). 20 matches the
 # 20-day volatility feature. It is a constant, not a config field, so the git
-# commit rather than ``config_hash`` identifies it.
+# commit rather than config_hash identifies it.
 DSR_BURN_IN = 20
 
 
 class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     """Trade BTC/ETH using features known at the close of each UTC day.
 
-    An action chosen at close ``t`` is filled at open ``t+1``. Holdings drift
-    overnight before that fill and intraday afterwards. With ``w_t`` denoting
-    risky weights at close ``t``, ``w*`` the new weights, ``c_t`` the fill
-    cost, and ``C``/``O`` close/open prices, the portfolio gross return is
+    An action chosen at close t is filled at open t+1. Holdings drift
+    overnight before that fill and intraday afterwards. With w_t denoting
+    risky weights at close t, w* the new weights, c_t the fill
+    cost, and C/O close/open prices, the portfolio gross return is
 
-    ``[1 + w_t·(O[t+1]/C[t] - 1)] * (1 - c_t) *``
-    ``[1 + w*·(C[t+1]/O[t+1] - 1)] - 1``.
+    [1 + w_t·(O[t+1]/C[t] - 1)] * (1 - c_t) *
+    [1 + w*·(C[t+1]/O[t+1] - 1)] - 1.
 
-    Cash is implicit in the uninvested weight. ``features`` must already be
-    scaled with training-window statistics. ``market`` includes the OHLCV
+    Cash is implicit in the uninvested weight. features must already be
+    scaled with training-window statistics. market includes the OHLCV
     warm-up needed to calculate the configured trailing slippage rates.
 
     An observation holds the scaled features of the current day, which use
@@ -61,25 +61,25 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     ETH and 50/50, so the portfolio is never short or leveraged. Every
     episode starts in cash.
 
-    Every episode lasts exactly ``episode_length`` steps from a uniformly
-    random start (or from the first row when ``random_start`` is false). There
+    Every episode lasts exactly episode_length steps from a uniformly
+    random start (or from the first row when random_start is false). There
     is no terminal state, so an episode only ever ends by truncation at the
     time limit, which lets learners keep bootstrapping from the final state.
-    The last feature row is only observed, never acted on, so ``n`` feature
-    rows allow ``n - 1`` steps.
+    The last feature row is only observed, never acted on, so n feature
+    rows allow n - 1 steps.
 
-    Both rewards use an exponential moving mean ``A`` and mean square ``B`` of
-    net returns, updated with rate ``max(dsr_eta, 1/n)`` after ``n`` returns
+    Both rewards use an exponential moving mean A and mean square B of
+    net returns, updated with rate max(dsr_eta, 1/n) after n returns
     so the first values are plain sample moments. With variance
-    ``B - A**2`` and return ``R``, the differential Sharpe ratio (Moody and
-    Saffell) is ``[B(R - A) - A(R**2 - B)/2] / variance**1.5``, and is zero
-    for the first ``DSR_BURN_IN`` steps. ``volatility_penalized_return`` is
-    ``R - vol_penalty * sqrt(variance)``. Costs are already inside ``R``.
+    B - A**2 and return R, the differential Sharpe ratio (Moody and
+    Saffell) is [B(R - A) - A(R**2 - B)/2] / variance**1.5, and is zero
+    for the first DSR_BURN_IN steps. volatility_penalized_return is
+    R - vol_penalty * sqrt(variance). Costs are already inside R.
     The moments restart with every episode and are not part of the
     observation.
 
-    Fees, slippage, reward and episode length come from ``settings``, which is
-    the only way to configure them; ``from_config`` builds it from the hashed
+    Fees, slippage, reward and episode length come from settings, which is
+    the only way to configure them; from_config builds it from the hashed
     experiment config.
     """
 
@@ -95,15 +95,15 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     ) -> None:
         """Validate the inputs and align prices and slippage to the features.
 
-        ``features`` has one row per UTC day (consecutive, indexed by midnight
-        timestamps) and the columns of ``feature_columns``. ``market`` is long
+        features has one row per UTC day (consecutive, indexed by midnight
+        timestamps) and the columns of feature_columns. market is long
         OHLCV data for BTC and ETH that covers every feature date and, for
-        ``corwin_schultz`` slippage, enough earlier days to fill its window.
-        ``settings`` defaults to ``EnvSettings()``.
+        corwin_schultz slippage, enough earlier days to fill its window.
+        settings defaults to EnvSettings().
 
-        Raises ``TypeError`` for a non-bool ``random_start`` or a non-frame
-        ``features``, and ``ValueError`` for any other invalid input,
-        including an ``episode_length`` the feature rows cannot hold.
+        Raises TypeError for a non-bool random_start or a non-frame
+        features, and ValueError for any other invalid input,
+        including an episode_length the feature rows cannot hold.
         """
         super().__init__()
         self._validate_features(features)
@@ -114,7 +114,7 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         if len(features) < 2:
             raise ValueError("features must contain at least two rows")
         # Each step moves one row forward and the last row is the final
-        # observation, so ``n`` rows allow ``n - 1`` steps.
+        # observation, so n rows allow n - 1 steps.
         if settings.episode_length > len(features) - 1:
             raise ValueError(
                 f"episode_length ({settings.episode_length}) must not exceed "
@@ -166,8 +166,8 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         """Build the environment from the hashed experiment config.
 
         This is how hashed runs create environments, so every setting that
-        affects results comes from ``config`` and is covered by its hash.
-        ``episode_length`` overrides the config for evaluation slices, which
+        affects results comes from config and is covered by its hash.
+        episode_length overrides the config for evaluation slices, which
         are shorter than a training episode; it does not change the hash.
         """
         return cls(
@@ -186,16 +186,16 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         """Start a new episode in cash and return its first observation.
 
         The episode starts at a uniformly random feature row, or at the first
-        row when ``random_start`` is false. ``seed`` reseeds the environment's
-        generator; ``options`` is not supported and must be empty. The info
-        holds ``date`` (the UTC day of the observation, whose close the first
-        action is chosen at) and ``equity`` (1.0).
+        row when random_start is false. seed reseeds the environment's
+        generator; options is not supported and must be empty. The info
+        holds date (the UTC day of the observation, whose close the first
+        action is chosen at) and equity (1.0).
         """
         super().reset(seed=seed)
         if options:
             raise ValueError(f"unsupported reset options: {sorted(options)}")
         # Starts stop early enough that every episode still has room for
-        # ``episode_length`` fills, so none runs off the end of the data.
+        # episode_length fills, so none runs off the end of the data.
         last_start = len(self._dates) - 1 - self._episode_length
         self._index = (
             int(self.np_random.integers(0, last_start + 1))
@@ -216,25 +216,25 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     def step(
         self, action: np.int64
     ) -> tuple[np.ndarray, float, bool, bool, dict[str, object]]:
-        """Fill ``action`` at the next open and advance one day.
+        """Fill action at the next open and advance one day.
 
-        ``action`` is chosen at the close of the current day and filled at
+        action is chosen at the close of the current day and filled at
         the next day's open. Returns the next observation, the reward,
-        ``terminated`` (always false), ``truncated`` (true on the last step
+        terminated (always false), truncated (true on the last step
         of the episode) and an info dict:
 
-        * ``date``, ``fill_date``: the UTC day just reached. It is both the
+        * date, fill_date: the UTC day just reached. It is both the
           day of the new observation and the day of the fill.
-        * ``fill_prices``: open price of each symbol at the fill.
-        * ``portfolio_return``: net return from the old close to the new one,
+        * fill_prices: open price of each symbol at the fill.
+        * portfolio_return: net return from the old close to the new one,
           after fee and slippage.
-        * ``turnover``: sum of the absolute weight changes at the fill.
-        * ``fee``, ``slippage``: costs as fractions of portfolio value.
-        * ``equity``: portfolio value, starting at 1.0 at reset.
-        * ``weights``: risky ``[BTC, ETH]`` weights at the new close, after
+        * turnover: sum of the absolute weight changes at the fill.
+        * fee, slippage: costs as fractions of portfolio value.
+        * equity: portfolio value, starting at 1.0 at reset.
+        * weights: risky [BTC, ETH] weights at the new close, after
           the day's drift; the rest is cash.
 
-        Raises ``RuntimeError`` once the episode has ended and ``ValueError``
+        Raises RuntimeError once the episode has ended and ValueError
         for an invalid action.
         """
         if self._steps >= self._episode_length:
@@ -247,7 +247,7 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         close_today = self._market["close"][index]
         open_tomorrow = self._market["open"][index + 1]
         close_tomorrow = self._market["close"][index + 1]
-        # The slippage rates at ``index`` use bars up to today's close, the
+        # The slippage rates at index use bars up to today's close, the
         # last data known when the action is chosen.
         execution = execute_trade_step(
             self._weights,
@@ -292,7 +292,7 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
 
         The reward uses the moments of the returns *before* this one, as in
         the differential Sharpe derivation, and the moments are updated
-        afterwards. The variance is the exponentially weighted ``B - A**2``,
+        afterwards. The variance is the exponentially weighted B - A**2,
         floored at zero against rounding.
         """
         mean = self._mean_return
@@ -317,7 +317,7 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
 
         # The 1/n rate makes the first moments plain sample averages instead
         # of anchoring them to the zero they start from; it falls below
-        # ``dsr_eta`` only after ``1 / dsr_eta`` returns.
+        # dsr_eta only after 1 / dsr_eta returns.
         rate = max(self._dsr_eta, 1.0 / (count + 1))
         self._mean_return = mean + rate * (portfolio_return - mean)
         self._second_moment = second_moment + rate * (
@@ -338,10 +338,10 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
 
     @staticmethod
     def _validate_features(features: pd.DataFrame) -> None:
-        """Raise unless ``features`` is a finite, consecutive UTC-day frame.
+        """Raise unless features is a finite, consecutive UTC-day frame.
 
         The checks run in an order that lets later ones assume earlier ones:
-        ``normalize`` needs a ``DatetimeIndex`` and the consecutive-day test
+        normalize needs a DatetimeIndex and the consecutive-day test
         only makes sense for a unique, ordered index.
         """
         if not isinstance(features, pd.DataFrame):
@@ -376,9 +376,9 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     def _aligned_market(
         market: pd.DataFrame, dates: pd.DatetimeIndex
     ) -> dict[str, np.ndarray]:
-        """Return open and close prices as ``(len(dates), 2)`` arrays.
+        """Return open and close prices as (len(dates), 2) arrays.
 
-        Columns follow ``MARKET_SYMBOLS``. A feature date missing from the
+        Columns follow MARKET_SYMBOLS. A feature date missing from the
         market becomes NaN on reindexing, which is reported as an error.
         """
         prices: dict[str, np.ndarray] = {}
@@ -410,8 +410,8 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     ) -> np.ndarray:
         """Return each asset's slippage rate on each feature date.
 
-        The result has shape ``(len(dates), 2)`` with columns in
-        ``MARKET_SYMBOLS`` order. Rates are fractions of the traded weight
+        The result has shape (len(dates), 2) with columns in
+        MARKET_SYMBOLS order. Rates are fractions of the traded weight
         and use bars up to the close of their own date. They are computed on
         the whole market so the trailing window can reach into the warm-up
         bars before the first feature date; a date whose window is not yet
@@ -432,6 +432,9 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
                 window=window,
             )
             values = rates.reindex(dates).to_numpy(dtype=float)
+            # NaN means a trailing window that is not full yet on a feature
+            # date (too little warm-up). A negative rate would turn a trade
+            # cost into a rebate, so neither may reach the environment.
             if not np.isfinite(values).all() or (values < 0).any():
                 raise ValueError(
                     f"slippage rates are undefined for {symbol} feature dates"

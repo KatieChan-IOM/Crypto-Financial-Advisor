@@ -1,6 +1,6 @@
 """Gymnasium trading environments.
 
-``execute_trade_step`` lives in ``advisor.execution`` and is re-exported here
+execute_trade_step lives in advisor.execution and is re-exported here
 because the environment is built on it.
 """
 

@@ -23,25 +23,26 @@ class FoldScaler:
     exceed 5 sigma).
 
     Attributes:
-        columns_: Fitted column labels, which ``transform`` requires in the
-            same order; ``None`` until fitted.
-        mean_: Per-column training mean; ``None`` until fitted.
+        columns_: Fitted column labels, which transform requires in the
+            same order; None until fitted.
+        mean_: Per-column training mean; None until fitted.
         std_: Per-column training population standard deviation (1.0 for
-            constant columns); ``None`` until fitted.
+            constant columns); None until fitted.
     """
 
     def __init__(self) -> None:
+        """Create an unfitted scaler; call fit or load before use."""
         self.columns_: list[str] | None = None
         self.mean_: np.ndarray | None = None
         self.std_: np.ndarray | None = None
 
     def fit(self, features: pd.DataFrame) -> FoldScaler:
-        """Fit the column means and standard deviations on ``features``.
+        """Fit the column means and standard deviations on features.
 
-        Pass the training window only. Returns ``self`` so calls can chain.
+        Pass the training window only. Returns self so calls can chain.
 
         Raises:
-            TypeError: If ``features`` is not a DataFrame.
+            TypeError: If features is not a DataFrame.
             ValueError: If it has no rows or contains non-finite values.
         """
         values = self._values(features)
@@ -80,7 +81,7 @@ class FoldScaler:
         )
 
     def save(self, path: str | Path) -> None:
-        """Write the fitted state to ``path`` as JSON (UTF-8).
+        """Write the fitted state to path as JSON (UTF-8).
 
         Raises:
             ValueError: If the scaler is not fitted.
@@ -110,7 +111,7 @@ class FoldScaler:
 
     @staticmethod
     def _values(features: pd.DataFrame) -> np.ndarray:
-        """Return ``features`` as a finite float array."""
+        """Return features as a finite float array."""
         if not isinstance(features, pd.DataFrame):
             raise TypeError("features must be a DataFrame")
         values = features.to_numpy(dtype=float)

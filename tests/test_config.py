@@ -1,4 +1,14 @@
-"""Config loading, validation and hashing."""
+"""Config loading, validation and hashing.
+
+Covers load_config (YAML parsing and its error messages), the checks
+that EnvSettings, WindowConfig, PPOConfig and
+ExperimentConfig make when they are built, and the hashes that identify a
+run. Tests of the loader edit a copy of configs/proto.yaml, either as
+text (_variant_factory) or as a parsed mapping (_raw_config and
+_write_raw). Tests of the dataclasses start from _config or
+_window and use dataclasses.replace, so each case changes one field
+of a known-good value and a failure points at that field.
+"""
 
 from dataclasses import asdict, fields, replace
 from datetime import date, datetime
@@ -16,16 +26,22 @@ from advisor.config import (
 )
 
 CONFIG = Path(__file__).parents[1] / "configs" / "proto.yaml"
+# Non-finite numbers need their own cases: NaN compares false with every
+# bound, so a naive 0 <= x < 1 style check can let it through.
 NAN = float("nan")
 INF = float("inf")
 
 
 def _variant_factory(tmp_path: Path):
-    """Return ``variant(old, new)``: a copy of the config with one edit."""
+    """Return variant(old, new): a copy of the config with one edit."""
 
     def variant(old: str, new: str) -> Path:
+        """Return the path of the config with old replaced by new."""
         text = CONFIG.read_text(encoding="utf-8")
+        # A missing old would make the replace a silent no-op and the
+        # test below it vacuous, so a stale YAML snippet fails loudly here.
         assert old in text
+        # One file per replacement, so a test can write several variants.
         path = tmp_path / f"{abs(hash(new))}.yaml"
         path.write_text(text.replace(old, new), encoding="utf-8")
         return path
@@ -34,16 +50,23 @@ def _variant_factory(tmp_path: Path):
 
 
 def _raw_config() -> dict:
+    """Return the prototype config as a mutable mapping, ready for edits."""
     return yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
 
 
 def _write_raw(tmp_path: Path, raw: object) -> Path:
+    """Write raw as YAML under tmp_path and return the file's path."""
     path = tmp_path / "raw.yaml"
     path.write_text(yaml.safe_dump(raw), encoding="utf-8")
     return path
 
 
 def test_loads_typed_config_and_stable_hash() -> None:
+    """The prototype YAML loads with a 64-character, repeatable hash.
+
+    The validation block starts where training ends and the test block where
+    validation ends (half-open intervals), so no day is shared or skipped.
+    """
     config = load_config(CONFIG)
 
     assert config.phase == "prototype"
@@ -59,6 +82,11 @@ def test_loads_typed_config_and_stable_hash() -> None:
 def test_slippage_model_is_validated_and_part_of_the_hash(
     tmp_path: Path,
 ) -> None:
+    """The slippage settings are validated on load and change the hash.
+
+    They change the costs a run pays, so two configs that differ in them must
+    never share a config_hash.
+    """
     variant = _variant_factory(tmp_path)
 
     config = load_config(CONFIG)
@@ -79,6 +107,11 @@ def test_slippage_model_is_validated_and_part_of_the_hash(
 
 
 def test_inconsistent_windows_and_inputs_are_rejected(tmp_path: Path) -> None:
+    """Settings that would corrupt a run are refused when the file loads.
+
+    The cases are a slippage window beyond the warm-up, a training start
+    inside the warm-up, a fee of 100% and a snapshot name that is a path.
+    """
     variant = _variant_factory(tmp_path)
 
     # A slippage window longer than the warm-up leaves NaN rates in training.
@@ -103,6 +136,11 @@ def test_inconsistent_windows_and_inputs_are_rejected(tmp_path: Path) -> None:
 def test_environment_settings_are_validated_and_part_of_the_hash(
     tmp_path: Path,
 ) -> None:
+    """episode_length and vol_penalty are validated and hashed.
+
+    They change training, so they are config fields: a different value must
+    give a different run identity.
+    """
     variant = _variant_factory(tmp_path)
 
     config = load_config(CONFIG)
@@ -122,6 +160,12 @@ def test_environment_settings_are_validated_and_part_of_the_hash(
 def test_training_setup_is_validated_and_part_of_the_hash(
     tmp_path: Path,
 ) -> None:
+    """Parallelism, network shape and checkpoints are validated and hashed.
+
+    Each shapes training, so changing one without changing config_hash
+    would let two different runs share an identity. Milestones must also be
+    increasing and fit inside total_timesteps.
+    """
     variant = _variant_factory(tmp_path)
 
     config = load_config(CONFIG)
@@ -146,6 +190,11 @@ def test_training_setup_is_validated_and_part_of_the_hash(
 
 
 def test_experiment_hash_ignores_only_the_seed() -> None:
+    """experiment_hash drops the seed and nothing else.
+
+    That groups the seeds of one experiment without merging experiments that
+    differ in any other setting.
+    """
     config = load_config(CONFIG)
     other_seed = replace(config, seed=config.seed + 1)
 
@@ -157,6 +206,10 @@ def test_experiment_hash_ignores_only_the_seed() -> None:
 
 
 def test_snapshot_file_is_part_of_the_hash(tmp_path: Path) -> None:
+    """Naming a different snapshot changes config_hash.
+
+    A hash therefore pins the exact frozen data a run read.
+    """
     text = CONFIG.read_text(encoding="utf-8")
     other = tmp_path / "other.yaml"
     other.write_text(
@@ -168,6 +221,11 @@ def test_snapshot_file_is_part_of_the_hash(tmp_path: Path) -> None:
 
 
 def test_rejects_unknown_config_fields(tmp_path: Path) -> None:
+    """An unrecognised top-level key is an error, not silently ignored.
+
+    Otherwise a misspelt setting would run with its default while looking
+    configured.
+    """
     text = CONFIG.read_text(encoding="utf-8").replace(
         "seed: 7", "seed: 7\nunexpected: true"
     )
@@ -182,6 +240,11 @@ def test_rejects_unknown_config_fields(tmp_path: Path) -> None:
 def test_rejects_a_config_that_is_not_a_mapping(
     tmp_path: Path, config_text: str
 ) -> None:
+    """A file that is empty or a YAML list is not a config.
+
+    The parameter is the file's text: an empty file parses to None and a
+    sequence to a list, and both need a clear error.
+    """
     path = tmp_path / "bad.yaml"
     path.write_text(config_text, encoding="utf-8")
 
@@ -196,6 +259,11 @@ def test_rejects_a_config_that_is_not_a_mapping(
 def test_rejects_a_section_that_is_not_a_mapping(
     tmp_path: Path, section: str, value: object
 ) -> None:
+    """The window and ppo sections must each be a mapping.
+
+    The parameters are the section and a wrong value for it: a scalar, a list
+    or None (what an empty YAML section parses to).
+    """
     raw = _raw_config()
     raw[section] = value
 
@@ -206,6 +274,10 @@ def test_rejects_a_section_that_is_not_a_mapping(
 def test_key_errors_name_the_section_and_every_problem(
     tmp_path: Path,
 ) -> None:
+    """Key errors name the section and list every missing and unknown key.
+
+    One message with all the problems saves a fix-and-rerun cycle per key.
+    """
     raw = _raw_config()
     del raw["seed"]
     raw["extra"] = 1
@@ -226,6 +298,11 @@ def test_key_errors_name_the_section_and_every_problem(
 def test_window_dates_may_be_yaml_dates_or_iso_strings(
     tmp_path: Path,
 ) -> None:
+    """Native YAML dates and quoted ISO strings load to the same config.
+
+    The hash is equal, so how a date is written cannot change a run's
+    identity.
+    """
     raw = _raw_config()
     raw["window"] = {
         key: date.fromisoformat(value) for key, value in raw["window"].items()
@@ -245,6 +322,11 @@ def test_window_dates_may_be_yaml_dates_or_iso_strings(
 def test_rejects_window_values_that_are_not_iso_dates(
     tmp_path: Path, value: object
 ) -> None:
+    """A window value that is not an ISO date is rejected, naming the key.
+
+    The parameters are an impossible month, free text, an integer, a datetime
+    (a date plus a time of day, which must not pass as a date) and None.
+    """
     raw = _raw_config()
     raw["window"]["data_start"] = value
 
@@ -253,10 +335,12 @@ def test_rejects_window_values_that_are_not_iso_dates(
 
 
 def _config() -> ExperimentConfig:
+    """Return the prototype config: the known-good base for one-field edits."""
     return load_config(CONFIG)
 
 
 def _window(**changes: object) -> WindowConfig:
+    """Return the prototype window with changes applied (and validated)."""
     return replace(_config().window, **changes)
 
 
@@ -297,6 +381,12 @@ def _window(**changes: object) -> WindowConfig:
 def test_env_settings_reject_invalid_values(
     field: str, value: object, error: type[Exception], match: str
 ) -> None:
+    """Every EnvSettings field refuses wrong types and out-of-range values.
+
+    Parameters are (field, bad value, exception type, message fragment).
+    Strings and bools raise TypeError (True would pass as 1), and
+    out-of-range, NaN and infinite numbers raise ValueError.
+    """
     with pytest.raises(error, match=match):
         EnvSettings(**{field: value})
     # An experiment config enforces the same rules through env_settings().
@@ -305,6 +395,12 @@ def test_env_settings_reject_invalid_values(
 
 
 def test_env_settings_accept_the_boundary_values() -> None:
+    """The inclusive edges of every range are valid settings.
+
+    A zero fee, dsr_eta of 1, a one-step episode and slippage windows of 1
+    and 60 (the warm-up) must be accepted, so the checks are no stricter than
+    the documented ranges.
+    """
     settings = EnvSettings(
         fee_rate=0,
         slippage_bps=0,
@@ -319,6 +415,11 @@ def test_env_settings_accept_the_boundary_values() -> None:
 
 
 def test_every_env_setting_is_stored_and_passed_on_by_the_config() -> None:
+    """env_settings() forwards every config field to EnvSettings.
+
+    A field the config forgot to forward would run with the environment's
+    default while the hash claims the configured value.
+    """
     changes = {
         "fee_rate": 0.002,
         "slippage_model": "fixed_bps",
@@ -343,6 +444,11 @@ def test_every_env_setting_is_stored_and_passed_on_by_the_config() -> None:
 
 
 def test_episode_length_override_keeps_the_config_hash() -> None:
+    """An episode_length override changes the settings, not the config.
+
+    Evaluation slices are shorter than a training episode, and the run's hash
+    must not change because of them. The override is still validated.
+    """
     config = _config()
     before = config.config_hash
 
@@ -357,6 +463,11 @@ def test_episode_length_override_keeps_the_config_hash() -> None:
     "value", [datetime(2018, 1, 1), "2018-01-01", None, 20180101]
 )
 def test_window_rejects_values_that_are_not_dates(value: object) -> None:
+    """Window bounds must be date objects.
+
+    The parameters are a datetime (a date subclass that an isinstance
+    check would let through), an ISO string, None and an integer.
+    """
     with pytest.raises(TypeError, match="window boundaries must be dates"):
         _window(validation_end=value)
 
@@ -374,11 +485,22 @@ def test_window_rejects_values_that_are_not_dates(value: object) -> None:
 def test_window_rejects_unordered_or_overlapping_blocks(
     changes: dict[str, date],
 ) -> None:
+    """Training, validation and test blocks must be non-empty and in order.
+
+    Each parameter moves one boundary of the prototype window the wrong way,
+    so the blocks overlap, are empty or start before the data. An overlap
+    between training and validation would leak the future into training.
+    """
     with pytest.raises(ValueError, match="ordered without overlap"):
         _window(**changes)
 
 
 def test_window_allows_blocks_that_share_a_boundary() -> None:
+    """Adjacent half-open blocks may touch: one ends where the next starts.
+
+    Together with the overlap test this pins the intervals as [start, end)
+    rather than blocks that need a gap between them.
+    """
     window = _window()
 
     assert window.train_end == window.validation_start
@@ -419,11 +541,22 @@ def test_window_allows_blocks_that_share_a_boundary() -> None:
 def test_ppo_config_rejects_invalid_values(
     field: str, value: object, error: type[Exception], match: str
 ) -> None:
+    """Every PPOConfig field refuses wrong types and invalid ranges.
+
+    Parameters are (field, bad value, exception type, message fragment).
+    net_arch must be a tuple of positive ints, so a list (which would
+    make the config mutable) and a bool or float width are refused.
+    """
     with pytest.raises(error, match=match):
         replace(_config().ppo, **{field: value})
 
 
 def test_ppo_config_accepts_its_boundary_values() -> None:
+    """Undiscounted returns, no entropy bonus and a one-unit network are valid.
+
+    These are the inclusive edges of the ranges, so the checks are not
+    stricter than documented.
+    """
     ppo = replace(_config().ppo, gamma=1.0, ent_coef=0.0, net_arch=(1,))
 
     assert (ppo.gamma, ppo.ent_coef, ppo.net_arch) == (1.0, 0.0, (1,))
@@ -452,13 +585,27 @@ def test_ppo_config_accepts_its_boundary_values() -> None:
 def test_experiment_config_rejects_invalid_values(
     field: str, value: object, match: str
 ) -> None:
+    """Top-level fields that would break reproducibility are refused.
+
+    Parameters are (field, bad value, message fragment): a phase other than
+    prototype (which never touches the test block), an invalid seed, a
+    snapshot that is not a bare .parquet name, a non-CPU device, a bad
+    step budget, and milestones that are not strictly increasing int
+    tuples.
+    """
     with pytest.raises(ValueError, match=match):
         replace(_config(), **{field: value})
 
 
 def test_config_hashes_are_pinned_to_the_field_layout() -> None:
+    """The hashes of a fixed config are pinned to recorded values.
+
+    The pin detects an accidental change to a field's name, type or hashed
+    form, which would silently orphan the hashes already in the ledger.
+    """
     # Renaming, adding or retyping a field changes every recorded hash, so
-    # this must only change on purpose.
+    # this must only change on purpose. The config is built literally rather
+    # than loaded, so editing proto.yaml cannot move the pinned values.
     config = ExperimentConfig(
         phase="prototype",
         seed=7,

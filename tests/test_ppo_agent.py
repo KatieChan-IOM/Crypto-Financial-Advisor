@@ -1,3 +1,13 @@
+"""Tests for the scratch PPO in advisor.crosscheck and its cross-check.
+
+The scratch PPO only checks that SB3 is correct; SB3 produces every reported
+result. So its one-rollout update is compared with SB3's within 1e-6, and GAE
+and the clipped loss are checked against hand-worked examples. The remaining
+tests cover input validation and the reporting in scripts.ppo_crosscheck
+(per-seed evaluation, medians and the predeclared agreement criterion).
+TinyEnv, _config and _rollout build the minimal inputs.
+"""
+
 from __future__ import annotations
 
 from dataclasses import replace
@@ -29,7 +39,17 @@ from scripts.ppo_crosscheck import (
 
 
 class TinyEnv(gym.Env[np.ndarray, np.int64]):
+    """Minimal environment standing in for CryptoAllocEnv.
+
+    It has the same shapes (15 observation values, four actions), so SB3 and
+    the scratch PPO can both train on it, but no market. The observation is
+    offset plus a step counter, the reward depends only on the action and
+    the episode is truncated, never terminated, at step 3, so a short rollout
+    crosses time-limit truncations and resets.
+    """
+
     def __init__(self, offset: float = 0.0) -> None:
+        """Create the environment; offset shifts every observation."""
         super().__init__()
         self.offset = offset
         self.observation_space = spaces.Box(
@@ -43,6 +63,7 @@ class TinyEnv(gym.Env[np.ndarray, np.int64]):
         seed: int | None = None,
         options: dict | None = None,
     ) -> tuple[np.ndarray, dict]:
+        """Start a new episode and return the all-offset observation."""
         super().reset(seed=seed)
         self.steps = 0
         return np.full(15, self.offset, dtype=np.float32), {}
@@ -50,6 +71,12 @@ class TinyEnv(gym.Env[np.ndarray, np.int64]):
     def step(
         self, action: np.int64
     ) -> tuple[np.ndarray, float, bool, bool, dict]:
+        """Advance one step; the reward depends only on the action.
+
+        The observation rises by 0.1 per step. Higher actions pay more, from
+        -0.15 for action 0 to +0.15 for action 3, so there is something to
+        learn. The third step truncates the episode.
+        """
         self.steps += 1
         action_index = int(np.asarray(action).item())
         observation = np.full(
@@ -60,6 +87,11 @@ class TinyEnv(gym.Env[np.ndarray, np.int64]):
 
 
 def _config(n_envs: int = 4) -> PPOConfig:
+    """Return PPO settings for a 4 * n_envs-step rollout in one epoch.
+
+    The values are the proto's, shrunk to n_steps 4, a batch of 4 and one
+    epoch. net_arch is the 64-64 network the scratch PPO supports.
+    """
     return PPOConfig(
         learning_rate=3e-4,
         n_steps=4,
@@ -74,7 +106,11 @@ def _config(n_envs: int = 4) -> PPOConfig:
 
 
 def _rollout() -> Rollout:
-    """Four steps of one environment, ending in a terminal state."""
+    """Four steps of one environment, ending in a terminal state.
+
+    The contents are arbitrary but valid: each of the four actions appears
+    once, and the zero old log-probabilities and values need no policy.
+    """
     return Rollout(
         observations=np.arange(4 * 15, dtype=np.float32).reshape(4, 1, 15)
         / 60,
@@ -89,6 +125,11 @@ def _rollout() -> Rollout:
 
 
 def _gae_inputs(**overrides: object) -> dict[str, object]:
+    """Valid compute_gae arguments for three steps, with overrides.
+
+    gae_lambda is left out so its default applies. Each rejection test
+    changes one entry to be invalid.
+    """
     inputs: dict[str, object] = {
         "rewards": np.zeros(3),
         "values": np.zeros(3),
@@ -101,6 +142,11 @@ def _gae_inputs(**overrides: object) -> dict[str, object]:
 
 
 def test_gae_bootstraps_time_limit_truncation() -> None:
+    """A time-limit truncation bootstraps from the next state's value.
+
+    A terminal step would not. Treating a truncation as the end of the game
+    would discard value the agent could still have collected.
+    """
     advantages, returns = compute_gae(
         rewards=np.array([1.0]),
         values=np.array([0.5]),
@@ -111,11 +157,18 @@ def test_gae_bootstraps_time_limit_truncation() -> None:
         gae_lambda=0.95,
     )
 
+    # delta = 1 + 0.9 * 2.0 - 0.5 = 2.3 for the only step, and the return is
+    # the advantage plus the value, 2.3 + 0.5.
     np.testing.assert_allclose(advantages, [2.3])
     np.testing.assert_allclose(returns, [2.8])
 
 
 def test_gae_matches_hand_worked_terminal_example() -> None:
+    """GAE matches a hand-worked two-step episode ending in a terminal state.
+
+    With gamma and gae_lambda both 1, the advantages are plain sums of
+    temporal-difference errors, which is easy to verify by hand.
+    """
     advantages, returns = compute_gae(
         rewards=np.array([1.0, 2.0]),
         values=np.array([0.5, 0.25]),
@@ -126,11 +179,19 @@ def test_gae_matches_hand_worked_terminal_example() -> None:
         gae_lambda=1.0,
     )
 
+    # Last step (terminal, nothing bootstrapped): delta = 2 - 0.25 = 1.75.
+    # First step: delta = 1 + 0.25 - 0.5 = 0.75, so its advantage is
+    # 0.75 + 1.75 = 2.5. Returns are advantage plus value: 3.0 and 2.0.
     np.testing.assert_allclose(advantages, [2.5, 1.75])
     np.testing.assert_allclose(returns, [3.0, 2.0])
 
 
 def test_clipped_policy_loss_matches_hand_worked_example() -> None:
+    """The clipped surrogate loss matches a hand-worked two-sample example.
+
+    One ratio is clipped from above and one from below, covering both sides
+    of PPO's min between the raw and the clipped objective.
+    """
     loss = clipped_policy_loss(
         new_log_probabilities=torch.log(torch.tensor([1.5, 0.5])),
         old_log_probabilities=torch.zeros(2),
@@ -138,10 +199,19 @@ def test_clipped_policy_loss_matches_hand_worked_example() -> None:
         clip_range=0.2,
     )
 
+    # Ratios 1.5 and 0.5 clip to [0.8, 1.2]. Advantage +1: min(1.5, 1.2) =
+    # 1.2. Advantage -1: min(-0.5, -0.8) = -0.8. The loss is the negated
+    # mean, -(1.2 - 0.8) / 2 = -0.2. The tolerance covers float32 rounding in
+    # the log and exp round trip.
     torch.testing.assert_close(loss, torch.tensor(-0.2), atol=1e-6, rtol=0)
 
 
 def test_same_seed_and_rollout_produce_identical_update() -> None:
+    """Two agents with one seed and rollout update identically, bit for bit.
+
+    The comparison with SB3 only means something if the scratch PPO is itself
+    deterministic, so the tolerances here are zero.
+    """
     rollout = _rollout()
     first = PPOAgent(15, 4, _config(), ent_coef=0.01, seed=23)
     second = PPOAgent(15, 4, _config(), ent_coef=0.01, seed=23)
@@ -159,6 +229,11 @@ def test_same_seed_and_rollout_produce_identical_update() -> None:
 
 
 def test_training_completes_one_rollout() -> None:
+    """Training one full rollout reports exactly the steps it ran.
+
+    One environment with n_steps 4 makes a budget of 4 a single rollout,
+    so train and num_timesteps both say 4.
+    """
     agent = PPOAgent(15, 4, _config(n_envs=1), ent_coef=0.01, seed=5)
 
     trained_steps = agent.train([TinyEnv()], total_timesteps=4)
@@ -168,6 +243,11 @@ def test_training_completes_one_rollout() -> None:
 
 
 def test_scratch_ppo_rejects_a_setup_that_differs_from_its_config() -> None:
+    """A network or environment count the config does not describe is refused.
+
+    The scratch PPO supports only the 64-64 network, and train needs
+    exactly n_envs environments, so it cannot silently stop matching SB3.
+    """
     with pytest.raises(ValueError, match="supports only"):
         PPOAgent(
             15,
@@ -182,11 +262,22 @@ def test_scratch_ppo_rejects_a_setup_that_differs_from_its_config() -> None:
 
 
 def test_one_rollout_update_matches_sb3() -> None:
+    """One rollout of scratch PPO training matches SB3's parameters to 1e-6.
+
+    From the same seed, environments and settings, every policy and value
+    parameter agrees after the first update. This is the cross-check's
+    correctness claim, and it lets the scratch PPO vouch for SB3's algorithm.
+    """
     config = _config()
     seed = 23
+    # Offsets differ per environment (the default argument binds index
+    # for each factory), and each truncates every third step, so the 4-step
+    # rollouts cross an episode boundary.
     sb3_env = DummyVecEnv(
         [lambda index=index: TinyEnv(index / 10) for index in range(4)]
     )
+    # Seeding before each build gives both learners the same initial weights
+    # and the same sampling stream.
     seed_everything(seed)
     sb3 = PPO(
         "MlpPolicy",
@@ -213,6 +304,8 @@ def test_one_rollout_update_matches_sb3() -> None:
         total_timesteps=config.n_steps * 4,
     )
 
+    # SB3 and the scratch network name the same layers differently, so each
+    # pair is one SB3 layer group and its scratch counterpart.
     parameter_pairs = (
         (
             sb3.policy.mlp_extractor.policy_net.parameters(),
@@ -235,6 +328,7 @@ def test_one_rollout_update_matches_sb3() -> None:
         for sb3_parameter, scratch_parameter in zip(
             sb3_parameters, scratch_parameters, strict=True
         ):
+            # Absolute 1e-6: both are float32 and differ only by rounding.
             torch.testing.assert_close(
                 sb3_parameter, scratch_parameter, atol=1e-6, rtol=0
             )
@@ -245,7 +339,13 @@ def _agreement_summary(
     noise_sharpes: tuple[float | None, float | None] = (0.5, -0.5),
     noise_gaps: tuple[float | None, float | None] = (1.0, 1.5),
 ) -> dict:
-    """Scenario medians that sit exactly on the criterion's tolerances."""
+    """Scenario medians that sit exactly on the criterion's tolerances.
+
+    By default the signal Sharpes differ by 0.5, the noise Sharpes are at
+    plus and minus 0.5 and the noise gaps differ by 0.5, each at its inclusive
+    limit. The values are exact in binary, so the equality has no rounding
+    error. Each argument is an (SB3, scratch) pair to break one statistic.
+    """
     return {
         "planted_signal": {
             "sb3": {
@@ -271,6 +371,11 @@ def _agreement_summary(
 
 
 def test_predeclared_agreement_criterion_uses_inclusive_tolerances() -> None:
+    """Values exactly on the tolerance still count as agreement.
+
+    The criterion was fixed before any result existed, so its boundary
+    (<= against SHARPE_TOLERANCE) is pinned rather than left to drift.
+    """
     assert _check_agreement(_agreement_summary()) == {
         "planted_signal": True,
         "pure_noise": True,
@@ -292,6 +397,12 @@ def test_predeclared_agreement_criterion_uses_inclusive_tolerances() -> None:
 def test_agreement_criterion_fails_each_scenario_independently(
     changes: dict, signal_agrees: bool, noise_agrees: bool
 ) -> None:
+    """Breaking one statistic fails only its scenario and the overall verdict.
+
+    Each case moves one value just past its limit, or makes it undefined,
+    and gives the expected verdict for the planted-signal and pure-noise
+    scenarios. A signal Sharpe of exactly 0 fails, as it must be positive.
+    """
     assert _check_agreement(_agreement_summary(**changes)) == {
         "planted_signal": signal_agrees,
         "pure_noise": noise_agrees,
@@ -331,14 +442,23 @@ def test_agreement_criterion_fails_each_scenario_independently(
 def test_evaluation_skips_undefined_sharpes_and_reports_the_gap(
     sharpes: list[float | None], expected: dict
 ) -> None:
+    """Undefined Sharpes are skipped and the in-sample-minus-OOS gap reported.
+
+    Each case lists the Sharpes the evaluator returns (in sample first, then
+    three out-of-sample segments) and the expected out-of-sample statistics:
+    one OOS value undefined, all of them undefined, or the in-sample one.
+    """
     remaining = iter(sharpes)
 
     def evaluate(model, config, features, market):
+        """Return the next scripted Sharpe, ignoring the model and data."""
         return {"sharpe": next(remaining)}
 
+    # Placeholders with the real four-part shape; the stub ignores them.
     segments = [("market", "raw features", "features", "scaler")] * 3
 
     result = _evaluate_run(
+        # Only num_timesteps is read from the model.
         SimpleNamespace(num_timesteps=128),
         None,
         "training features",
@@ -355,7 +475,14 @@ def test_evaluation_skips_undefined_sharpes_and_reports_the_gap(
 
 
 def test_scenario_summary_takes_medians_over_defined_values_only() -> None:
+    """Scenario medians use the defined values of each learner only.
+
+    A seed with an undefined statistic is left out rather than counted as 0,
+    and a learner with no defined value at all gets None.
+    """
+
     def run(scenario: str, sb3: tuple, scratch: tuple) -> dict:
+        """Build a per-seed result with the two fields _summarize reads."""
         return {
             "scenario": scenario,
             "sb3": dict(
@@ -397,6 +524,11 @@ def test_scenario_summary_takes_medians_over_defined_values_only() -> None:
 
 
 def test_implementation_match_is_checked_per_seed() -> None:
+    """The scratch PPO must equal SB3 exactly on every seed, not on average.
+
+    A single differing seed is enough to report no match, which exposes
+    numerical drift that the looser agreement criterion would tolerate.
+    """
     runs = [
         {"sb3": {"oos": [1.0, 2.0]}, "scratch": {"oos": [1.0, 2.0]}},
         {"sb3": {"oos": [0.0]}, "scratch": {"oos": [0.0]}},
@@ -430,11 +562,23 @@ def test_implementation_match_is_checked_per_seed() -> None:
     ],
 )
 def test_gae_rejects_invalid_inputs(overrides: dict, message: str) -> None:
+    """Malformed GAE inputs are rejected with an explanatory error.
+
+    The cases override one entry of a valid input: mismatched, empty or 0-d
+    arrays, non-finite values, and a gamma or gae_lambda outside the
+    range 0 to 1 or NaN.
+    """
     with pytest.raises(ValueError, match=message):
         compute_gae(**_gae_inputs(**overrides))
 
 
 def test_gae_treats_each_environment_column_independently() -> None:
+    """Each environment's column is processed on its own.
+
+    An episode end in one column must not leak into another, or an
+    environment's advantages would depend on its neighbours. Every column is
+    compared with the same data run as a one-dimensional problem.
+    """
     rng = np.random.default_rng(0)
     rewards, values, next_values = rng.normal(size=(3, 5, 2))
     terminated = np.zeros((5, 2), dtype=bool)
@@ -472,6 +616,11 @@ def test_gae_treats_each_environment_column_independently() -> None:
 def test_clipped_loss_rejects_invalid_inputs(
     shapes: tuple, clip_range: float, message: str
 ) -> None:
+    """Mismatched tensors and a non-positive or non-finite clip range raise.
+
+    shapes gives the shapes of the new log-probabilities, the old ones
+    and the advantages, in that order.
+    """
     new, old, advantages = (torch.zeros(shape) for shape in shapes)
 
     with pytest.raises(ValueError, match=message):
@@ -491,6 +640,11 @@ def test_clipped_loss_rejects_invalid_inputs(
 def test_scratch_ppo_rejects_invalid_arguments(
     changes: dict, message: str
 ) -> None:
+    """Invalid constructor arguments are rejected.
+
+    Each case changes one argument of a valid set: an empty observation, fewer
+    than two actions, a negative or NaN entropy coefficient or a bad seed.
+    """
     arguments = {
         "observation_size": 15,
         "action_count": 4,
@@ -516,6 +670,11 @@ def test_scratch_ppo_rejects_invalid_arguments(
 def test_training_rejects_invalid_requests(
     environment_count: int, total_timesteps: object, message: str
 ) -> None:
+    """train rejects no environments or a non-positive-integer budget.
+
+    The cases are the number of environments and total_timesteps. A float
+    and a bool are refused although both look like numbers.
+    """
     agent = PPOAgent(15, 4, _config(n_envs=1), ent_coef=0.01, seed=5)
 
     with pytest.raises(ValueError, match=message):
@@ -536,6 +695,12 @@ def test_training_rejects_invalid_requests(
 def test_update_rejects_inconsistent_rollouts(
     overrides: dict, message: str
 ) -> None:
+    """update rejects rollouts whose arrays do not line up.
+
+    Each case overrides one field of a valid rollout: observations of the
+    wrong rank or width, or actions and rewards with another step or
+    environment count.
+    """
     agent = PPOAgent(15, 4, _config(n_envs=1), ent_coef=0.01, seed=5)
 
     with pytest.raises(ValueError, match=message):
@@ -554,6 +719,11 @@ def test_update_rejects_inconsistent_rollouts(
 def test_agent_rejects_malformed_observations(
     observations: np.ndarray,
 ) -> None:
+    """act rejects observations that are not finite, 2-D and 15 wide.
+
+    The cases are a 1-D array, the wrong width, NaN and infinity; a bad value
+    must not reach the network and quietly yield NaN probabilities.
+    """
     agent = PPOAgent(15, 4, _config(n_envs=1), ent_coef=0.01, seed=5)
 
     with pytest.raises(ValueError, match="finite and correctly sized"):
@@ -561,6 +731,11 @@ def test_agent_rejects_malformed_observations(
 
 
 def test_rollouts_are_flattened_one_environment_after_another() -> None:
+    """Rollouts flatten environment by environment, as SB3 stores them.
+
+    SB3's minibatch permutation indexes the data in that order, so the
+    scratch PPO must match it to draw the same minibatches from one seed.
+    """
     steps_by_environment = np.array([[0, 10], [1, 11], [2, 12]])
 
     np.testing.assert_array_equal(
@@ -572,6 +747,12 @@ def test_rollouts_are_flattened_one_environment_after_another() -> None:
 
 
 def test_deterministic_prediction_takes_the_likeliest_action_only() -> None:
+    """Deterministic predict returns the likeliest action, unsampled.
+
+    It draws no random numbers and follows SB3's signature (an np.int64
+    and None), so evaluating the policy cannot shift the sampling stream
+    of a training run.
+    """
     agent = PPOAgent(15, 4, _config(n_envs=1), ent_coef=0.01, seed=5)
     reference = PPOAgent(15, 4, _config(n_envs=1), ent_coef=0.01, seed=5)
     observation = np.linspace(-1, 1, 15, dtype=np.float32)

@@ -1,10 +1,10 @@
 """Immutable Parquet snapshots and integrity-checked snapshot loading.
 
 A snapshot is a write-once Parquet file of validated daily candles, recorded
-in ``snapshot_manifest.json`` next to it. Each manifest entry holds the
+in snapshot_manifest.json next to it. Each manifest entry holds the
 file's SHA-256, its first and last UTC date and the row count per coin.
 Experiments read only listed snapshots: the loader checks the hash, the
-Parquet footer and the rows against the entry, and asks the ``DataWindow``
+Parquet footer and the rows against the entry, and asks the DataWindow
 guard about the date range before any row is read.
 """
 
@@ -47,7 +47,7 @@ def _read_manifest(path: Path) -> dict[str, Any]:
     """Return the parsed manifest, or an empty one if the file is absent.
 
     Raises:
-        ValueError: If the file is not a JSON object with a ``snapshots``
+        ValueError: If the file is not a JSON object with a snapshots
             list. The entries themselves are not checked here.
     """
     if not path.exists():
@@ -62,10 +62,10 @@ def _read_manifest(path: Path) -> dict[str, Any]:
 
 
 def _atomic_json_write(path: Path, value: dict[str, Any]) -> None:
-    """Write ``value`` to ``path`` as JSON so readers never see a partial file.
+    """Write value to path as JSON so readers never see a partial file.
 
     The text goes to a temporary file in the same directory and is moved into
-    place with ``os.replace``, which is atomic only within one filesystem.
+    place with os.replace, which is atomic only within one filesystem.
     The temporary file is removed if anything fails.
     """
     handle, temporary_name = tempfile.mkstemp(
@@ -82,7 +82,7 @@ def _atomic_json_write(path: Path, value: dict[str, Any]) -> None:
 
 
 def _manifest_entry(snapshot: Path, manifest_path: Path) -> dict[str, Any]:
-    """Return the manifest entry for ``snapshot``, matched by file name.
+    """Return the manifest entry for snapshot, matched by file name.
 
     Raises:
         ValueError: If the snapshot is not recorded. A file without an entry
@@ -109,14 +109,14 @@ def _verified_parquet_range(
 ) -> tuple[date, date]:
     """Return the first and last UTC date in a snapshot, from its footer.
 
-    Only the Parquet metadata is read, never the rows. The ``timestamp``
+    Only the Parquet metadata is read, never the rows. The timestamp
     column must be UTC and every row group must carry complete min/max
-    statistics with no nulls, so that they are exact bounds. ``window``
+    statistics with no nulls, so that they are exact bounds. window
     refuses a range that reaches into the test block.
 
     Raises:
         ValueError: If the timestamp column or its statistics are unusable,
-            or ``window`` refuses the range.
+            or window refuses the range.
     """
     parquet = pq.ParquetFile(snapshot)
     timestamp_index = parquet.schema_arrow.get_field_index("timestamp")
@@ -168,9 +168,9 @@ def _validate_loaded_snapshot(
     """Check the loaded rows against the manifest entry and the guard.
 
     The footer statistics are only a pre-read shortcut; the rows are
-    authoritative. They must pass ``validate_ohlcv``, match the recorded
-    per-coin row counts and span exactly ``expected_range`` (the footer
-    range as ISO dates), and each timestamp must pass ``window``.
+    authoritative. They must pass validate_ohlcv, match the recorded
+    per-coin row counts and span exactly expected_range (the footer
+    range as ISO dates), and each timestamp must pass window.
     """
     validate_ohlcv(data)
     expected_counts = {
@@ -203,15 +203,15 @@ def write_snapshot(
 ) -> Path:
     """Write a dated snapshot once and append its metadata to the manifest.
 
-    The file is ``binance_1d_<YYYYMMDD>[_<revision>].parquet`` in
-    ``snapshot_dir`` (created if needed), where ``snapshot_date`` is the day
+    The file is binance_1d_<YYYYMMDD>[_<revision>].parquet in
+    snapshot_dir (created if needed), where snapshot_date is the day
     the data was fetched. A snapshot is never overwritten: to freeze new
-    data on the same day, pass ``revision`` of at least 2, which leaves the
-    original untouched so configs pinned to it still verify. ``data`` must
-    pass ``validate_ohlcv``. Returns the path of the new file.
+    data on the same day, pass revision of at least 2, which leaves the
+    original untouched so configs pinned to it still verify. data must
+    pass validate_ohlcv. Returns the path of the new file.
 
     Raises:
-        ValueError: If ``revision`` is not an ``int`` of at least 2, the data
+        ValueError: If revision is not an int of at least 2, the data
             is invalid or the existing manifest is malformed.
         FileExistsError: If the file or a manifest entry of that name exists.
     """
@@ -283,23 +283,23 @@ def load_snapshot(
     start: date,
     end: date,
 ) -> pd.DataFrame:
-    """Load a verified snapshot that covers ``[start, end)``.
+    """Load a verified snapshot that covers [start, end).
 
     The interval specifies required coverage, not a filter: the complete
     snapshot is returned. Callers must select their training or validation
     dates explicitly to avoid mixing data between those windows. The
-    interval is half-open in UTC dates, so ``end`` itself is not required.
+    interval is half-open in UTC dates, so end itself is not required.
 
     The checks run in this order, and the guard-related ones come before any
-    row is read: interval types and the ``window`` guard, the manifest entry,
+    row is read: interval types and the window guard, the manifest entry,
     the file's SHA-256, the Parquet footer (UTC timestamps, complete
-    statistics, ``window`` guard on the date range), the footer range
+    statistics, window guard on the date range), the footer range
     against the manifest and the requested interval, and finally the rows
     against the manifest.
 
     Raises:
-        TypeError: If ``start`` or ``end`` is not an exact ``date``.
-        ValueError: If ``start >= end``, ``window`` refuses the interval or
+        TypeError: If start or end is not an exact date.
+        ValueError: If start >= end, window refuses the interval or
             the snapshot's dates, the snapshot is not in the manifest, or the
             file, its footer or its rows disagree with the manifest or do
             not cover the interval.
@@ -341,12 +341,12 @@ def load_snapshot(
 def load_configured_snapshot(
     config: ExperimentConfig, snapshot_dir: str | Path
 ) -> pd.DataFrame:
-    """Load the snapshot pinned by ``config.snapshot_file``.
+    """Load the snapshot pinned by config.snapshot_file.
 
-    The data is verified against the manifest in ``snapshot_dir`` and must
-    cover ``[window.data_start, window.test_start)``. Because the config hash
+    The data is verified against the manifest in snapshot_dir and must
+    cover [window.data_start, window.test_start). Because the config hash
     includes the file name, a hash identifies the exact frozen data used. The
-    whole snapshot is returned; slice it with ``select_dates``.
+    whole snapshot is returned; slice it with select_dates.
     """
     directory = Path(snapshot_dir)
     return load_snapshot(
@@ -359,18 +359,18 @@ def load_configured_snapshot(
 
 
 def select_dates(frame: pd.DataFrame, start: date, end: date) -> pd.DataFrame:
-    """Rows with UTC date in ``[start, end)``, with their index labels kept.
+    """Rows with UTC date in [start, end), with their index labels kept.
 
-    Works on OHLCV data (``timestamp`` column, which takes precedence) and on
-    feature frames (``DatetimeIndex``), so each training or validation slice
+    Works on OHLCV data (timestamp column, which takes precedence) and on
+    feature frames (DatetimeIndex), so each training or validation slice
     is explicit. The timestamps must be timezone-aware; any zone works, as
     the bounds are UTC midnights.
 
     Raises:
-        TypeError: If ``start`` or ``end`` is not an exact ``date``, or the
+        TypeError: If start or end is not an exact date, or the
             timestamps are naive.
-        ValueError: If ``start >= end`` or the frame has neither a
-            ``timestamp`` column nor a ``DatetimeIndex``.
+        ValueError: If start >= end or the frame has neither a
+            timestamp column nor a DatetimeIndex.
     """
     if type(start) is not date or type(end) is not date:
         raise TypeError("selection boundaries must be dates")

@@ -3,7 +3,7 @@
 Every prototype trial, crashed and aborted ones included, becomes one row,
 because each one counts towards the deflated-Sharpe trial count. The file is
 git-ignored on purpose, so before each append the previous contents are
-copied outside the repository (see ``default_ledger_backup_dir``).
+copied outside the repository (see default_ledger_backup_dir).
 
 This package deliberately avoids importing the environment stack (gymnasium,
 pandas), so recording a trial does not pay for loading it.
@@ -35,11 +35,11 @@ TrialStatus = Literal["ok", "crashed", "aborted"]
 TrialSplit = Literal["validation", "test"]
 TRIAL_STATUSES = get_args(TrialStatus)
 TRIAL_SPLITS = get_args(TrialSplit)
-# The metric columns are exactly the ``PerformanceMetrics`` fields.
-# ``TrialRecord`` declares each one by hand, so a metric added to
-# ``PerformanceMetrics`` must be added there too; a test enforces this.
+# The metric columns are exactly the PerformanceMetrics fields.
+# TrialRecord declares each one by hand, so a metric added to
+# PerformanceMetrics must be added there too; a test enforces this.
 METRIC_FIELDS = tuple(field.name for field in fields(PerformanceMetrics))
-# Column order of ``ledger.csv``; an existing file with other columns is
+# Column order of ledger.csv; an existing file with other columns is
 # rejected rather than appended to.
 LEDGER_FIELDS = (
     "run_id",
@@ -65,31 +65,31 @@ LEDGER_FIELDS = (
 class TrialRecord:
     """One trial, validated on construction and ready to be a ledger row.
 
-    Each field is the ledger column of the same name. ``git_commit`` is the
-    commit hash, suffixed ``+dirty`` when the tree had uncommitted changes
-    (see ``git_revision``), and ``config_hash`` is the SHA-256 of the full
-    experiment config, seed included. ``run_id`` is a 32-character hex UUID,
+    Each field is the ledger column of the same name. git_commit is the
+    commit hash, suffixed +dirty when the tree had uncommitted changes
+    (see git_revision), and config_hash is the SHA-256 of the full
+    experiment config, seed included. run_id is a 32-character hex UUID,
     generated when omitted, which also names the run's artefact directories.
-    ``timestamp_utc`` is when the row was written; it must carry a timezone
-    and defaults to the time of ``to_row``.
+    timestamp_utc is when the row was written; it must carry a timezone
+    and defaults to the time of to_row.
 
-    ``fold`` and ``split`` say which data the metrics describe (the
-    prototype only reports fold 1 validation). ``fee_rate`` is a fraction of
-    the traded value (0.001 is 10 bp). ``timesteps`` is the number of
+    fold and split say which data the metrics describe (the
+    prototype only reports fold 1 validation). fee_rate is a fraction of
+    the traded value (0.001 is 10 bp). timesteps is the number of
     environment steps actually trained, which a whole number of rollouts can
-    push past the configured total. ``checkpoint`` is the requested milestone
-    of the last checkpoint saved, not a step count. ``reward`` and ``phase``
+    push past the configured total. checkpoint is the requested milestone
+    of the last checkpoint saved, not a step count. reward and phase
     are recorded as given.
 
-    ``status`` is ``ok``, ``crashed`` (an ``Exception`` ended the run; an
-    ``error`` is then required) or ``aborted`` (any other exit, such as
-    ``KeyboardInterrupt`` or ``SystemExit``). The metric fields are those of
-    ``PerformanceMetrics`` (annualised return and drawdown as fractions;
-    turnover and costs summed over the evaluated days). They stay ``None``,
+    status is ok, crashed (an Exception ended the run; an
+    error is then required) or aborted (any other exit, such as
+    KeyboardInterrupt or SystemExit). The metric fields are those of
+    PerformanceMetrics (annualised return and drawdown as fractions;
+    turnover and costs summed over the evaluated days). They stay None,
     an empty cell, for a trial that never produced them or whose ratio is
     undefined.
 
-    Raises ``ValueError`` for any invalid or non-finite field.
+    Raises ValueError for any invalid or non-finite field.
     """
 
     git_commit: str
@@ -116,6 +116,16 @@ class TrialRecord:
     error: str = ""
 
     def __post_init__(self) -> None:
+        """Raise ValueError if the record could corrupt the ledger.
+
+        Rejects empty identifiers, a config hash that is not a lowercase
+        SHA-256 digest, an invalid seed, an unknown status, split or
+        slippage model, a crashed trial without an error message,
+        non-positive fold, timesteps or checkpoint, a non-finite fee or
+        metric, and a timestamp without a timezone. Metrics may be None
+        (crashed and aborted runs have none) but never NaN or infinite,
+        so the CSV can always be read back as numbers.
+        """
         if not self.git_commit.strip():
             raise ValueError("git_commit must not be empty")
         if not self.run_id.strip():
@@ -172,7 +182,7 @@ class TrialRecord:
             raise ValueError("timestamp_utc must include a timezone")
 
     def to_row(self) -> dict[str, object]:
-        """Return the ledger row keyed by ``LEDGER_FIELDS``.
+        """Return the ledger row keyed by LEDGER_FIELDS.
 
         The timestamp is converted to UTC; if none was given it is the time
         of this call, so call it once per record you write.
@@ -199,18 +209,19 @@ class TrialRecord:
 
 
 def git_revision(repo: str | Path = ".") -> str:
-    """Current commit hash, suffixed ``+dirty`` if the tree has changes.
+    """Current commit hash, suffixed +dirty if the tree has changes.
 
     A trial run from uncommitted code cannot be reproduced from its hash
     alone, so the ledger records that explicitly. Untracked files that are
     not git-ignored count as changes.
 
-    Raises ``subprocess.CalledProcessError`` if ``repo`` is not a git
-    repository or has no commit yet, and ``FileNotFoundError`` if ``git`` is
+    Raises subprocess.CalledProcessError if repo is not a git
+    repository or has no commit yet, and FileNotFoundError if git is
     not installed.
     """
 
     def run(*args: str) -> str:
+        """Run git -C <repo> <args> and return its stripped output."""
         return subprocess.run(
             ["git", "-C", str(repo), *args],
             capture_output=True,
@@ -231,12 +242,12 @@ def default_ledger_backup_dir(
 
     Backups live outside the repo so that cleaning or re-cloning it cannot
     delete them. On Windows this is
-    ``%LOCALAPPDATA%/Crypto-Financial-Advisor/ledger-backups`` (a
-    ``RuntimeError`` if that variable is unset); elsewhere
-    ``$XDG_DATA_HOME/crypto-financial-advisor/ledger-backups``, falling back
-    to ``~/.local/share``.
+    %LOCALAPPDATA%/Crypto-Financial-Advisor/ledger-backups (a
+    RuntimeError if that variable is unset); elsewhere
+    $XDG_DATA_HOME/crypto-financial-advisor/ledger-backups, falling back
+    to ~/.local/share.
 
-    ``environ`` and ``windows`` are parameters so both layouts can be tested
+    environ and windows are parameters so both layouts can be tested
     on any operating system.
     """
     if windows:
@@ -257,9 +268,9 @@ class TrialLedger:
     """Append rows without replacing prior trial results.
 
     Appends are serialised with a file lock so parallel seeds cannot
-    interleave rows or write the header twice. When ``backup_dir`` is set,
+    interleave rows or write the header twice. When backup_dir is set,
     each append first copies the existing ledger there as
-    ``ledger-<UTC timestamp>-<uuid>.csv``. Backups are never pruned.
+    ledger-<UTC timestamp>-<uuid>.csv. Backups are never pruned.
 
     A failed backup blocks the append: history is not extended without its
     safety copy. The cost is that a broken backup directory stops all
@@ -272,11 +283,16 @@ class TrialLedger:
         *,
         backup_dir: str | Path | None = None,
     ) -> None:
+        """Create a ledger at path, optionally backed up to backup_dir.
+
+        Nothing is created until the first append. Without a
+        backup_dir no backups are made.
+        """
         self.path = Path(path)
         self.backup_dir = None if backup_dir is None else Path(backup_dir)
 
     def _backup_existing(self) -> None:
-        """Copy the current ledger into ``backup_dir``, if there is one.
+        """Copy the current ledger into backup_dir, if there is one.
 
         The copy is staged under a temporary name and moved into place, so an
         interrupted backup never leaves a truncated file under a final name.
@@ -298,11 +314,11 @@ class TrialLedger:
             temporary.unlink(missing_ok=True)
 
     def append(self, record: TrialRecord) -> None:
-        """Append ``record``, backing up the previous ledger first.
+        """Append record, backing up the previous ledger first.
 
-        Raises ``ValueError`` if an existing file has a different header,
-        ``OSError`` if the backup fails (in both cases nothing is appended)
-        and ``filelock.Timeout`` if the lock stays held for 30 seconds.
+        Raises ValueError if an existing file has a different header,
+        OSError if the backup fails (in both cases nothing is appended)
+        and filelock.Timeout if the lock stays held for 30 seconds.
         """
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # The header check, backup and write all happen under the lock, so

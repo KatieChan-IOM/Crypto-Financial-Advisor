@@ -1,3 +1,13 @@
+"""Tests for the PPO training workflow and its reporting.
+
+They cover the fold-1 data slices, PPOTrainingCallback (diagnostics,
+validation and checkpoint timing), a single run_seed and the cross-seed
+summary and its printed form. Training tests use a tiny synthetic market and
+a shrunken config so each run takes seconds. The _synthetic_* and
+_small_config builders at the bottom are also used by
+test_training_run, test_training_model and test_shap_smoke.
+"""
+
 from __future__ import annotations
 
 import csv
@@ -40,14 +50,25 @@ CONFIG_PATH = ROOT / "configs" / "proto.yaml"
 
 
 def test_fold_slices_preserve_validation_fill_timing():
+    """Fold-1 slices keep the configured edges; validation starts a day early.
+
+    The preceding close supplies the first validation decision, which is
+    filled on validation_start, so no validation day is lost and no
+    return uses data outside the window. Features are scaled on the training
+    rows only. This reads the committed snapshot, because it checks the real
+    configured window.
+    """
     config = load_config(CONFIG_PATH)
     data = prepare_fold_data(config, ROOT / "data" / "snapshots")
 
+    # 16 Oct 2017 to 16 May 2019 inclusive.
     assert len(data.training_features) == 578
     assert data.training_features.index[0].date() == config.window.train_start
     assert data.training_features.index[-1].date() == (
         config.window.train_end - pd.Timedelta(days=1)
     )
+    # 92 validation days plus the preceding day that supplies the first
+    # decision.
     assert len(data.validation_features) == 93
     assert data.validation_features.index[0].date() == (
         config.window.validation_start - pd.Timedelta(days=1)
@@ -58,6 +79,7 @@ def test_fold_slices_preserve_validation_fill_timing():
     np.testing.assert_allclose(
         data.training_features.mean().to_numpy(), 0, atol=1e-9
     )
+    # The market keeps the whole history so trailing slippage is defined.
     assert data.validation_market["timestamp"].min().date() == (
         config.window.data_start
     )
@@ -89,7 +111,12 @@ def _callback_run(
     milestones: tuple[int, ...],
     tensorboard: bool = False,
 ) -> PPOTrainingCallback:
-    """Train 12 steps (three rollouts of 4) with the callback attached."""
+    """Train 12 steps (three rollouts of 4) with the callback attached.
+
+    Two environments of two steps each make a 4-step rollout, so rollouts
+    start at steps 0, 4 and 8 and training ends at 12. tensorboard turns
+    on SB3's TensorBoard output, which the callback writes scalars to.
+    """
     market, features = _synthetic_data()
     settings = EnvSettings(slippage_model="none", episode_length=4)
     training_env = DummyVecEnv(
@@ -128,6 +155,11 @@ def _callback_run(
 
 
 def _validation_env() -> CryptoAllocEnv:
+    """Return a deterministic six-step validation environment.
+
+    It starts at the first row (random_start=False) like the real
+    validation episode, so every evaluation sees the same days.
+    """
     market, features = _synthetic_data()
     return CryptoAllocEnv(
         features,
@@ -138,6 +170,13 @@ def _validation_env() -> CryptoAllocEnv:
 
 
 def test_callback_logs_and_saves_checkpoints(tmp_path: Path):
+    """Validation and checkpoints happen at rollout starts, logged there.
+
+    With a frequency of 6 and milestones 4 and 8, validation runs at steps 8
+    and 12 and both checkpoints record the steps trained when they were saved.
+    TensorBoard points sit at the step they describe, not one rollout late,
+    which would mis-label the x-axis.
+    """
     callback = _callback_run(
         tmp_path,
         validation_frequency=6,
@@ -146,6 +185,8 @@ def test_callback_logs_and_saves_checkpoints(tmp_path: Path):
     )
 
     assert callback.action_counts.sum() == 12
+    # Rollouts start at 0, 4 and 8: frequency 6 first fires at 8, and the end
+    # of training validates the final policy at 12.
     assert [step for step, _ in callback.validation_evaluations] == [8, 12]
     event_files = list(
         (tmp_path / "tensorboard").rglob("events.out.tfevents.*")
@@ -195,6 +236,13 @@ def test_callback_aligns_validation_and_checkpoints_to_rollouts(
     evaluated: list[int],
     saved: dict[int, int],
 ):
+    """Validation and milestones snap to rollout starts, whatever the setting.
+
+    The cases pair a validation frequency and checkpoint milestones with the
+    steps at which validation ran (evaluated) and, per milestone saved,
+    the steps trained when it was saved (saved). Rollouts start at 0, 4
+    and 8 and training ends at 12.
+    """
     callback = _callback_run(
         tmp_path, validation_frequency=frequency, milestones=milestones
     )
@@ -232,11 +280,19 @@ def test_callback_aligns_validation_and_checkpoints_to_rollouts(
 def test_callback_rejects_non_positive_settings(
     tmp_path: Path, kwargs: dict, message: str
 ):
+    """A zero validation frequency or non-positive milestone is rejected.
+
+    The cases are the invalid constructor arguments and the message expected.
+    """
     with pytest.raises(ValueError, match=message):
         PPOTrainingCallback(_validation_env(), tmp_path, **kwargs)
 
 
 def test_callback_sorts_its_checkpoint_milestones(tmp_path: Path):
+    """Milestones given out of order are stored in increasing order.
+
+    Checkpoints are then saved and reported in step order.
+    """
     callback = PPOTrainingCallback(
         _validation_env(),
         tmp_path,
@@ -251,12 +307,18 @@ def test_callback_sorts_its_checkpoint_milestones(tmp_path: Path):
 def test_callback_rejects_an_action_outside_the_action_space(
     tmp_path: Path, action: int
 ):
+    """An action index below 0 or above 3 raises instead of being tallied.
+
+    The parameter is an index just outside either end of the four-action
+    space. Tallying it would silently skew the action frequencies.
+    """
     callback = PPOTrainingCallback(
         _validation_env(),
         tmp_path,
         validation_frequency=4,
         checkpoint_milestones=(),
     )
+    # SB3 fills locals during learn; set directly to drive one step.
     callback.locals = {"actions": np.array([0, action]), "infos": []}
 
     with pytest.raises(ValueError, match="outside the action space"):
@@ -264,11 +326,26 @@ def test_callback_rejects_an_action_outside_the_action_space(
 
 
 def test_callback_diagnostics_use_fractions_and_basis_points(tmp_path: Path):
+    """Diagnostics report action shares as fractions and costs in basis points.
+
+    It also checks the empty state (undefined means), that one action taking
+    every step counts as policy collapse while a spread does not, and that the
+    values reach the logger under their TensorBoard keys.
+    """
+
     class RecordingLogger:
+        """Stand-in for SB3's logger that keeps the latest value per key.
+
+        It replaces the real Logger, which needs a training run to set
+        up. It has no output formats or dumping, only record.
+        """
+
         def __init__(self) -> None:
+            """Start with nothing recorded."""
             self.values: dict[str, float] = {}
 
         def record(self, key: str, value: float) -> None:
+            """Remember value under key, replacing any earlier one."""
             self.values[key] = value
 
     callback = PPOTrainingCallback(
@@ -278,6 +355,8 @@ def test_callback_diagnostics_use_fractions_and_basis_points(tmp_path: Path):
         checkpoint_milestones=(),
     )
     logger = RecordingLogger()
+    # The callback reads logger through model, so a bare namespace
+    # carrying the recorder is enough.
     callback.model = SimpleNamespace(logger=logger)
     assert callback.diagnostics() == {
         "action_frequencies": [0.0, 0.0, 0.0, 0.0],
@@ -323,8 +402,16 @@ def test_callback_diagnostics_use_fractions_and_basis_points(tmp_path: Path):
 def test_seed_run_writes_metrics_and_ledger(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    """A successful seed writes its artefacts and exactly one OK row.
+
+    The model directory holds the final policy, config copy, scaler and
+    metrics with both baselines, and the ledger row agrees with the returned
+    result (hash, checkpoint and Sharpe).
+    """
     config = _small_config()
     data = _synthetic_training_data()
+    # Patched on advisor.training.run, the module that looks the name up;
+    # patching advisor.training.fold would leave this reference intact.
     monkeypatch.setattr(train_ppo, "prepare_fold_data", lambda *_: data)
     ledger_path = tmp_path / "ledger.csv"
 
@@ -333,6 +420,7 @@ def test_seed_run_writes_metrics_and_ledger(
         CONFIG_PATH,
         "abc123",
         TrialLedger(ledger_path),
+        # Keeps models and TensorBoard runs out of the real repository.
         artifact_root=tmp_path,
     )
 
@@ -356,6 +444,7 @@ def test_seed_run_writes_metrics_and_ledger(
     assert rows[0]["config_hash"] == config.config_hash
     assert rows[0]["checkpoint"] == str(result.checkpoint)
     expected_sharpe = result.policy.sharpe
+    # An undefined Sharpe is written as an empty cell.
     assert rows[0]["sharpe"] == (
         "" if expected_sharpe is None else str(expected_sharpe)
     )
@@ -364,9 +453,15 @@ def test_seed_run_writes_metrics_and_ledger(
 def test_failed_seed_run_is_appended_to_ledger(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    """A failure before training still leaves a crashed ledger row.
+
+    The error is recorded as Type: message and the exception still
+    propagates, so a failed trial counts towards the trial total.
+    """
     config = _small_config()
 
     def fail_preparation(*_args):
+        """Fail in place of prepare_fold_data, the first step of a run."""
         raise ValueError("synthetic preparation failure")
 
     monkeypatch.setattr(train_ppo, "prepare_fold_data", fail_preparation)
@@ -391,10 +486,16 @@ def test_failed_seed_run_is_appended_to_ledger(
 def test_crash_after_training_keeps_the_saved_checkpoint_in_the_ledger(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    """A crash after training keeps the latest saved checkpoint in the ledger.
+
+    Training and both checkpoints are done before the failure, so the row
+    still records its timesteps and checkpoint instead of losing them.
+    """
     data = _synthetic_training_data()
     monkeypatch.setattr(train_ppo, "prepare_fold_data", lambda *_: data)
 
     def fail_baselines(*_args):
+        """Fail in place of evaluate_baselines, which follows training."""
         raise ValueError("synthetic baseline failure")
 
     monkeypatch.setattr(train_ppo, "evaluate_baselines", fail_baselines)
@@ -412,6 +513,8 @@ def test_crash_after_training_keeps_the_saved_checkpoint_in_the_ledger(
     with ledger_path.open(newline="", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
     assert [row["status"] for row in rows] == ["crashed"]
+    # One rollout (4 environments x 2 steps) trains all 8 steps, and both
+    # milestones (4 and 8) are saved at its end; the latest milestone is 8.
     assert rows[0]["timesteps"] == "8"
     assert rows[0]["checkpoint"] == "8"
 
@@ -419,7 +522,14 @@ def test_crash_after_training_keeps_the_saved_checkpoint_in_the_ledger(
 def test_exit_that_is_not_an_exception_is_recorded_as_aborted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    """A SystemExit is recorded as aborted and then propagates.
+
+    It is not an Exception, so a handler for Exception alone would
+    leave the trial unrecorded or read as ok. Metrics stay empty.
+    """
+
     def exit_run(*_args):
+        """Exit in place of prepare_fold_data, as a sys.exit would."""
         raise SystemExit(3)
 
     monkeypatch.setattr(train_ppo, "prepare_fold_data", exit_run)
@@ -442,6 +552,10 @@ def test_exit_that_is_not_an_exception_is_recorded_as_aborted(
 
 
 def test_seed_summary_uses_median_and_iqr():
+    """Seed summaries give the median and interquartile range.
+
+    Sharpes 1, 3 and 5 interpolate linearly to quartiles 2 and 4.
+    """
     runs = [
         _run_result(seed, sharpe)
         for seed, sharpe in ((7, 1.0), (8, 3.0), (9, 5.0))
@@ -458,6 +572,12 @@ def test_seed_summary_uses_median_and_iqr():
 
 
 def test_seed_summary_skips_undefined_metrics():
+    """An undefined metric is left out of its own summary, not counted as 0.
+
+    A seed whose Sharpe is undefined must neither crash the summary nor drag
+    the median down. With no defined value, or no runs, every statistic is
+    None.
+    """
     undefined = dict.fromkeys(("median", "q25", "q75", "iqr"))
 
     mixed = summarize_runs(
@@ -479,10 +599,16 @@ def test_seed_summary_skips_undefined_metrics():
 
 
 def test_summary_and_ledger_use_the_same_metric_columns():
+    """The summary and the ledger list the same metrics in the same order.
+
+    Otherwise a metric could be reported without being recorded, or the
+    reverse.
+    """
     assert METRIC_FIELDS == LEDGER_METRIC_FIELDS
 
 
 def test_format_metric_shows_undefined_values_as_na():
+    """Metrics print to four decimal places and an undefined one as n/a."""
     assert format_metric(None) == "n/a"
     assert format_metric(0.123456) == "0.1235"
     assert format_metric(-2) == "-2.0000"
@@ -491,6 +617,12 @@ def test_format_metric_shows_undefined_values_as_na():
 def test_print_summary_aligns_metrics_and_marks_undefined_ones(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ):
+    """The printed summary aligns its columns, marks gaps and states its limit.
+
+    Seed 7 has an undefined Sharpe, so the table shows n/a and the median
+    uses seed 8 alone. The first line reminds readers that fold-1 validation
+    is descriptive only.
+    """
     baseline = PerformanceMetrics(
         annualized_return=0.5,
         sharpe=1.25,
@@ -565,6 +697,11 @@ def test_print_summary_aligns_metrics_and_marks_undefined_ones(
 def test_print_summary_without_runs_prints_only_undefined_summaries(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ):
+    """With no successful runs the summary shows n/a and no seed rows.
+
+    It still ends with the summary path, so a batch in which every seed
+    failed is reported cleanly.
+    """
     print_summary([], summarize_runs([]), tmp_path / "summary.json")
 
     lines = capsys.readouterr().out.splitlines()
@@ -574,6 +711,13 @@ def test_print_summary_without_runs_prints_only_undefined_summaries(
 
 
 def _synthetic_data() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return 24 days of two-coin bars and matching all-zero features.
+
+    Each open equals the previous close, as in a market that trades around
+    the clock, and the closes follow a fixed curve (100 + 10 * coin +
+    t**2), so every run is deterministic. Features are zero because these
+    tests check the training plumbing, not what the policy learns.
+    """
     dates = daily_index(24, "2020-01-01")
     steps = np.arange(len(dates))
     bars = []
@@ -584,6 +728,13 @@ def _synthetic_data() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def _small_config():
+    """Return the proto config shrunk to an eight-step, seconds-long run.
+
+    n_envs stays at the proto value of 4, so n_steps=2 makes one
+    8-step rollout, equal to total_timesteps; milestones 4 and 8 are both
+    reached by it. Slippage is off because the 24-day synthetic market is
+    shorter than the 30-day Corwin-Schultz window, which would stay undefined.
+    """
     config = load_config(CONFIG_PATH)
     ppo = replace(config.ppo, n_steps=2, batch_size=4, n_epochs=1)
     return replace(
@@ -598,6 +749,13 @@ def _small_config():
 
 
 def _synthetic_training_data() -> TrainingData:
+    """Split the synthetic market into 12 training days and a validation slice.
+
+    Validation features start one row before validation_start (row 12), as
+    in prepare_fold_data, so the fold has seven decision steps. The scaler
+    is fitted on the training rows only. The training market stops before
+    validation_start; the validation market is the full frame.
+    """
     market, features = _synthetic_data()
     validation_start = features.index[12]
     return TrainingData(
@@ -612,6 +770,12 @@ def _synthetic_training_data() -> TrainingData:
 
 
 def _run_result(seed: int, sharpe: float | None) -> RunResult:
+    """Build a RunResult for seed whose policy Sharpe is sharpe.
+
+    The other metrics are fixed. trained_timesteps (49 rollouts of 1,024
+    steps) overshoots the 50,000 checkpoint, as whole rollouts overshoot a
+    milestone.
+    """
     return RunResult(
         run_id=f"run-{seed}",
         seed=seed,

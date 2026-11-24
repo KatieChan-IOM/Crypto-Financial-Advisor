@@ -25,14 +25,14 @@ FEATURE_NAMES = (
 
 
 def _prefix(symbol: str) -> str:
-    """Return the lower-case coin code of a pair, e.g. ``btc`` for BTC/USDT."""
+    """Return the lower-case coin code of a pair, e.g. btc for BTC/USDT."""
     return symbol.split("/")[0].lower()
 
 
 def feature_columns() -> list[str]:
     """Return the column order of :func:`compute_features`.
 
-    Names are ``{coin}_{feature}`` (for example ``btc_ret_5d``), all of the
+    Names are {coin}_{feature} (for example btc_ret_5d), all of the
     first coin's features followed by all of the second coin's.
     """
     return [
@@ -45,26 +45,26 @@ def feature_columns() -> list[str]:
 def compute_features(data: pd.DataFrame) -> pd.DataFrame:
     """Compute the 12 market features, indexed by UTC day.
 
-    ``data`` is the long OHLCV frame accepted by ``validate_ohlcv`` (any row
+    data is the long OHLCV frame accepted by validate_ohlcv (any row
     order). Every value at day t uses bars up to and including day t's close
     only:
 
-    * ``ret_{1,5,20,60}d``: log close-to-close return over that many days
-    * ``vol_20d``: sample standard deviation (ddof 1) of the last 20 daily
+    * ret_{1,5,20,60}d: log close-to-close return over that many days
+    * vol_20d: sample standard deviation (ddof 1) of the last 20 daily
       log returns, in daily units (not annualised)
-    * ``volume_change``: log(volume_t / mean of the last 20 volumes), the
+    * volume_change: log(volume_t / mean of the last 20 volumes), the
       mean including day t's volume
 
     The first 60 days of each coin are dropped as warm-up: the 60-day return
     is the longest look-back and 60 days also covers the longest allowed
     slippage window, so every kept row is fully defined. Features are
-    therefore returned from the 61st bar on (an empty frame if ``data`` has
+    therefore returned from the 61st bar on (an empty frame if data has
     no more than 60 days). Zero-volume bars are kept in the data, but they
-    make ``volume_change`` infinite, so they raise an error instead of being
+    make volume_change infinite, so they raise an error instead of being
     silently replaced.
 
     Raises:
-        ValueError: If ``data`` is invalid OHLCV or a kept feature is not
+        ValueError: If data is invalid OHLCV or a kept feature is not
             finite.
     """
     validate_ohlcv(data)

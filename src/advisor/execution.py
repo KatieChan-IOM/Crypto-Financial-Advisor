@@ -1,9 +1,9 @@
 """Shared portfolio drift, fill, cost and return calculation.
 
 The environment, the baselines and the diagnostics all call
-``execute_trade_step``, so every strategy pays the same costs and sees the
-same overnight and intraday drift. Weights are risky weights ``[BTC, ETH]`` as
-fractions of portfolio value; cash is implicit as ``1 - sum(weights)``.
+execute_trade_step, so every strategy pays the same costs and sees the
+same overnight and intraday drift. Weights are risky weights [BTC, ETH] as
+fractions of portfolio value; cash is implicit as 1 - sum(weights).
 """
 
 from __future__ import annotations
@@ -17,14 +17,14 @@ from advisor.costs import TradeCosts, compute_costs
 
 @dataclass(frozen=True)
 class ExecutionResult:
-    """Outcome of one decision, from close ``t`` to close ``t+1``.
+    """Outcome of one decision, from close t to close t+1.
 
-    * ``portfolio_return``: net return over the step, after fee and slippage.
-    * ``weights_at_fill``: risky weights just before the fill, after the
-      overnight drift from close ``t`` to open ``t+1``.
-    * ``weights_at_close``: risky weights at close ``t+1``, after the target
+    * portfolio_return: net return over the step, after fee and slippage.
+    * weights_at_fill: risky weights just before the fill, after the
+      overnight drift from close t to open t+1.
+    * weights_at_close: risky weights at close t+1, after the target
       has drifted through the day. These carry into the next step.
-    * ``costs``: turnover, fee and slippage as fractions of portfolio value.
+    * costs: turnover, fee and slippage as fractions of portfolio value.
     """
 
     portfolio_return: float
@@ -44,17 +44,17 @@ def execute_trade_step(
 ) -> ExecutionResult:
     """Execute a close-time target at the next open and mark to next close.
 
-    ``weights_at_close`` are the risky weights held at close ``t`` and the
-    three price arrays hold one price per asset. ``half_spreads`` are the
-    per-asset slippage rates known at close ``t`` and ``None`` means no
-    slippage. The portfolio first drifts from close ``t`` to open ``t+1``,
+    weights_at_close are the risky weights held at close t and the
+    three price arrays hold one price per asset. half_spreads are the
+    per-asset slippage rates known at close t and None means no
+    slippage. The portfolio first drifts from close t to open t+1,
     then trades to the target at that open, paying costs, and finally drifts
-    to close ``t+1``.
+    to close t+1.
 
-    ``target_weights=None`` holds the portfolio through the fill, allowing
+    target_weights=None holds the portfolio through the fill, allowing
     strategies to avoid rebalancing while still accounting for overnight drift.
 
-    Raises ``ValueError`` for mismatched shapes, invalid weights or prices, or
+    Raises ValueError for mismatched shapes, invalid weights or prices, or
     costs that would consume the whole portfolio.
     """
     old_weights = np.asarray(weights_at_close, dtype=float)

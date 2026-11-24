@@ -3,7 +3,7 @@
 Only checks that SHAP runs on a trained model and returns well-formed values
 (four feature groups by four actions). The values are not interpreted and are
 never used to select a model. SHAP is an optional dependency
-(``pip install -e .[explain]``).
+(pip install -e .[explain]).
 """
 
 from __future__ import annotations
@@ -37,8 +37,14 @@ EXPLANATION_DAYS = 5
 def feature_groups(columns: list[str]) -> dict[str, tuple[int, ...]]:
     """Map the 12 market features and three weights into four groups.
 
-    Raises ``ValueError`` unless ``columns`` is the 12 market features and
+    Raises ValueError unless columns is the 12 market features and
     the groups together cover every observation index exactly once.
+
+    Why groups: exact Shapley values need every subset of the players, which
+    is 2**15 = 32,768 policy calls per explained day for 15 inputs but only
+    2**4 = 16 for four groups. The groups also read better ("recent trend")
+    than 15 raw feature names. The holding weights come last in the
+    observation, after the market features.
     """
     groups = {
         "recent trend": tuple(
@@ -76,9 +82,9 @@ def expand_group_mask(
 ) -> np.ndarray:
     """Expand binary group masks to full PPO observations.
 
-    A group switched on (1) takes the values of ``observation``; one switched
-    off (0) takes those of ``baseline``. Returns one full observation per mask
-    row. Raises ``ValueError`` for non-binary masks or mismatched vectors.
+    A group switched on (1) takes the values of observation; one switched
+    off (0) takes those of baseline. Returns one full observation per mask
+    row. Raises ValueError for non-binary masks or mismatched vectors.
     """
     masks = np.asarray(masks, dtype=float)
     baseline = np.asarray(baseline, dtype=float)
@@ -99,6 +105,9 @@ def expand_group_mask(
     ):
         raise ValueError("baseline and observation must be matching vectors")
 
+    # broadcast_to returns a read-only view, hence the copy. np.ix_
+    # selects the rows (coalitions) with the group on and that group's
+    # columns together, so each group is overwritten as a block.
     expanded = np.broadcast_to(baseline, (len(masks), len(baseline))).copy()
     for group_index, indices in enumerate(groups.values()):
         selected = masks[:, group_index].astype(bool)
@@ -135,9 +144,9 @@ def explain_observation(
 ) -> tuple[int, ...]:
     """Run exact four-group KernelSHAP for one validation observation.
 
-    Returns the shape of the SHAP values, ``(1, groups, actions)``, after
-    checking they are finite. All ``2**groups`` coalitions are enumerated, so
-    the attribution is exact rather than sampled. Needs the optional ``shap``
+    Returns the shape of the SHAP values, (1, groups, actions), after
+    checking they are finite. All 2**groups coalitions are enumerated, so
+    the attribution is exact rather than sampled. Needs the optional shap
     package.
     """
     # Imported here so the rest of the module works without the optional extra.
@@ -146,14 +155,26 @@ def explain_observation(
     group_count = len(groups)
 
     def predict_masks(masks: np.ndarray) -> np.ndarray:
+        """Return action probabilities with the masked groups switched on.
+
+        KernelSHAP calls this with 0/1 coalition rows (one column per group).
+        Switched-off groups take their baseline values, so the policy is only
+        ever shown full 15-value observations.
+        """
         expanded = expand_group_mask(masks, baseline, observation, groups)
         return action_probabilities(model, expanded)
 
+    # KernelSHAP is run in the coalition space: one binary player per group,
+    # "all off" (zeros) as the background and "all on" (ones) as the point to
+    # explain. predict_masks turns each coalition into a real observation.
     explainer = shap.KernelExplainer(
         predict_masks,
         np.zeros((1, group_count), dtype=float),
         feature_names=list(groups),
     )
+    # nsamples = 2**groups enumerates every coalition, so the values are the
+    # exact Shapley values, not a sampled estimate. l1_reg=0 switches off
+    # feature selection, so every group always receives a value.
     values = explainer.shap_values(
         np.ones((1, group_count), dtype=float),
         nsamples=2**group_count,
@@ -202,9 +223,9 @@ def validation_observations(
 def main() -> None:
     """Explain five validation days of a saved model and print a JSON report.
 
-    Relative ``--config`` and ``--model`` paths are resolved against the
+    Relative --config and --model paths are resolved against the
     repository root. Exits with a message if the model file is missing or
-    ``shap`` is not installed.
+    shap is not installed.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(

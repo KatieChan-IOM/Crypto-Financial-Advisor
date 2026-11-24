@@ -1,7 +1,7 @@
 """Append-only trial ledger.
 
-``TrialRecord`` is one validated row; ``TrialLedger`` appends it to a
-file-locked CSV with an external backup. See ``advisor.ledger.trial``.
+TrialRecord is one validated row; TrialLedger appends it to a
+file-locked CSV with an external backup. See advisor.ledger.trial.
 """
 
 from advisor.ledger.trial import (

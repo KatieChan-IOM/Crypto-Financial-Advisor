@@ -13,10 +13,10 @@ Phase = Literal["prototype", "full_evaluation"]
 def _as_utc_date(value: date | datetime | str) -> date:
     """Return the UTC calendar date that a requested value falls on.
 
-    A plain ``date`` is taken to be a UTC date already. A ``datetime`` must
+    A plain date is taken to be a UTC date already. A datetime must
     be timezone-aware and is converted to UTC. A string is read as an ISO
     date first and otherwise as an ISO datetime with a UTC offset (a
-    trailing ``Z`` means UTC).
+    trailing Z means UTC).
 
     Raises:
         ValueError: For a naive datetime or an unparseable string.
@@ -24,7 +24,7 @@ def _as_utc_date(value: date | datetime | str) -> date:
     """
     # A naive datetime near midnight could lie on either side of the
     # boundary depending on an unstated zone, so it is rejected rather than
-    # guessed. ``datetime`` is tested first because it subclasses ``date``.
+    # guessed. datetime is tested first because it subclasses date.
     if isinstance(value, datetime):
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("requested datetimes must include a timezone")
@@ -54,11 +54,11 @@ class DataWindow:
     developed. The dataclass is frozen so the boundary cannot be moved after
     the guard has been handed out.
 
-    * ``phase``: ``"prototype"`` enforces the boundary. ``"full_evaluation"``
+    * phase: "prototype" enforces the boundary. "full_evaluation"
       is the only phase that may read the test block; it turns the guard
       off entirely, including the validation of the requested values.
-    * ``test_start``: first UTC date of the test block, as an exact
-      ``date``. Dates before it are allowed and it, and everything after, is
+    * test_start: first UTC date of the test block, as an exact
+      date. Dates before it are allowed and it, and everything after, is
       refused.
     """
 
@@ -66,9 +66,12 @@ class DataWindow:
     test_start: date
 
     def __post_init__(self) -> None:
+        """Raise ValueError for an unknown phase, TypeError for a
+        test_start that is not exactly a date.
+        """
         if self.phase not in ("prototype", "full_evaluation"):
             raise ValueError(f"unsupported data-access phase: {self.phase}")
-        # ``type(...) is date`` also rejects datetimes, which subclass date.
+        # type(...) is date also rejects datetimes, which subclass date.
         if type(self.test_start) is not date:
             raise TypeError("test_start must be a date")
 
@@ -81,19 +84,21 @@ class DataWindow:
     ) -> None:
         """Raise if a prototype loader requests any test-block date.
 
-        ``requested_dates`` is one value or an iterable of values; each is
-        reduced to its UTC calendar date (see ``_as_utc_date``) and compared
-        with ``test_start``. An empty iterable requests nothing and passes.
-        In the ``"full_evaluation"`` phase the call returns without checking
+        requested_dates is one value or an iterable of values; each is
+        reduced to its UTC calendar date (see _as_utc_date) and compared
+        with test_start. An empty iterable requests nothing and passes.
+        In the "full_evaluation" phase the call returns without checking
         anything.
 
         Raises:
-            ValueError: If any date is on or after ``test_start``, a
+            ValueError: If any date is on or after test_start, a
                 datetime is naive, or a string cannot be parsed.
             TypeError: If an element is not a date, datetime or string.
         """
         if self.phase != "prototype":
             return
+        # A string is itself iterable, so without this branch a single ISO
+        # string would be checked one character at a time.
         values = (
             [requested_dates]
             if isinstance(requested_dates, (date, datetime, str))

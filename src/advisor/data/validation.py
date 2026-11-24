@@ -1,7 +1,7 @@
 """Validation for frozen daily OHLCV market data.
 
 Every stage that takes market data (fetcher, snapshot writer and loader,
-features, environment, baselines) runs ``validate_ohlcv`` first. Malformed
+features, environment, baselines) runs validate_ohlcv first. Malformed
 bars do not raise by themselves: a gap, duplicate, NaN or inverted candle
 would flow quietly into returns, costs and rewards.
 """
@@ -26,14 +26,14 @@ PRICE_COLUMNS = ("open", "high", "low", "close")
 
 
 def validate_ohlcv(data: pd.DataFrame) -> None:
-    """Raise ``ValueError`` when daily BTC/ETH OHLCV data is invalid.
+    """Raise ValueError when daily BTC/ETH OHLCV data is invalid.
 
-    ``data`` is a long frame with the ``OHLCV_COLUMNS`` columns. Extra
+    data is a long frame with the OHLCV_COLUMNS columns. Extra
     columns and any row order are accepted and the frame is not modified.
-    ``timestamp`` is the candle's open time: UTC-aware and at 00:00, so each
-    bar is one UTC day. Exactly the ``MARKET_SYMBOLS`` must be present, each
+    timestamp is the candle's open time: UTC-aware and at 00:00, so each
+    bar is one UTC day. Exactly the MARKET_SYMBOLS must be present, each
     with one row per day and no gaps, and on identical dates. Prices must be
-    positive and finite with ``low <= open, close <= high``; ``volume`` is in
+    positive and finite with low <= open, close <= high; volume is in
     base-asset units and must be finite and non-negative.
     """
     missing_columns = set(OHLCV_COLUMNS) - set(data.columns)

@@ -109,12 +109,3 @@ recorded in `log.md`.
 .\.venv\Scripts\mypy.exe
 .\.venv\Scripts\pytest.exe -q --cov=advisor --cov-fail-under=85
 ```
-
-## Conventions
-
-- UK English in code, comments and docs.
-- 79-character lines; Ruff selects `B, C4, E, F, I, N, SIM, UP, W`.
-- Docstrings state conventions (UTC, half-open intervals, fractions versus
-  basis points, which day's data is known when). Comments explain *why*, not
-  what.
-- Small, single-purpose commits.

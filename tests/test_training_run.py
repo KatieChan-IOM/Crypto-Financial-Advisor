@@ -1,3 +1,12 @@
+"""Tests for advisor.training.run: seed batches and the command line.
+
+The batch tests run real, tiny SB3 trainings against synthetic data, with the
+module's root, data loader, git revision and backup directory replaced by the
+sandbox fixture so nothing is written to the repository. _write_config
+builds the small configs they read. The main tests replace run_seeds
+with recorded_runs to check argument handling alone.
+"""
+
 from __future__ import annotations
 
 import csv
@@ -18,7 +27,13 @@ FAKE_COMMIT = "abc123"
 
 
 def _write_config(path: Path, **overrides: object) -> Path:
-    """Write a tiny proto config: one 8-step rollout and two checkpoints."""
+    """Write a tiny proto config and return its path.
+
+    n_steps=2 over the proto's four environments is one 8-step rollout,
+    which reaches total_timesteps=8 and both checkpoints (4 and 8).
+    Slippage is off because the synthetic market is shorter than the
+    slippage window. overrides replace top-level keys such as seed.
+    """
     raw = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8"))
     raw.update(
         slippage_model="none",
@@ -35,8 +50,17 @@ def _write_config(path: Path, **overrides: object) -> Path:
 
 @pytest.fixture
 def sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Point the run module's repository root at a scratch directory."""
+    """Run advisor.training.run against a scratch root with synthetic data.
+
+    It replaces the repository root (so the ledger, models and TensorBoard
+    runs land in tmp_path), the fold data loader (offline synthetic
+    data), the git revision (a fixed commit, no git needed) and the backup
+    directory (kept inside tmp_path, not the user's data folder). Returns
+    the scratch root.
+    """
     data = _synthetic_training_data()
+    # Each name is patched on training_run, which imported it, because
+    # that is the module that looks it up when a run starts.
     monkeypatch.setattr(training_run, "ROOT", tmp_path)
     monkeypatch.setattr(training_run, "prepare_fold_data", lambda *_: data)
     monkeypatch.setattr(training_run, "git_revision", lambda _: FAKE_COMMIT)
@@ -49,11 +73,13 @@ def sandbox(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _ledger_rows(root: Path) -> list[dict[str, str]]:
+    """Read ledger.csv under root as one dictionary per row."""
     with (root / "ledger.csv").open(newline="", encoding="utf-8") as stream:
         return list(csv.DictReader(stream))
 
 
 def _only_summary(root: Path) -> dict:
+    """Load the one batch summary under root; fails if there is not one."""
     (path,) = (root / "models" / "prototype").glob("summary_*.json")
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -61,8 +87,15 @@ def _only_summary(root: Path) -> dict:
 def test_run_seeds_writes_one_trial_and_artefact_set_per_seed(
     sandbox: Path,
 ):
+    """Each seed gets one ledger row, a model directory and a TensorBoard run.
+
+    The batch writes one summary, and its notice, baselines and medians
+    describe those runs. The validation window is shortened so the notice
+    shows the configured length (76 days), not a hard-coded 92.
+    """
     config_path = _write_config(
         sandbox / "config.yaml",
+        # The data are synthetic, so this window only feeds the notice.
         window={
             "data_start": "2017-08-17",
             "train_start": "2017-10-16",
@@ -115,9 +148,16 @@ def test_run_seeds_writes_one_trial_and_artefact_set_per_seed(
 def test_failing_seed_is_summarised_then_reported_without_stopping_others(
     sandbox: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    """One failing seed neither stops the batch nor goes unrecorded.
+
+    Seeds 7 and 9 finish, seed 8 becomes a crashed row and a summary
+    failure, and the batch ends with a RuntimeError naming the summary.
+    """
+    # The sandbox's synthetic loader, captured before it is replaced below.
     healthy = training_run.prepare_fold_data
 
     def prepare(config, snapshot_dir):
+        """Fail for seed 8 only; otherwise load the synthetic data as usual."""
         if config.seed == 8:
             raise ValueError("synthetic failure")
         return healthy(config, snapshot_dir)
@@ -144,7 +184,14 @@ def test_failing_seed_is_summarised_then_reported_without_stopping_others(
 def test_run_seeds_summarises_a_batch_in_which_every_seed_fails(
     sandbox: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    """A batch in which every seed fails still writes an empty summary.
+
+    The summary has no runs, baselines or statistics, and building it from
+    nothing must not crash before the failures are reported.
+    """
+
     def fail(*_args):
+        """Fail in place of prepare_fold_data for every seed."""
         raise ValueError("synthetic failure")
 
     monkeypatch.setattr(training_run, "prepare_fold_data", fail)
@@ -166,7 +213,14 @@ def test_run_seeds_summarises_a_batch_in_which_every_seed_fails(
 def test_interrupt_stops_the_batch_without_a_summary(
     sandbox: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    """An interrupt stops the batch at once and writes no summary.
+
+    The interrupted seed is still recorded as aborted, and later seeds
+    never start, so no trial goes missing and none is half-run.
+    """
+
     def interrupt(*_args):
+        """Raise KeyboardInterrupt, as if the user pressed Ctrl-C."""
         raise KeyboardInterrupt
 
     monkeypatch.setattr(training_run, "prepare_fold_data", interrupt)
@@ -184,7 +238,14 @@ def test_interrupt_stops_the_batch_without_a_summary(
 def test_run_seeds_needs_a_git_revision_before_any_seed_starts(
     sandbox: Path, monkeypatch: pytest.MonkeyPatch
 ):
+    """Outside a git repository the batch fails before any seed starts.
+
+    The commit is read once, up front, so nothing is trained, ledgered or
+    written without a revision to record.
+    """
+
     def not_a_repository(_root):
+        """Fail as git_revision does outside a repository (exit 128)."""
         raise subprocess.CalledProcessError(128, ["git"])
 
     monkeypatch.setattr(training_run, "git_revision", not_a_repository)
@@ -200,6 +261,11 @@ def test_run_seeds_needs_a_git_revision_before_any_seed_starts(
 def recorded_runs(
     sandbox: Path, monkeypatch: pytest.MonkeyPatch
 ) -> list[tuple[Path, list[int]]]:
+    """Replace run_seeds with a recorder of its (config, seeds) calls.
+
+    It lets the main tests check argument handling without training, and
+    returns the list the calls are appended to.
+    """
     calls: list[tuple[Path, list[int]]] = []
     monkeypatch.setattr(
         training_run,
@@ -210,6 +276,7 @@ def recorded_runs(
 
 
 def _run_main(monkeypatch: pytest.MonkeyPatch, *args: str) -> None:
+    """Run main() as if train_ppo had been called with args."""
     monkeypatch.setattr(sys, "argv", ["train_ppo", *args])
     training_run.main()
 
@@ -219,6 +286,7 @@ def test_main_defaults_to_the_config_seed_and_the_next_two(
     recorded_runs: list[tuple[Path, list[int]]],
     monkeypatch: pytest.MonkeyPatch,
 ):
+    """Without --seeds the batch is the config seed and the next two."""
     config_path = _write_config(sandbox / "configs" / "small.yaml", seed=7)
 
     # A relative path is resolved against the repository root.
@@ -232,6 +300,11 @@ def test_main_default_seeds_wrap_around_the_maximum_seed(
     recorded_runs: list[tuple[Path, list[int]]],
     monkeypatch: pytest.MonkeyPatch,
 ):
+    """Default seeds wrap past the largest valid seed instead of overflowing.
+
+    From 2**32 - 1 they continue at 0 and 1, which are valid; counting
+    on would produce seeds that the range check rejects.
+    """
     config_path = _write_config(sandbox / "config.yaml", seed=2**32 - 1)
 
     _run_main(monkeypatch, "--config", str(config_path))
@@ -244,6 +317,7 @@ def test_main_keeps_explicit_seeds_in_order(
     recorded_runs: list[tuple[Path, list[int]]],
     monkeypatch: pytest.MonkeyPatch,
 ):
+    """Explicit --seeds are passed on unsorted, in the order given."""
     config_path = _write_config(sandbox / "config.yaml")
 
     _run_main(
@@ -278,6 +352,11 @@ def test_main_rejects_invalid_seed_lists(
     seeds: list[str],
     message: str,
 ):
+    """An invalid --seeds list exits with a usage error before any run.
+
+    The cases are too few, too many, duplicated and out-of-range seeds with
+    the message expected; status 2 is argparse's usage-error code.
+    """
     config_path = _write_config(sandbox / "config.yaml")
 
     with pytest.raises(SystemExit) as exit_info:

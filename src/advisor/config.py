@@ -1,8 +1,8 @@
 """Typed experiment configuration and stable configuration hashing.
 
 A YAML file is loaded into frozen dataclasses that validate themselves on
-creation. The SHA-256 of the result (``config_hash``) identifies a run, so
-every setting that changes results must be a field of ``ExperimentConfig``.
+creation. The SHA-256 of the result (config_hash) identifies a run, so
+every setting that changes results must be a field of ExperimentConfig.
 """
 
 from __future__ import annotations
@@ -30,28 +30,28 @@ WARMUP_DAYS = 60
 
 @dataclass(frozen=True)
 class EnvSettings:
-    """Run-affecting settings of ``CryptoAllocEnv``, validated on creation.
+    """Run-affecting settings of CryptoAllocEnv, validated on creation.
 
-    This is the only way to configure the environment. ``ExperimentConfig``
+    This is the only way to configure the environment. ExperimentConfig
     stores the same fields flat, which keeps the YAML and the hash layout
-    flat, and builds this object through ``ExperimentConfig.env_settings``.
+    flat, and builds this object through ExperimentConfig.env_settings.
     A config therefore cannot hold a value that the environment rejects.
 
     Rates and penalties are fractions (0.001 is 10 basis points) except
-    ``slippage_bps``, which is in basis points.
+    slippage_bps, which is in basis points.
 
-    * ``fee_rate``: fee per unit of turnover, in ``[0, 1)``.
-    * ``slippage_model``: ``none``, ``fixed_bps`` or ``corwin_schultz``.
-    * ``slippage_bps``: constant half-spread in basis points, finite and
-      non-negative. Only ``fixed_bps`` uses it.
-    * ``slippage_window``: trailing days averaged by ``corwin_schultz``, an
-      integer from 1 to ``WARMUP_DAYS``.
-    * ``reward``: ``differential_sharpe`` or ``volatility_penalized_return``.
-    * ``dsr_eta``: minimum update rate of the reward's running mean and
-      mean square of returns, in ``(0, 1]``.
-    * ``vol_penalty``: weight on the running volatility for
-      ``volatility_penalized_return``, finite and non-negative.
-    * ``episode_length``: steps in every episode, a positive integer. The
+    * fee_rate: fee per unit of turnover, in [0, 1).
+    * slippage_model: none, fixed_bps or corwin_schultz.
+    * slippage_bps: constant half-spread in basis points, finite and
+      non-negative. Only fixed_bps uses it.
+    * slippage_window: trailing days averaged by corwin_schultz, an
+      integer from 1 to WARMUP_DAYS.
+    * reward: differential_sharpe or volatility_penalized_return.
+    * dsr_eta: minimum update rate of the reward's running mean and
+      mean square of returns, in (0, 1].
+    * vol_penalty: weight on the running volatility for
+      volatility_penalized_return, finite and non-negative.
+    * episode_length: steps in every episode, a positive integer. The
       environment also requires it to fit the data it is given.
     """
 
@@ -65,6 +65,11 @@ class EnvSettings:
     episode_length: int = 180
 
     def __post_init__(self) -> None:
+        """Raise TypeError or ValueError for any invalid setting.
+
+        Runs on every construction, including dataclasses.replace, so no
+        EnvSettings can exist with a value the environment would reject.
+        """
         # bool is a subclass of int, so every numeric field rejects it
         # explicitly; integer fields also reject NumPy integers.
         if self.slippage_model not in SLIPPAGE_MODELS:
@@ -114,16 +119,16 @@ class WindowConfig:
     """Date bounds of the data and of the training, validation and test blocks.
 
     All bounds are UTC calendar dates and every interval is half-open,
-    ``[start, end)``, so adjacent blocks share a boundary without overlap.
+    [start, end), so adjacent blocks share a boundary without overlap.
 
-    * ``data_start``: first day of market data loaded. The first
-      ``WARMUP_DAYS`` bars only feed the features.
-    * ``train_start``, ``train_end``: the training block. Its first feature
-      row is ``train_start`` and no day from ``train_end`` onwards is read.
-    * ``validation_start``, ``validation_end``: the validation block. Its
-      first action is chosen at the close before ``validation_start`` and
-      filled at the open of ``validation_start``.
-    * ``test_start``: first day of the sealed test block. The data guard
+    * data_start: first day of market data loaded. The first
+      WARMUP_DAYS bars only feed the features.
+    * train_start, train_end: the training block. Its first feature
+      row is train_start and no day from train_end onwards is read.
+    * validation_start, validation_end: the validation block. Its
+      first action is chosen at the close before validation_start and
+      filled at the open of validation_start.
+    * test_start: first day of the sealed test block. The data guard
       rejects every prototype request on or after it; the block's end is not
       configured.
     """
@@ -136,8 +141,16 @@ class WindowConfig:
     test_start: date
 
     def __post_init__(self) -> None:
+        """Raise unless the dates are ordered, without overlap, and warmed up.
+
+        Requires data_start <= train_start < train_end <= validation_start <
+        validation_end <= test_start, and train_start at least
+        WARMUP_DAYS after data_start so every training row has its
+        full feature look-back. Raises TypeError for non-dates and
+        ValueError for an invalid order or too short a warm-up.
+        """
         # Types come first: comparing non-dates fails obscurely, and
-        # ``type(...) is date`` also rejects datetimes (a subclass of date).
+        # type(...) is date also rejects datetimes (a subclass of date).
         # The warm-up check comes last because its message only makes sense
         # for a window that is already correctly ordered.
         dates = (
@@ -172,12 +185,12 @@ class WindowConfig:
 class PPOConfig:
     """Stable-Baselines3 PPO hyper-parameters, validated on creation.
 
-    ``n_steps`` is the rollout length per environment, so one update uses
-    ``n_envs * n_steps`` samples in minibatches of ``batch_size`` for
-    ``n_epochs`` passes. ``net_arch`` lists the hidden layer widths shared by
+    n_steps is the rollout length per environment, so one update uses
+    n_envs * n_steps samples in minibatches of batch_size for
+    n_epochs passes. net_arch lists the hidden layer widths shared by
     the policy and value networks; YAML lists become tuples so the config
-    stays immutable. Positive counts are exact ``int`` values and the other
-    hyper-parameters finite numbers; ``gamma`` is in ``(0, 1]``.
+    stays immutable. Positive counts are exact int values and the other
+    hyper-parameters finite numbers; gamma is in (0, 1].
     """
 
     learning_rate: float
@@ -191,6 +204,15 @@ class PPOConfig:
     net_arch: tuple[int, ...]
 
     def __post_init__(self) -> None:
+        """Raise unless every hyperparameter has a usable type and range.
+
+        gamma must be in (0, 1], clip_range and learning_rate
+        positive and finite, ent_coef non-negative and finite, the counts
+        positive integers, and net_arch a non-empty tuple of positive
+        integers (a tuple, so the frozen config stays hashable and its JSON
+        stable). Raises TypeError for non-numbers, ValueError for
+        out-of-range values.
+        """
         if any(
             isinstance(value, bool) or not isinstance(value, (int, float))
             for value in (
@@ -238,7 +260,7 @@ class PPOConfig:
 
 
 def _stable_hash(payload: dict[str, Any]) -> str:
-    """Return the SHA-256 of ``payload`` as canonical JSON.
+    """Return the SHA-256 of payload as canonical JSON.
 
     Keys are sorted and whitespace removed, so the digest ignores field order.
     Dates are written as ISO strings; tuples become JSON lists.
@@ -257,27 +279,27 @@ class ExperimentConfig:
     """Everything that defines one run; its hash identifies the run.
 
     Fields are validated on creation and the dataclass is frozen, so a
-    ``config_hash`` read later still describes the values that were checked.
-    The environment fields (``fee_rate`` to ``episode_length``) are kept flat
-    rather than nested as ``EnvSettings`` so that the YAML layout, and hence
-    every recorded hash, stays unchanged; ``env_settings`` converts them.
+    config_hash read later still describes the values that were checked.
+    The environment fields (fee_rate to episode_length) are kept flat
+    rather than nested as EnvSettings so that the YAML layout, and hence
+    every recorded hash, stays unchanged; env_settings converts them.
 
-    * ``phase``: only ``prototype``, which never reads the test block.
-    * ``seed``: from 0 to ``2**32 - 1``; the only field left out of
-      ``experiment_hash``.
-    * ``snapshot_file``: bare ``.parquet`` file name of the frozen data in the
+    * phase: only prototype, which never reads the test block.
+    * seed: from 0 to 2**32 - 1; the only field left out of
+      experiment_hash.
+    * snapshot_file: bare .parquet file name of the frozen data in the
       snapshot directory. It is hashed so a hash pins the exact data used.
-    * ``fee_rate``, ``slippage_model``, ``slippage_bps``, ``slippage_window``,
-      ``reward``, ``dsr_eta``, ``vol_penalty``, ``episode_length``: see
-      ``EnvSettings``.
-    * ``device``: must be ``cpu``, as GPU runs are not reproducible here.
-    * ``total_timesteps``: PPO training budget in environment steps, summed
+    * fee_rate, slippage_model, slippage_bps, slippage_window,
+      reward, dsr_eta, vol_penalty, episode_length: see
+      EnvSettings.
+    * device: must be cpu, as GPU runs are not reproducible here.
+    * total_timesteps: PPO training budget in environment steps, summed
       over all parallel environments.
-    * ``checkpoint_milestones``: strictly increasing step counts, each at most
-      ``total_timesteps``, at which checkpoints are saved and reported. They
+    * checkpoint_milestones: strictly increasing step counts, each at most
+      total_timesteps, at which checkpoints are saved and reported. They
       are declared in advance so a checkpoint cannot be picked afterwards.
-    * ``window``: date bounds, see ``WindowConfig``.
-    * ``ppo``: hyper-parameters, see ``PPOConfig``.
+    * window: date bounds, see WindowConfig.
+    * ppo: hyper-parameters, see PPOConfig.
     """
 
     phase: Literal["prototype"]
@@ -298,6 +320,13 @@ class ExperimentConfig:
     ppo: PPOConfig
 
     def __post_init__(self) -> None:
+        """Raise unless the whole experiment config is valid and consistent.
+
+        Checks the phase, seed, snapshot file name, device, step budget and
+        checkpoint milestones, and builds env_settings so the environment
+        fields are validated by the same code the environment uses. Nested
+        window and ppo validate themselves on their own construction.
+        """
         if self.phase != "prototype":
             raise ValueError("phase must be 'prototype'")
         validate_seed(self.seed)
@@ -339,7 +368,7 @@ class ExperimentConfig:
     ) -> EnvSettings:
         """Return the validated environment settings of this run.
 
-        ``episode_length`` overrides the configured value for evaluation
+        episode_length overrides the configured value for evaluation
         slices, which are shorter than a training episode. The override does
         not change the config or its hash.
         """
@@ -362,7 +391,7 @@ class ExperimentConfig:
     def config_hash(self) -> str:
         """SHA-256 of the sorted-key JSON of every field, seed included.
 
-        Numbers hash as written, so ``5`` and ``5.0`` give different hashes.
+        Numbers hash as written, so 5 and 5.0 give different hashes.
         """
         return _stable_hash(asdict(self))
 
@@ -401,10 +430,10 @@ def _require_keys(
 
 
 def _parse_date(value: object, field: str) -> date:
-    """Return ``value`` as a date; accepts a date or ``YYYY-MM-DD`` string.
+    """Return value as a date; accepts a date or YYYY-MM-DD string.
 
-    YAML turns an unquoted ``2017-08-17`` into a date and a quoted one into
-    a string, so both forms are valid. ``field`` names the key in errors.
+    YAML turns an unquoted 2017-08-17 into a date and a quoted one into
+    a string, so both forms are valid. field names the key in errors.
     """
     if type(value) is date:
         return value
@@ -426,12 +455,16 @@ def _as_tuple(value: Any) -> Any:
 def load_config(path: str | Path) -> ExperimentConfig:
     """Load and validate a YAML experiment config, rejecting unknown fields.
 
-    The root, ``window`` and ``ppo`` mappings must have exactly the expected
+    The root, window and ppo mappings must have exactly the expected
     keys, so a misspelt key fails loudly instead of being silently ignored.
     Dates may be ISO strings or YAML dates and lists become tuples. Every
-    other check is made by the dataclasses, which raise ``ValueError`` or
-    ``TypeError``.
+    other check is made by the dataclasses, which raise ValueError or
+    TypeError.
     """
+    # safe_load builds plain data only, so a config file can never run
+    # code. The key sets are exact in both directions: a misspelt key must
+    # fail loudly rather than silently fall back to a default, because every
+    # field here changes config_hash.
     with Path(path).open(encoding="utf-8") as stream:
         raw = yaml.safe_load(stream)
 
@@ -488,6 +521,9 @@ def load_config(path: str | Path) -> ExperimentConfig:
             for field, value in window_raw.items()
         }
     )
+    # YAML lists become tuples so the frozen dataclasses really are
+    # immutable. Tuples and lists give the same JSON, so this does not
+    # change the config hash.
     ppo = PPOConfig(**{**ppo_raw, "net_arch": _as_tuple(ppo_raw["net_arch"])})
     return ExperimentConfig(
         phase=root["phase"],

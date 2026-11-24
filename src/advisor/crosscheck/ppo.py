@@ -2,9 +2,9 @@
 
 This scratch PPO exists only to check that Stable-Baselines3 behaves as PPO
 should; every reported result still comes from SB3. It reproduces SB3's
-``MlpPolicy`` PPO for a discrete action space on CPU: separate 64-64 tanh
+MlpPolicy PPO for a discrete action space on CPU: separate 64-64 tanh
 networks for the policy and the value, orthogonal initialisation, Adam with
-``eps=1e-5``, gradient-norm clipping, GAE, per-minibatch advantage
+eps=1e-5, gradient-norm clipping, GAE, per-minibatch advantage
 normalisation and no value clipping or learning-rate schedule. Given the same
 seed it follows SB3's random streams, so one rollout update matches SB3's.
 
@@ -27,7 +27,7 @@ from torch.distributions import Categorical
 from advisor._validation import validate_seed
 from advisor.config import PPOConfig
 
-# SB3's defaults for the settings that are not part of ``PPOConfig``.
+# SB3's defaults for the settings that are not part of PPOConfig.
 GAE_LAMBDA = 0.95
 VALUE_COEFFICIENT = 0.5
 MAX_GRADIENT_NORM = 0.5
@@ -39,12 +39,12 @@ HIDDEN_SIZES = (64, 64)
 class Rollout:
     """One batch of experience collected from several environments.
 
-    Every array is time-major with shape ``(n_steps, n_envs)``; observations
-    add a trailing feature axis. ``values`` are the critic's estimates for
-    ``observations`` when the actions were chosen. ``next_values`` are its
+    Every array is time-major with shape (n_steps, n_envs); observations
+    add a trailing feature axis. values are the critic's estimates for
+    observations when the actions were chosen. next_values are its
     estimates for the observation each step led to, taken *before* any reset,
     so a time-limit truncation can bootstrap from the state it reached.
-    ``terminated`` and ``truncated`` flag the end of an episode on that step.
+    terminated and truncated flag the end of an episode on that step.
     """
 
     observations: np.ndarray
@@ -69,14 +69,14 @@ def compute_gae(
     """Return GAE advantages and targets, bootstrapping truncations.
 
     Inputs share one shape with time on the first axis. A step's TD error
-    bootstraps from ``next_values`` unless the episode terminated; the
+    bootstraps from next_values unless the episode terminated; the
     advantage trace is cut after any episode end, because the next row then
     belongs to a fresh episode. A truncation (time limit) still bootstraps,
     since the state it reached is not a real end. Returns the advantages and
-    the value targets (``advantages + values``).
+    the value targets (advantages + values).
 
-    Raises ``ValueError`` for mismatched shapes, non-finite values, or
-    ``gamma`` or ``gae_lambda`` outside ``[0, 1]``.
+    Raises ValueError for mismatched shapes, non-finite values, or
+    gamma or gae_lambda outside [0, 1].
     """
     rewards = np.asarray(rewards, dtype=np.float64)
     values = np.asarray(values, dtype=np.float64)
@@ -105,10 +105,17 @@ def compute_gae(
     ):
         raise ValueError("gamma and gae_lambda must be in [0, 1]")
 
+    # Walk backwards so each advantage reuses the one after it:
+    # A_t = delta_t + gamma * lambda * A_{t+1}, which is GAE's recursion.
     advantages = np.zeros_like(rewards)
     following_advantage = np.zeros(rewards.shape[1:], dtype=np.float64)
     for index in range(len(rewards) - 1, -1, -1):
+        # Only a real termination removes the bootstrap. This environment
+        # never terminates (episodes end at a time limit), and a time limit
+        # says nothing about the state's value, so truncations keep it.
         bootstrap = ~terminated[index]
+        # Either ending cuts the trace: the next row is the first step of a
+        # different episode, so its advantage must not leak backwards.
         continue_trace = ~(terminated[index] | truncated[index])
         delta = (
             rewards[index]
@@ -123,7 +130,7 @@ def compute_gae(
 
 
 def _flatten_env_major(values: np.ndarray) -> np.ndarray:
-    """Flatten ``(steps, envs, ...)`` to environment-major rows.
+    """Flatten (steps, envs, ...) to environment-major rows.
 
     SB3 stores a rollout in this order (one environment's steps after
     another), and its minibatch permutation indexes the flattened data, so
@@ -142,11 +149,11 @@ def clipped_policy_loss(
 ) -> torch.Tensor:
     """Compute PPO's clipped surrogate policy loss.
 
-    Returns the negated mean of ``min(ratio * A, clip(ratio) * A)``, where the
-    ratio is ``exp(new - old)``, so minimising it maximises the objective.
+    Returns the negated mean of min(ratio * A, clip(ratio) * A), where the
+    ratio is exp(new - old), so minimising it maximises the objective.
 
-    Raises ``ValueError`` if the three tensors differ in shape or
-    ``clip_range`` is not positive and finite.
+    Raises ValueError if the three tensors differ in shape or
+    clip_range is not positive and finite.
     """
     if (
         new_log_probabilities.shape != old_log_probabilities.shape
@@ -162,14 +169,15 @@ def clipped_policy_loss(
 
 
 class _ActorCritic(nn.Module):
-    """Separate policy and value MLPs, laid out like SB3's ``MlpPolicy``.
+    """Separate policy and value MLPs, laid out like SB3's MlpPolicy.
 
-    Only the hidden width of 64 is supported (``HIDDEN_SIZES``). Orthogonal
-    initialisation uses SB3's gains: ``sqrt(2)`` for hidden layers, 0.01 for
+    Only the hidden width of 64 is supported (HIDDEN_SIZES). Orthogonal
+    initialisation uses SB3's gains: sqrt(2) for hidden layers, 0.01 for
     the action head (a near-uniform initial policy) and 1 for the value head.
     """
 
     def __init__(self, observation_size: int, action_count: int) -> None:
+        """Build both networks and initialise them with SB3's gains."""
         super().__init__()
         self.policy_net = nn.Sequential(
             nn.Linear(observation_size, 64),
@@ -199,7 +207,7 @@ class _ActorCritic(nn.Module):
 
     @staticmethod
     def _initialise_output(layer: nn.Linear, gain: float) -> None:
-        """Orthogonal weights with ``gain`` and zero bias."""
+        """Orthogonal weights with gain and zero bias."""
         nn.init.orthogonal_(layer.weight, gain=gain)
         nn.init.zeros_(layer.bias)
 
@@ -216,16 +224,16 @@ class _ActorCritic(nn.Module):
 class PPOAgent:
     """Minimal CPU PPO trainer used only for the synthetic cross-check.
 
-    The network is the fixed ``HIDDEN_SIZES`` MLP pair; ``config`` supplies
-    the learning rate, rollout and minibatch sizes, epochs, ``gamma`` and clip
-    range, and ``ent_coef`` is passed separately (callers use
-    ``config.ent_coef``). ``seed`` fixes the weight initialisation, the
+    The network is the fixed HIDDEN_SIZES MLP pair; config supplies
+    the learning rate, rollout and minibatch sizes, epochs, gamma and clip
+    range, and ent_coef is passed separately (callers use
+    config.ent_coef). seed fixes the weight initialisation, the
     action sampling and the minibatch order. Each of those has its own random
     generator, so none of them touches the global torch or NumPy state, and
     they follow the streams SB3 draws from when it is seeded identically.
 
-    Raises ``ValueError`` for invalid sizes, ``ent_coef`` or ``seed``, or a
-    ``net_arch`` other than ``HIDDEN_SIZES``.
+    Raises ValueError for invalid sizes, ent_coef or seed, or a
+    net_arch other than HIDDEN_SIZES.
     """
 
     def __init__(
@@ -237,6 +245,12 @@ class PPOAgent:
         ent_coef: float,
         seed: int,
     ) -> None:
+        """Validate the setup and seed the three independent generators.
+
+        Raises ValueError for non-positive sizes, a negative or
+        non-finite ent_coef, an invalid seed, or a net_arch
+        other than HIDDEN_SIZES.
+        """
         if observation_size < 1 or action_count < 2:
             raise ValueError("observation and action sizes must be positive")
         if not math.isfinite(ent_coef) or ent_coef < 0:
@@ -276,15 +290,17 @@ class PPOAgent:
         """Choose actions for a batch of observations.
 
         Returns the actions, their log-probabilities and the state values.
-        ``deterministic`` takes the most likely action and leaves the
+        deterministic takes the most likely action and leaves the
         sampling generator untouched; otherwise actions are sampled.
-        Raises ``ValueError`` for non-finite or wrongly sized observations.
+        Raises ValueError for non-finite or wrongly sized observations.
         """
         tensor = self._observation_tensor(observations)
         with torch.inference_mode():
             logits, values = self.policy(tensor)
             distribution = Categorical(logits=logits)
             if deterministic:
+                # The argmax draws no random numbers, so evaluating the
+                # policy cannot shift the training run's sampling stream.
                 actions = torch.argmax(logits, dim=-1)
             else:
                 actions = torch.multinomial(
@@ -302,10 +318,10 @@ class PPOAgent:
     def predict(
         self, observation: np.ndarray, deterministic: bool = False
     ) -> tuple[np.int64, None]:
-        """Choose one action, with SB3's ``predict`` signature.
+        """Choose one action, with SB3's predict signature.
 
         Lets evaluation code treat this agent like an SB3 model; the second
-        return value (SB3's recurrent state) is always ``None``.
+        return value (SB3's recurrent state) is always None.
         """
         actions, _, _ = self.act(
             np.asarray(observation).reshape(1, -1),
@@ -328,11 +344,11 @@ class PPOAgent:
         """Train full PPO rollouts until the requested step budget is met.
 
         Returns the steps trained, a whole number of rollouts of
-        ``n_steps * n_envs``, so it can exceed ``total_timesteps`` exactly as
-        in SB3. Environment ``i`` is seeded with ``seed + i``, as SB3's
-        ``DummyVecEnv`` does, and is reset without a seed after each episode.
-        Raises ``ValueError`` unless there are ``config.n_envs`` environments
-        and ``total_timesteps`` is a positive integer.
+        n_steps * n_envs, so it can exceed total_timesteps exactly as
+        in SB3. Environment i is seeded with seed + i, as SB3's
+        DummyVecEnv does, and is reset without a seed after each episode.
+        Raises ValueError unless there are config.n_envs environments
+        and total_timesteps is a positive integer.
         """
         if not environments:
             raise ValueError("at least one environment is required")
@@ -344,6 +360,8 @@ class PPOAgent:
         if type(total_timesteps) is not int or total_timesteps < 1:
             raise ValueError("total_timesteps must be a positive integer")
         rollout_steps = self.config.n_steps * len(environments)
+        # PPO only updates on a full rollout, so a budget that is not a
+        # multiple of the rollout size rounds up, exactly as SB3 does.
         updates = math.ceil(total_timesteps / rollout_steps)
         observations = [
             environment.reset(seed=(self.seed + index) % 2**32)[0]
@@ -361,11 +379,11 @@ class PPOAgent:
     def update(self, rollout: Rollout) -> dict[str, float]:
         """Apply configured PPO epochs to one fixed rollout.
 
-        Returns the means over all minibatches of ``policy_loss``,
-        ``value_loss``, ``entropy`` and ``clip_fraction`` (the share of
+        Returns the means over all minibatches of policy_loss,
+        value_loss, entropy and clip_fraction (the share of
         samples whose probability ratio left the clip range). Raises
-        ``ValueError`` if the rollout arrays are not
-        ``(steps, envs[, observation])`` shaped consistently.
+        ValueError if the rollout arrays are not
+        (steps, envs[, observation]) shaped consistently.
         """
         observations = np.asarray(rollout.observations, dtype=np.float32)
         if observations.ndim != 3 or observations.shape[2] != (
@@ -387,6 +405,8 @@ class PPOAgent:
         if any(value.shape != rollout_shape for value in arrays.values()):
             raise ValueError("rollout fields must have matching shapes")
 
+        # Advantages and targets are computed once, from the values the
+        # policy had while collecting, and then held fixed for every epoch.
         advantages, returns = compute_gae(
             arrays["rewards"],
             arrays["values"],
@@ -435,7 +455,9 @@ class PPOAgent:
                     indices
                 ]
                 batch_advantages = flattened_advantages[indices]
-                # Normalised per minibatch, not per rollout, as SB3 does.
+                # Normalised per minibatch, not per rollout, as SB3 does. A
+                # single sample has no standard deviation (it would be NaN),
+                # and the epsilon guards a minibatch of identical advantages.
                 if batch_advantages.numel() > 1:
                     batch_advantages = (
                         batch_advantages - batch_advantages.mean()
@@ -451,6 +473,9 @@ class PPOAgent:
                     batch_advantages,
                     self.config.clip_range,
                 )
+                # SB3's defaults, so the cross-check compares like with like:
+                # an unclipped value loss weighted by 0.5, and the entropy
+                # bonus subtracted so that higher entropy lowers the loss.
                 value_loss = torch.square(
                     predicted_values - batch_returns
                 ).mean()
@@ -491,7 +516,7 @@ class PPOAgent:
         environments: Sequence[gym.Env[np.ndarray, np.int64]],
         observations: list[np.ndarray],
     ) -> tuple[Rollout, list[np.ndarray]]:
-        """Step every environment ``n_steps`` times with the current policy.
+        """Step every environment n_steps times with the current policy.
 
         Returns the rollout and the observations to continue from. The value
         of each step's successor is taken before an episode-ending
@@ -524,6 +549,9 @@ class PPOAgent:
                 step_terminated.append(terminated)
                 step_truncated.append(truncated)
 
+            # Evaluated here, before any environment is reset below: after a
+            # reset the observation belongs to the next episode, and a
+            # truncated step must bootstrap from its own successor.
             next_values.append(self.value(np.asarray(next_batch)))
             rollout_observations.append(current_batch)
             rollout_actions.append(actions)
@@ -535,6 +563,8 @@ class PPOAgent:
             following_observations = []
             for index, environment in enumerate(environments):
                 if step_terminated[index] or step_truncated[index]:
+                    # Reset without a seed, so the environment continues its
+                    # own random stream from the seed given in train.
                     following_observations.append(environment.reset()[0])
                 else:
                     following_observations.append(next_batch[index])

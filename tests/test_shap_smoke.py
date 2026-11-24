@@ -1,3 +1,12 @@
+"""Tests for the helpers in scripts.shap_smoke.
+
+The script is a smoke test only: its SHAP values are never interpreted or
+used to select a policy. Most tests exercise the pure helpers (feature
+groups, group masks, action probabilities and the validation observations)
+with the untrained SB3 model from the model fixture. Only the last test
+needs the optional shap package, and it skips itself when that is missing.
+"""
+
 from __future__ import annotations
 
 from collections.abc import Iterator
@@ -22,6 +31,11 @@ from tests.test_train_ppo import _small_config, _synthetic_data
 
 @pytest.fixture
 def model() -> Iterator[PPO]:
+    """Yield an untrained SB3 PPO built from the small synthetic config.
+
+    Training is unnecessary, as these tests check shapes and plumbing rather
+    than what a policy has learned. The vector environment is closed after.
+    """
     config = _small_config()
     market, features = _synthetic_data()
     env = DummyVecEnv(
@@ -35,11 +49,20 @@ def model() -> Iterator[PPO]:
 
 
 def test_feature_groups_reject_a_changed_feature_set() -> None:
+    """A feature set other than the expected 12 is rejected.
+
+    Otherwise the groups could quietly cover the wrong observation entries.
+    """
     with pytest.raises(ValueError, match="12 market features"):
         feature_groups(feature_columns()[:-1])
 
 
 def test_feature_groups_cover_all_observation_columns() -> None:
+    """The four groups cover every observation entry exactly once.
+
+    There are 8 trend entries (four horizons for two coins), 2 volatility,
+    2 trading-activity and 3 holding weights (cash, BTC, ETH).
+    """
     groups = feature_groups(feature_columns())
 
     assert list(groups) == [
@@ -56,7 +79,14 @@ def test_feature_groups_cover_all_observation_columns() -> None:
 
 
 def test_expand_group_mask_selects_whole_feature_groups() -> None:
+    """A group switched on takes the observation's values, off the baseline's.
+
+    The first mask row is all off and so equals the baseline; the second
+    switches on only the trend and holding groups.
+    """
     groups = feature_groups(feature_columns())
+    # The "feature absent" state: market features at zero (the training mean)
+    # and the portfolio in cash, whose weight is observation entry 12.
     baseline = np.zeros(15)
     baseline[12] = 1
     observation = np.arange(15, dtype=float) + 10
@@ -93,6 +123,12 @@ def test_expand_group_mask_rejects_invalid_inputs(
     observation: np.ndarray,
     message: str,
 ) -> None:
+    """Masks, baselines and observations that do not fit are rejected.
+
+    The cases are a non-binary mask, a mask with too few group columns, an
+    observation whose length differs from the baseline's and a baseline
+    containing NaN.
+    """
     groups = feature_groups(feature_columns())
 
     with pytest.raises(ValueError, match=message):
@@ -100,6 +136,11 @@ def test_expand_group_mask_rejects_invalid_inputs(
 
 
 def test_expand_group_mask_leaves_its_inputs_unchanged() -> None:
+    """Writing to the expanded array cannot change the baseline or observation.
+
+    The result is a fresh copy, so one coalition cannot corrupt the inputs of
+    the others.
+    """
     groups = feature_groups(feature_columns())
     baseline = np.zeros(15)
     observation = np.arange(15, dtype=float)
@@ -116,12 +157,19 @@ def test_expand_group_mask_leaves_its_inputs_unchanged() -> None:
 def test_action_probabilities_are_a_distribution_over_the_actions(
     model: PPO,
 ) -> None:
+    """Action probabilities are valid distributions that agree with SB3's pick.
+
+    Each of the six random observations gets four non-negative probabilities
+    summing to 1, and the likeliest one is the action SB3 would take, so SHAP
+    explains the probabilities that drive the policy.
+    """
     observations = np.random.default_rng(0).normal(size=(6, OBSERVATION_SIZE))
 
     probabilities = action_probabilities(model, observations)
 
     assert probabilities.shape == (6, 4)
     assert (probabilities >= 0).all()
+    # float32 probabilities sum to 1 only up to rounding.
     np.testing.assert_allclose(probabilities.sum(axis=1), 1.0, rtol=1e-6)
     # SB3's deterministic action is the likeliest one.
     chosen = [
@@ -133,6 +181,11 @@ def test_action_probabilities_are_a_distribution_over_the_actions(
 def test_validation_observations_follow_one_deterministic_episode(
     model: PPO,
 ) -> None:
+    """Five observations come from one deterministic episode, as copies.
+
+    The episode starts in cash, and editing one returned row leaves the next
+    unchanged, so rows do not share the environment's buffers.
+    """
     market, features = _synthetic_data()
 
     observations = validation_observations(
@@ -150,6 +203,12 @@ def test_validation_observations_follow_one_deterministic_episode(
 def test_exact_kernel_shap_returns_values_per_group_and_action(
     model: PPO,
 ) -> None:
+    """Exact KernelSHAP over four groups gives values of shape (1, 4, 4).
+
+    That is one observation, four feature groups and four actions. The test
+    is skipped when the optional shap package is not installed.
+    """
+    # Optional extra (pip install -e .[explain]): skip, do not fail.
     pytest.importorskip("shap")
     groups = feature_groups(feature_columns())
     baseline = np.zeros(OBSERVATION_SIZE)
