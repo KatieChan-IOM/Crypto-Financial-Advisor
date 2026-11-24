@@ -1,7 +1,7 @@
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 from threading import Event, local
 from types import SimpleNamespace
@@ -100,7 +100,7 @@ def test_fetch_symbol_paginates_and_excludes_end_date() -> None:
     start = date(2017, 8, 17)
     end = date(2017, 8, 20)
     timestamps = [
-        int(datetime(2017, 8, day, tzinfo=timezone.utc).timestamp() * 1000)
+        int(datetime(2017, 8, day, tzinfo=UTC).timestamp() * 1000)
         for day in range(17, 21)
     ]
     candles = [[timestamp, 10, 12, 9, 11, 1] for timestamp in timestamps]
@@ -127,7 +127,7 @@ def test_fetch_symbol_rejects_truncated_history() -> None:
     start = date(2017, 8, 17)
     end = date(2017, 8, 20)
     timestamps = [
-        int(datetime(2017, 8, day, tzinfo=timezone.utc).timestamp() * 1000)
+        int(datetime(2017, 8, day, tzinfo=UTC).timestamp() * 1000)
         for day in (17, 18)
     ]
     candles = [[timestamp, 10, 12, 9, 11, 1] for timestamp in timestamps]
@@ -148,7 +148,7 @@ def test_fetch_binance_uses_rate_limiting_and_configured_window(
     start = date(2017, 8, 17)
     end = date(2017, 8, 20)
     timestamps = [
-        int(datetime(2017, 8, day, tzinfo=timezone.utc).timestamp() * 1000)
+        int(datetime(2017, 8, day, tzinfo=UTC).timestamp() * 1000)
         for day in range(17, 21)
     ]
     candles = [[timestamp, 10, 12, 9, 11, 1] for timestamp in timestamps]

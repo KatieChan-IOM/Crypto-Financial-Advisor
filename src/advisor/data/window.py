@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
-from typing import Iterable, Literal
+from datetime import UTC, date, datetime
+from typing import Literal
 
 Phase = Literal["prototype", "full_evaluation"]
 
@@ -13,7 +14,7 @@ def _as_utc_date(value: date | datetime | str) -> date:
     if isinstance(value, datetime):
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("requested datetimes must include a timezone")
-        return value.astimezone(timezone.utc).date()
+        return value.astimezone(UTC).date()
     if isinstance(value, date):
         return value
     if isinstance(value, str):
@@ -26,7 +27,7 @@ def _as_utc_date(value: date | datetime | str) -> date:
                 raise ValueError(f"invalid requested date: {value}") from exc
         if parsed.tzinfo is None or parsed.utcoffset() is None:
             raise ValueError("requested datetimes must include a timezone")
-        return parsed.astimezone(timezone.utc).date()
+        return parsed.astimezone(UTC).date()
     raise TypeError("requested dates must be dates, datetimes, or ISO strings")
 
 

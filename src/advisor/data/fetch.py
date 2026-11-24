@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta, timezone
+from collections.abc import Callable, Sequence
+from datetime import UTC, date, datetime, time, timedelta
 from time import sleep
-from typing import Callable, Protocol, Sequence
+from typing import Protocol
 
 import pandas as pd
 
@@ -61,19 +62,16 @@ def _fetch_symbol(
     pause: Callable[[float], None] = sleep,
 ) -> list[Sequence[float]]:
     start_ms = int(
-        datetime.combine(start, time.min, tzinfo=timezone.utc).timestamp()
-        * 1000
+        datetime.combine(start, time.min, tzinfo=UTC).timestamp() * 1000
     )
     end_ms = int(
-        datetime.combine(end, time.min, tzinfo=timezone.utc).timestamp() * 1000
+        datetime.combine(end, time.min, tzinfo=UTC).timestamp() * 1000
     )
     cursor = start_ms
     candles: list[Sequence[float]] = []
 
     while cursor < end_ms:
-        window.ensure_allowed(
-            datetime.fromtimestamp(cursor / 1000, timezone.utc)
-        )
+        window.ensure_allowed(datetime.fromtimestamp(cursor / 1000, UTC))
         remaining_days = (end_ms - cursor + MILLISECONDS_PER_DAY - 1) // (
             MILLISECONDS_PER_DAY
         )

@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -9,7 +9,7 @@ def test_prototype_window_allows_dates_before_test_start() -> None:
     window = DataWindow("prototype", date(2019, 8, 1))
 
     window.ensure_allowed(
-        [date(2019, 7, 31), datetime(2019, 7, 31, 23, tzinfo=timezone.utc)]
+        [date(2019, 7, 31), datetime(2019, 7, 31, 23, tzinfo=UTC)]
     )
 
 

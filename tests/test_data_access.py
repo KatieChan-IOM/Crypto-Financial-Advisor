@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -35,10 +35,7 @@ class FlakyExchange:
 def _candles(days: int = 3):
     return [
         [
-            int(
-                datetime(2017, 8, 17 + i, tzinfo=timezone.utc).timestamp()
-                * 1000
-            ),
+            int(datetime(2017, 8, 17 + i, tzinfo=UTC).timestamp() * 1000),
             10,
             12,
             9,
