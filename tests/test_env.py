@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 from gymnasium.utils.env_checker import check_env
 
-from advisor.config import RewardType, load_config
+from advisor.config import EnvSettings, RewardType, load_config
 from advisor.costs import corwin_schultz_spread
 from advisor.env import CryptoAllocEnv
 from advisor.env import crypto_alloc as crypto_alloc_module
@@ -47,13 +47,15 @@ def _environment(
         "slippage_model": "none",
         "dsr_eta": 0.02,
         **settings,
+        "episode_length": days - 1
+        if episode_length is None
+        else episode_length,
     }
     return CryptoAllocEnv(
         zero_features(timestamps),
         market_frame(timestamps, btc, eth),
-        episode_length=days - 1 if episode_length is None else episode_length,
+        settings=EnvSettings(**settings),
         random_start=random_start,
-        **settings,
     )
 
 
@@ -95,9 +97,7 @@ def test_decision_at_close_fills_at_next_open() -> None:
 
 
 def test_costs_are_subtracted_before_the_reward() -> None:
-    env = _environment(
-        reward_type="volatility_penalized_return", vol_penalty=0.0
-    )
+    env = _environment(reward="volatility_penalized_return", vol_penalty=0.0)
     env.reset()
 
     _, reward, _, _, info = env.step(1)
@@ -204,9 +204,11 @@ def test_observations_and_rewards_at_t_ignore_every_later_bar() -> None:
         return CryptoAllocEnv(
             scaled,
             market,
-            slippage_model="corwin_schultz",
-            slippage_window=5,
-            episode_length=len(scaled) - 1,
+            settings=EnvSettings(
+                slippage_model="corwin_schultz",
+                slippage_window=5,
+                episode_length=len(scaled) - 1,
+            ),
             random_start=False,
         )
 
@@ -254,9 +256,11 @@ def test_fill_slippage_uses_only_bars_up_to_the_decision_day() -> None:
         env = CryptoAllocEnv(
             zero_features(dates[decision:]),
             frame,
-            slippage_model="corwin_schultz",
-            slippage_window=window,
-            episode_length=1,
+            settings=EnvSettings(
+                slippage_model="corwin_schultz",
+                slippage_window=window,
+                episode_length=1,
+            ),
             random_start=False,
         )
         env.reset()
@@ -275,9 +279,11 @@ def test_differential_sharpe_stays_bounded_on_noisy_markets(
         env = CryptoAllocEnv(
             zero_features(dates[60:]),
             market,
-            slippage_model="corwin_schultz",
-            dsr_eta=0.01,
-            episode_length=120,
+            settings=EnvSettings(
+                slippage_model="corwin_schultz",
+                dsr_eta=0.01,
+                episode_length=120,
+            ),
         )
         env.reset(seed=seed)
         rewards += [r for _, r, _ in _run(env, [action] * 120)]
@@ -303,7 +309,7 @@ def test_volatility_penalty_has_its_own_weight() -> None:
     def run(penalty: float) -> tuple[list[float], list[float]]:
         env = _environment(
             days=30,
-            reward_type="volatility_penalized_return",
+            reward="volatility_penalized_return",
             vol_penalty=penalty,
         )
         env.reset()
@@ -316,15 +322,15 @@ def test_volatility_penalty_has_its_own_weight() -> None:
     rewards, returns = run(0.0)
     assert rewards == pytest.approx(returns)
     penalised, returns = run(1.0)
-    assert all(p <= r + 1e-15 for p, r in zip(penalised, returns))
-    assert any(p < r - 1e-6 for p, r in zip(penalised, returns))
+    assert all(p <= r + 1e-15 for p, r in zip(penalised, returns, strict=True))
+    assert any(p < r - 1e-6 for p, r in zip(penalised, returns, strict=True))
 
 
 @pytest.mark.parametrize(
     "reward_type", ["differential_sharpe", "volatility_penalized_return"]
 )
 def test_reward_variants_remain_finite(reward_type: RewardType) -> None:
-    env = _environment(reward_type=reward_type)
+    env = _environment(reward=reward_type)
     env.reset()
 
     rewards = [r for _, r, _ in _run(env, [i % 4 for i in range(7)])]
@@ -377,14 +383,16 @@ def test_from_config_passes_every_environment_setting() -> None:
     explicit = CryptoAllocEnv(
         features,
         market,
-        fee_rate=0.002,
-        slippage_model="fixed_bps",
-        slippage_bps=7.0,
-        slippage_window=10,
-        reward_type="volatility_penalized_return",
-        dsr_eta=0.05,
-        vol_penalty=2.0,
-        episode_length=25,
+        settings=EnvSettings(
+            fee_rate=0.002,
+            slippage_model="fixed_bps",
+            slippage_bps=7.0,
+            slippage_window=10,
+            reward="volatility_penalized_return",
+            dsr_eta=0.05,
+            vol_penalty=2.0,
+            episode_length=25,
+        ),
         random_start=False,
     )
     from_config = CryptoAllocEnv.from_config(

@@ -1,6 +1,7 @@
 import csv
 import re
 import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Event, Thread
@@ -12,10 +13,51 @@ from advisor.ledger.trial import (
     LEDGER_FIELDS,
     TrialLedger,
     TrialRecord,
+    default_ledger_backup_dir,
     git_revision,
 )
 
 HASH = "a" * 64
+
+
+def test_default_backup_dir_follows_each_platforms_conventions(
+    tmp_path: Path,
+) -> None:
+    windows = default_ledger_backup_dir(
+        {"LOCALAPPDATA": str(tmp_path)}, windows=True
+    )
+    posix = default_ledger_backup_dir(
+        {"XDG_DATA_HOME": str(tmp_path)}, windows=False
+    )
+    posix_default = default_ledger_backup_dir({}, windows=False)
+
+    assert windows == tmp_path / "Crypto-Financial-Advisor" / "ledger-backups"
+    assert posix == tmp_path / "crypto-financial-advisor" / "ledger-backups"
+    assert posix_default == (
+        Path.home()
+        / ".local"
+        / "share"
+        / "crypto-financial-advisor"
+        / "ledger-backups"
+    )
+    with pytest.raises(RuntimeError, match="LOCALAPPDATA"):
+        default_ledger_backup_dir({}, windows=True)
+
+
+def test_importing_the_ledger_does_not_load_the_environment_stack() -> None:
+    code = (
+        "import sys, advisor.ledger; "
+        "print('gymnasium' in sys.modules or 'pandas' in sys.modules)"
+    )
+
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    assert result.stdout.strip() == "False"
 
 
 def test_ledger_appends_success_and_crash_rows(tmp_path: Path) -> None:
@@ -83,6 +125,23 @@ def test_ledger_rejects_a_mismatched_existing_header(tmp_path: Path) -> None:
         TrialLedger(path).append(record)
 
 
+def test_ledger_backs_up_prior_rows_before_append(tmp_path: Path) -> None:
+    path = tmp_path / "ledger.csv"
+    backup_dir = tmp_path / "external-backups"
+    ledger = TrialLedger(path, backup_dir=backup_dir)
+    ledger.append(_record(seed=7))
+    previous_contents = path.read_bytes()
+
+    ledger.append(_record(seed=8))
+
+    backups = list(backup_dir.glob("ledger-*.csv"))
+    assert len(backups) == 1
+    assert backups[0].read_bytes() == previous_contents
+    with path.open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["seed"] for row in rows] == ["7", "8"]
+
+
 def test_crashed_trial_requires_an_error_description() -> None:
     with pytest.raises(ValueError, match="must include an error"):
         TrialRecord(
@@ -99,6 +158,7 @@ def test_run_id_exists_before_the_record_is_written() -> None:
     record = _record()
 
     assert record.run_id
+    assert re.fullmatch(r"[0-9a-f]{32}", record.run_id)
     assert record.to_row()["run_id"] == record.run_id
 
 

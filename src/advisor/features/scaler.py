@@ -28,7 +28,9 @@ class FoldScaler:
         self.columns_ = [str(column) for column in features.columns]
         self.mean_ = values.mean(axis=0)
         std = values.std(axis=0)
-        self.std_ = np.where(std == 0, 1.0, std)
+        scale = np.maximum(1.0, np.max(np.abs(values), axis=0))
+        tolerance = np.finfo(float).eps * scale * 8
+        self.std_ = np.where(std <= tolerance, 1.0, std)
         return self
 
     def transform(self, features: pd.DataFrame) -> np.ndarray:
@@ -37,6 +39,14 @@ class FoldScaler:
         if [str(column) for column in features.columns] != self.columns_:
             raise ValueError("feature columns do not match the fitted scaler")
         return (self._values(features) - self.mean_) / self.std_
+
+    def transform_frame(self, features: pd.DataFrame) -> pd.DataFrame:
+        """Transform features and retain their index and column labels."""
+        return pd.DataFrame(
+            self.transform(features),
+            index=features.index,
+            columns=features.columns,
+        )
 
     def save(self, path: str | Path) -> None:
         if self.mean_ is None or self.std_ is None or self.columns_ is None:

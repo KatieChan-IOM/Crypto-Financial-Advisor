@@ -11,21 +11,20 @@ import pytest
 from stable_baselines3 import PPO
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv
+from tensorboard.backend.event_processing.event_accumulator import (
+    EventAccumulator,
+)
 
-from advisor.config import load_config
+from advisor.config import EnvSettings, load_config
 from advisor.env import CryptoAllocEnv
+from advisor.eval import PerformanceMetrics
 from advisor.features import FoldScaler
 from advisor.ledger.trial import TrialLedger
-from scripts import train_ppo
-from scripts.train_ppo import (
-    PPOTrainingCallback,
-    RunResult,
-    TrainingData,
-    evaluate_baselines,
-    prepare_fold_data,
-    run_seed,
-    summarize_runs,
-)
+from advisor.training import run as train_ppo
+from advisor.training.callback import PPOTrainingCallback
+from advisor.training.fold import TrainingData, prepare_fold_data
+from advisor.training.run import evaluate_baselines, run_seed
+from advisor.training.summary import RunResult, summarize_runs
 from tests.helpers import daily_index, market_frame, ohlc, zero_features
 
 ROOT = Path(__file__).parents[1]
@@ -83,8 +82,9 @@ def test_callback_logs_and_saves_checkpoints(tmp_path: Path):
                 CryptoAllocEnv(
                     features,
                     market,
-                    slippage_model="none",
-                    episode_length=4,
+                    settings=EnvSettings(
+                        slippage_model="none", episode_length=4
+                    ),
                 )
             )
             for _ in range(2)
@@ -93,8 +93,7 @@ def test_callback_logs_and_saves_checkpoints(tmp_path: Path):
     validation_env = CryptoAllocEnv(
         features,
         market,
-        slippage_model="none",
-        episode_length=6,
+        settings=EnvSettings(slippage_model="none", episode_length=6),
         random_start=False,
     )
     callback = PPOTrainingCallback(
@@ -118,14 +117,30 @@ def test_callback_logs_and_saves_checkpoints(tmp_path: Path):
     )
 
     try:
-        model.learn(total_timesteps=8, callback=callback)
+        model.learn(total_timesteps=12, callback=callback)
     finally:
         training_env.close()
         validation_env.close()
 
-    assert callback.action_counts.sum() == 8
-    assert [step for step, _ in callback.validation_evaluations] == [6, 8]
-    assert list((tmp_path / "tensorboard").rglob("events.out.tfevents.*"))
+    assert callback.action_counts.sum() == 12
+    assert [step for step, _ in callback.validation_evaluations] == [8, 12]
+    event_files = list(
+        (tmp_path / "tensorboard").rglob("events.out.tfevents.*")
+    )
+    assert event_files
+    # Each point is plotted at the step it describes, not a rollout later.
+    scalars = EventAccumulator(
+        str(event_files[0].parent), size_guidance={"scalars": 0}
+    )
+    scalars.Reload()
+    assert [
+        (event.step, int(event.value))
+        for event in scalars.Scalars("validation/eval_timesteps")
+    ] == [(8, 8), (12, 12)]
+    assert [
+        (event.step, int(event.value))
+        for event in scalars.Scalars("checkpoints/trained_timesteps_4")
+    ] == [(4, 4)]
     for milestone, trained_timesteps in ((4, 4), (8, 8)):
         assert (
             tmp_path / "checkpoints" / f"checkpoint_{milestone}.zip"
@@ -174,7 +189,7 @@ def test_seed_run_writes_metrics_and_ledger(
     assert rows[0]["status"] == "ok"
     assert rows[0]["config_hash"] == config.config_hash
     assert rows[0]["checkpoint"] == str(result.checkpoint)
-    expected_sharpe = result.policy["sharpe"]
+    expected_sharpe = result.policy.sharpe
     assert rows[0]["sharpe"] == (
         "" if expected_sharpe is None else str(expected_sharpe)
     )
@@ -205,6 +220,59 @@ def test_failed_seed_run_is_appended_to_ledger(
     assert len(rows) == 1
     assert rows[0]["status"] == "crashed"
     assert rows[0]["error"] == "ValueError: synthetic preparation failure"
+
+
+def test_crash_after_training_keeps_the_saved_checkpoint_in_the_ledger(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    data = _synthetic_training_data()
+    monkeypatch.setattr(train_ppo, "prepare_fold_data", lambda *_: data)
+
+    def fail_baselines(*_args):
+        raise ValueError("synthetic baseline failure")
+
+    monkeypatch.setattr(train_ppo, "evaluate_baselines", fail_baselines)
+    ledger_path = tmp_path / "ledger.csv"
+
+    with pytest.raises(ValueError, match="synthetic baseline failure"):
+        run_seed(
+            _small_config(),
+            CONFIG_PATH,
+            "abc123",
+            TrialLedger(ledger_path),
+            artifact_root=tmp_path,
+        )
+
+    with ledger_path.open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["status"] for row in rows] == ["crashed"]
+    assert rows[0]["timesteps"] == "8"
+    assert rows[0]["checkpoint"] == "8"
+
+
+def test_exit_that_is_not_an_exception_is_recorded_as_aborted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    def exit_run(*_args):
+        raise SystemExit(3)
+
+    monkeypatch.setattr(train_ppo, "prepare_fold_data", exit_run)
+    ledger_path = tmp_path / "ledger.csv"
+
+    with pytest.raises(SystemExit):
+        run_seed(
+            _small_config(),
+            CONFIG_PATH,
+            "abc123",
+            TrialLedger(ledger_path),
+            artifact_root=tmp_path,
+        )
+
+    with ledger_path.open(newline="", encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    assert [row["status"] for row in rows] == ["aborted"]
+    assert rows[0]["error"] == "SystemExit: 3"
+    assert rows[0]["sharpe"] == ""
 
 
 def test_seed_summary_uses_median_and_iqr():
@@ -262,15 +330,6 @@ def _synthetic_training_data() -> TrainingData:
 
 
 def _run_result(seed: int, sharpe: float) -> RunResult:
-    policy = {
-        "annualized_return": 0.1,
-        "sharpe": sharpe,
-        "sortino": 0.2,
-        "max_drawdown": -0.1,
-        "turnover": 1.0,
-        "total_costs": 0.01,
-        "time_in_market": 0.5,
-    }
     return RunResult(
         run_id=f"run-{seed}",
         seed=seed,
@@ -278,7 +337,15 @@ def _run_result(seed: int, sharpe: float) -> RunResult:
         trained_timesteps=50_176,
         checkpoint=50_000,
         validation_days=92,
-        policy=policy,
+        policy=PerformanceMetrics(
+            annualized_return=0.1,
+            sharpe=sharpe,
+            sortino=0.2,
+            max_drawdown=-0.1,
+            turnover=1.0,
+            total_costs=0.01,
+            time_in_market=0.5,
+        ),
         baselines={},
         diagnostics={},
         model_dir="models",

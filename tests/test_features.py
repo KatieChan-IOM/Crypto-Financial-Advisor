@@ -119,3 +119,18 @@ def test_scaler_handles_constant_columns():
 
     assert np.isfinite(scaled).all()
     np.testing.assert_array_equal(scaled[:, 0], 0)
+
+
+def test_scaler_treats_roundoff_constant_as_constant_and_keeps_frame_labels():
+    epsilon = np.finfo(float).eps
+    features = pd.DataFrame(
+        {"almost_constant": [1.0 - epsilon, 1.0, 1.0 + epsilon]},
+        index=daily_index(3),
+    )
+    scaler = FoldScaler().fit(features)
+
+    transformed = scaler.transform_frame(features)
+
+    assert transformed.index.equals(features.index)
+    assert transformed.columns.equals(features.columns)
+    np.testing.assert_allclose(transformed["almost_constant"], 0, atol=1e-14)

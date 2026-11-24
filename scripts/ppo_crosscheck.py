@@ -7,19 +7,25 @@ import json
 import statistics
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 import pandas as pd
 import torch
-from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import DummyVecEnv
 
-from advisor.agents import ActionPolicy, PPOAgent
 from advisor.config import ExperimentConfig, load_config
+from advisor.crosscheck import PPOAgent
 from advisor.env import ACTION_COUNT, OBSERVATION_SIZE, CryptoAllocEnv
+from advisor.eval.rollout import ActionPolicy
 from advisor.features import FoldScaler
 from advisor.reproducibility import seed_everything
+from advisor.synthetic import (
+    TRAIN_DAYS,
+    evaluate_synthetic_policy,
+    make_segment,
+)
+from advisor.training.model import build_ppo
 
 ROOT = Path(__file__).resolve().parents[1]
 SEEDS = (7, 8, 9)
@@ -99,17 +105,11 @@ def _run_pair(
     signal: float,
     seed: int,
 ) -> dict[str, object]:
-    from synthetic_learning_check import (
-        TRAIN_DAYS,
-        _evaluate,
-        _make_segment,
-    )
-
-    training_market, _, training_features, scaler = _make_segment(
+    training_market, _, training_features, scaler = make_segment(
         TRAIN_DAYS, 100 + seed, signal
     )
     oos_segments = [
-        _make_segment(
+        make_segment(
             TRAIN_DAYS,
             200 + OOS_SEGMENTS * seed + index,
             signal,
@@ -131,7 +131,7 @@ def _run_pair(
             training_features,
             training_market,
             oos_segments,
-            _evaluate,
+            evaluate_synthetic_policy,
         ),
         "scratch": _evaluate_run(
             scratch_model,
@@ -139,7 +139,7 @@ def _run_pair(
             training_features,
             training_market,
             oos_segments,
-            _evaluate,
+            evaluate_synthetic_policy,
         ),
     }
 
@@ -159,22 +159,8 @@ def _train_sb3(
             for _ in range(config.ppo.n_envs)
         ]
     )
-    model = PPO(
-        "MlpPolicy",
-        vector_env,
-        policy_kwargs={"net_arch": list(config.ppo.net_arch)},
-        learning_rate=config.ppo.learning_rate,
-        n_steps=config.ppo.n_steps,
-        batch_size=config.ppo.batch_size,
-        n_epochs=config.ppo.n_epochs,
-        gamma=config.ppo.gamma,
-        clip_range=config.ppo.clip_range,
-        ent_coef=config.ppo.ent_coef,
-        seed=seed,
-        device="cpu",
-        verbose=0,
-    )
     try:
+        model = build_ppo(config, vector_env, seed=seed)
         model.learn(total_timesteps=TIMESTEPS)
     finally:
         vector_env.close()

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Protocol, Sequence
 
 import gymnasium as gym
 import numpy as np
@@ -12,6 +12,7 @@ import torch
 from torch import nn
 from torch.distributions import Categorical
 
+from advisor._validation import validate_seed
 from advisor.config import PPOConfig
 
 GAE_LAMBDA = 0.95
@@ -31,14 +32,6 @@ class Rollout:
     next_values: np.ndarray
     terminated: np.ndarray
     truncated: np.ndarray
-
-
-class ActionPolicy(Protocol):
-    num_timesteps: int
-
-    def predict(
-        self, observation: np.ndarray, deterministic: bool = False
-    ) -> tuple[np.ndarray | np.int64, object]: ...
 
 
 def compute_gae(
@@ -179,8 +172,7 @@ class PPOAgent:
             raise ValueError("observation and action sizes must be positive")
         if not math.isfinite(ent_coef) or ent_coef < 0:
             raise ValueError("ent_coef must be non-negative and finite")
-        if type(seed) is not int or not 0 <= seed <= 2**32 - 1:
-            raise ValueError("seed must be between 0 and 2**32 - 1")
+        validate_seed(seed)
         if config.net_arch != HIDDEN_SIZES:
             raise ValueError(
                 f"the scratch PPO supports only a {HIDDEN_SIZES} network"

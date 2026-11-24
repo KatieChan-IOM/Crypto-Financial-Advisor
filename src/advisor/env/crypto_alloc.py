@@ -9,15 +9,10 @@ import numpy as np
 import pandas as pd
 from gymnasium import spaces
 
-from advisor.config import (
-    WARMUP_DAYS,
-    ExperimentConfig,
-    RewardType,
-    SlippageModel,
-)
+from advisor.config import EnvSettings, ExperimentConfig, SlippageModel
 from advisor.costs import slippage_rates
 from advisor.data.validation import MARKET_SYMBOLS, validate_ohlcv
-from advisor.env.execution import execute_trade_step
+from advisor.execution import execute_trade_step
 from advisor.features.engineering import feature_columns
 
 _ACTION_WEIGHTS = np.array(
@@ -63,6 +58,10 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     Saffell) is ``[B(R - A) - A(R**2 - B)/2] / variance**1.5``, and is zero
     for the first ``DSR_BURN_IN`` steps. ``volatility_penalized_return`` is
     ``R - vol_penalty * sqrt(variance)``. Costs are already inside ``R``.
+
+    Fees, slippage, reward and episode length come from ``settings``, which is
+    the only way to configure them; ``from_config`` builds it from the hashed
+    experiment config.
     """
 
     metadata: dict[str, list[str]] = {"render_modes": []}
@@ -72,64 +71,20 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         features: pd.DataFrame,
         market: pd.DataFrame,
         *,
-        fee_rate: float = 0.001,
-        slippage_model: SlippageModel = "none",
-        slippage_bps: float = 5.0,
-        slippage_window: int = 30,
-        reward_type: RewardType = "differential_sharpe",
-        dsr_eta: float = 0.01,
-        vol_penalty: float = 0.01,
-        episode_length: int = 180,
+        settings: EnvSettings | None = None,
         random_start: bool = True,
     ) -> None:
         super().__init__()
         self._validate_features(features)
         validate_ohlcv(market)
-        if isinstance(fee_rate, bool) or not isinstance(
-            fee_rate, (int, float)
-        ):
-            raise TypeError("fee_rate must be numeric")
-        if not math.isfinite(fee_rate):
-            raise ValueError("fee_rate must be finite")
-        if not 0 <= fee_rate < 1:
-            raise ValueError("fee_rate must be in [0, 1)")
-        if isinstance(slippage_bps, bool) or not isinstance(
-            slippage_bps, (int, float)
-        ):
-            raise TypeError("slippage_bps must be numeric")
-        if not math.isfinite(slippage_bps) or slippage_bps < 0:
-            raise ValueError("slippage_bps must be non-negative and finite")
-        if (
-            type(slippage_window) is not int
-            or not 1 <= slippage_window <= WARMUP_DAYS
-        ):
-            raise ValueError(
-                f"slippage_window must be an integer from 1 to {WARMUP_DAYS}"
-            )
-        if reward_type not in (
-            "differential_sharpe",
-            "volatility_penalized_return",
-        ):
-            raise ValueError(f"unsupported reward type: {reward_type}")
-        if isinstance(dsr_eta, bool) or not isinstance(dsr_eta, (int, float)):
-            raise TypeError("dsr_eta must be numeric")
-        if not math.isfinite(dsr_eta) or not 0 < dsr_eta <= 1:
-            raise ValueError("dsr_eta must be in (0, 1]")
-        if isinstance(vol_penalty, bool) or not isinstance(
-            vol_penalty, (int, float)
-        ):
-            raise TypeError("vol_penalty must be numeric")
-        if not math.isfinite(vol_penalty) or vol_penalty < 0:
-            raise ValueError("vol_penalty must be non-negative and finite")
-        if type(episode_length) is not int or episode_length < 1:
-            raise ValueError("episode_length must be a positive integer")
+        settings = EnvSettings() if settings is None else settings
         if type(random_start) is not bool:
             raise TypeError("random_start must be a bool")
         if len(features) < 2:
             raise ValueError("features must contain at least two rows")
-        if episode_length > len(features) - 1:
+        if settings.episode_length > len(features) - 1:
             raise ValueError(
-                f"episode_length ({episode_length}) must not exceed "
+                f"episode_length ({settings.episode_length}) must not exceed "
                 f"{len(features) - 1}, the steps the feature rows allow"
             )
 
@@ -139,15 +94,15 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         self._slippage = self._aligned_slippage(
             market,
             self._dates,
-            slippage_model,
-            slippage_bps,
-            slippage_window,
+            settings.slippage_model,
+            settings.slippage_bps,
+            settings.slippage_window,
         )
-        self._fee_rate = float(fee_rate)
-        self._reward_type = reward_type
-        self._dsr_eta = float(dsr_eta)
-        self._vol_penalty = float(vol_penalty)
-        self._episode_length = episode_length
+        self._fee_rate = float(settings.fee_rate)
+        self._reward_type = settings.reward
+        self._dsr_eta = float(settings.dsr_eta)
+        self._vol_penalty = float(settings.vol_penalty)
+        self._episode_length = settings.episode_length
         self._random_start = random_start
 
         self.action_space = spaces.Discrete(ACTION_COUNT)
@@ -183,18 +138,7 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         return cls(
             features,
             market,
-            fee_rate=config.fee_rate,
-            slippage_model=config.slippage_model,
-            slippage_bps=config.slippage_bps,
-            slippage_window=config.slippage_window,
-            reward_type=config.reward,
-            dsr_eta=config.dsr_eta,
-            vol_penalty=config.vol_penalty,
-            episode_length=(
-                config.episode_length
-                if episode_length is None
-                else episode_length
-            ),
+            settings=config.env_settings(episode_length=episode_length),
             random_start=random_start,
         )
 

@@ -10,7 +10,7 @@ import pandas as pd
 from advisor.config import SlippageModel
 from advisor.costs import slippage_rates
 from advisor.data.validation import MARKET_SYMBOLS, validate_ohlcv
-from advisor.env.execution import execute_trade_step
+from advisor.execution import execute_trade_step
 
 
 def buy_and_hold_btc(

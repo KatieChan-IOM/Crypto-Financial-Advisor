@@ -8,16 +8,73 @@ import math
 from dataclasses import asdict, dataclass
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 import yaml
 
+from advisor._validation import validate_seed
+
 RewardType = Literal["differential_sharpe", "volatility_penalized_return"]
 SlippageModel = Literal["none", "fixed_bps", "corwin_schultz"]
-SLIPPAGE_MODELS = ("none", "fixed_bps", "corwin_schultz")
+REWARD_TYPES = get_args(RewardType)
+SLIPPAGE_MODELS = get_args(SlippageModel)
 # Leading bars dropped by the features; covers the longest feature look-back
 # (60-day return) and the longest allowed slippage window.
 WARMUP_DAYS = 60
+
+
+@dataclass(frozen=True)
+class EnvSettings:
+    fee_rate: float = 0.001
+    slippage_model: SlippageModel = "none"
+    slippage_bps: float = 5.0
+    slippage_window: int = 30
+    reward: RewardType = "differential_sharpe"
+    dsr_eta: float = 0.01
+    vol_penalty: float = 0.01
+    episode_length: int = 180
+
+    def __post_init__(self) -> None:
+        if self.slippage_model not in SLIPPAGE_MODELS:
+            raise ValueError(
+                f"unsupported slippage model: {self.slippage_model}"
+            )
+        if isinstance(self.slippage_bps, bool) or not isinstance(
+            self.slippage_bps, (int, float)
+        ):
+            raise TypeError("slippage_bps must be numeric")
+        if not math.isfinite(self.slippage_bps) or self.slippage_bps < 0:
+            raise ValueError("slippage_bps must be non-negative and finite")
+        if (
+            type(self.slippage_window) is not int
+            or not 1 <= self.slippage_window <= WARMUP_DAYS
+        ):
+            raise ValueError(
+                f"slippage_window must be an integer from 1 to {WARMUP_DAYS} "
+                "so its estimate is defined after the feature warm-up"
+            )
+        if isinstance(self.fee_rate, bool) or not isinstance(
+            self.fee_rate, (int, float)
+        ):
+            raise TypeError("fee_rate must be numeric")
+        if not math.isfinite(self.fee_rate) or not 0 <= self.fee_rate < 1:
+            raise ValueError("fee_rate must be in [0, 1)")
+        if self.reward not in REWARD_TYPES:
+            raise ValueError(f"unsupported reward type: {self.reward}")
+        if isinstance(self.dsr_eta, bool) or not isinstance(
+            self.dsr_eta, (int, float)
+        ):
+            raise TypeError("dsr_eta must be numeric")
+        if not math.isfinite(self.dsr_eta) or not 0 < self.dsr_eta <= 1:
+            raise ValueError("dsr_eta must be in (0, 1]")
+        if isinstance(self.vol_penalty, bool) or not isinstance(
+            self.vol_penalty, (int, float)
+        ):
+            raise TypeError("vol_penalty must be numeric")
+        if not math.isfinite(self.vol_penalty) or self.vol_penalty < 0:
+            raise ValueError("vol_penalty must be non-negative and finite")
+        if type(self.episode_length) is not int or self.episode_length < 1:
+            raise ValueError("episode_length must be a positive integer")
 
 
 @dataclass(frozen=True)
@@ -149,57 +206,14 @@ class ExperimentConfig:
     def __post_init__(self) -> None:
         if self.phase != "prototype":
             raise ValueError("phase must be 'prototype'")
-        if type(self.seed) is not int or not 0 <= self.seed <= 2**32 - 1:
-            raise ValueError("seed must be between 0 and 2**32 - 1")
-        if self.slippage_model not in SLIPPAGE_MODELS:
-            raise ValueError(
-                f"unsupported slippage model: {self.slippage_model}"
-            )
-        if isinstance(self.slippage_bps, bool) or not isinstance(
-            self.slippage_bps, (int, float)
-        ):
-            raise TypeError("slippage_bps must be numeric")
-        if not math.isfinite(self.slippage_bps) or self.slippage_bps < 0:
-            raise ValueError("slippage_bps must be non-negative and finite")
-        if (
-            type(self.slippage_window) is not int
-            or not 1 <= self.slippage_window <= WARMUP_DAYS
-        ):
-            raise ValueError(
-                f"slippage_window must be an integer from 1 to {WARMUP_DAYS} "
-                "so its estimate is defined after the feature warm-up"
-            )
-        if isinstance(self.fee_rate, bool) or not isinstance(
-            self.fee_rate, (int, float)
-        ):
-            raise TypeError("fee_rate must be numeric")
+        validate_seed(self.seed)
         if (
             not isinstance(self.snapshot_file, str)
             or Path(self.snapshot_file).name != self.snapshot_file
             or not self.snapshot_file.endswith(".parquet")
         ):
             raise ValueError("snapshot_file must be a .parquet file name")
-        if not math.isfinite(self.fee_rate) or not 0 <= self.fee_rate < 1:
-            raise ValueError("fee_rate must be in [0, 1)")
-        if self.reward not in (
-            "differential_sharpe",
-            "volatility_penalized_return",
-        ):
-            raise ValueError(f"unsupported reward type: {self.reward}")
-        if isinstance(self.dsr_eta, bool) or not isinstance(
-            self.dsr_eta, (int, float)
-        ):
-            raise TypeError("dsr_eta must be numeric")
-        if not math.isfinite(self.dsr_eta) or not 0 < self.dsr_eta <= 1:
-            raise ValueError("dsr_eta must be in (0, 1]")
-        if isinstance(self.vol_penalty, bool) or not isinstance(
-            self.vol_penalty, (int, float)
-        ):
-            raise TypeError("vol_penalty must be numeric")
-        if not math.isfinite(self.vol_penalty) or self.vol_penalty < 0:
-            raise ValueError("vol_penalty must be non-negative and finite")
-        if type(self.episode_length) is not int or self.episode_length < 1:
-            raise ValueError("episode_length must be a positive integer")
+        self.env_settings()
         if self.device != "cpu":
             raise ValueError("device must be 'cpu' for reproducibility")
         if type(self.total_timesteps) is not int or self.total_timesteps <= 0:
@@ -220,6 +234,24 @@ class ExperimentConfig:
                 "checkpoint_milestones must be a list of increasing positive "
                 "integers, none above total_timesteps"
             )
+
+    def env_settings(
+        self, *, episode_length: int | None = None
+    ) -> EnvSettings:
+        return EnvSettings(
+            fee_rate=self.fee_rate,
+            slippage_model=self.slippage_model,
+            slippage_bps=self.slippage_bps,
+            slippage_window=self.slippage_window,
+            reward=self.reward,
+            dsr_eta=self.dsr_eta,
+            vol_penalty=self.vol_penalty,
+            episode_length=(
+                self.episode_length
+                if episode_length is None
+                else episode_length
+            ),
+        )
 
     @property
     def config_hash(self) -> str:

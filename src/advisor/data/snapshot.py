@@ -58,6 +58,89 @@ def _atomic_json_write(path: Path, value: dict[str, Any]) -> None:
         raise
 
 
+def _manifest_entry(snapshot: Path, manifest_path: Path) -> dict[str, Any]:
+    manifest = _read_manifest(manifest_path)
+    entry = next(
+        (
+            item
+            for item in manifest["snapshots"]
+            if item.get("file") == snapshot.name
+        ),
+        None,
+    )
+    if entry is None:
+        raise ValueError(
+            f"snapshot is not recorded in the manifest: {snapshot.name}"
+        )
+    return entry
+
+
+def _verified_parquet_range(
+    snapshot: Path, window: DataWindow
+) -> tuple[date, date]:
+    parquet = pq.ParquetFile(snapshot)
+    timestamp_index = parquet.schema_arrow.get_field_index("timestamp")
+    if timestamp_index < 0:
+        raise ValueError(
+            f"snapshot must have one timestamp column: {snapshot}"
+        )
+    timestamp_type = parquet.schema_arrow.field(timestamp_index).type
+    if not pa.types.is_timestamp(timestamp_type) or timestamp_type.tz != "UTC":
+        raise ValueError(f"snapshot timestamps must use UTC: {snapshot}")
+    if parquet.metadata.num_row_groups == 0:
+        raise ValueError(f"snapshot has no row groups: {snapshot}")
+
+    physical_indices = [
+        index
+        for index in range(parquet.metadata.num_columns)
+        if parquet.metadata.row_group(0).column(index).path_in_schema
+        == "timestamp"
+    ]
+    if len(physical_indices) != 1:
+        raise ValueError(
+            f"snapshot must have one timestamp column: {snapshot}"
+        )
+    physical_index = physical_indices[0]
+    bounds = []
+    for index in range(parquet.metadata.num_row_groups):
+        column = parquet.metadata.row_group(index).column(physical_index)
+        stats = column.statistics
+        if stats is None or not stats.has_min_max or stats.null_count != 0:
+            raise ValueError(
+                f"snapshot needs complete timestamp statistics: {snapshot}"
+            )
+        window.ensure_allowed([stats.min, stats.max])
+        bounds.append((stats.min.date(), stats.max.date()))
+    return min(bound[0] for bound in bounds), max(bound[1] for bound in bounds)
+
+
+def _validate_loaded_snapshot(
+    data: pd.DataFrame,
+    entry: dict[str, Any],
+    snapshot: Path,
+    expected_range: dict[str, str],
+    window: DataWindow,
+) -> None:
+    validate_ohlcv(data)
+    expected_counts = {
+        symbol: int((data["symbol"] == symbol).sum())
+        for symbol in MARKET_SYMBOLS
+    }
+    if entry.get("row_counts") != expected_counts:
+        raise ValueError(
+            f"snapshot row counts do not match manifest: {snapshot}"
+        )
+    actual_range = {
+        "start": data["timestamp"].min().date().isoformat(),
+        "end": data["timestamp"].max().date().isoformat(),
+    }
+    if actual_range != expected_range:
+        raise ValueError(
+            f"snapshot date range does not match manifest: {snapshot}"
+        )
+    window.ensure_allowed(data["timestamp"].tolist())
+
+
 def write_snapshot(
     data: pd.DataFrame,
     snapshot_dir: str | Path,
@@ -139,62 +222,14 @@ def load_snapshot(
     window.ensure_allowed(start)
     window.ensure_allowed(end - timedelta(days=1))
     snapshot = Path(snapshot_path)
-    manifest = _read_manifest(Path(manifest_path))
-    entry = next(
-        (
-            item
-            for item in manifest["snapshots"]
-            if item.get("file") == snapshot.name
-        ),
-        None,
-    )
-    if entry is None:
-        raise ValueError(
-            f"snapshot is not recorded in the manifest: {snapshot.name}"
-        )
-
+    entry = _manifest_entry(snapshot, Path(manifest_path))
     actual_hash = sha256_file(snapshot)
     if actual_hash != entry.get("sha256"):
         raise ValueError(
             f"snapshot SHA-256 does not match manifest: {snapshot}"
         )
 
-    # Guard the hash-verified footer before reading rows to avoid opening test
-    # data even when the requested interval itself is within the boundary.
-    parquet = pq.ParquetFile(snapshot)
-    timestamp_index = parquet.schema_arrow.get_field_index("timestamp")
-    if timestamp_index < 0:
-        raise ValueError(
-            f"snapshot must have one timestamp column: {snapshot}"
-        )
-    timestamp_type = parquet.schema_arrow.field(timestamp_index).type
-    if not pa.types.is_timestamp(timestamp_type) or timestamp_type.tz != "UTC":
-        raise ValueError(f"snapshot timestamps must use UTC: {snapshot}")
-    if parquet.metadata.num_row_groups == 0:
-        raise ValueError(f"snapshot has no row groups: {snapshot}")
-    physical_indices = [
-        i
-        for i in range(parquet.metadata.num_columns)
-        if parquet.metadata.row_group(0).column(i).path_in_schema
-        == "timestamp"
-    ]
-    if len(physical_indices) != 1:
-        raise ValueError(
-            f"snapshot must have one timestamp column: {snapshot}"
-        )
-    physical_index = physical_indices[0]
-    bounds = []
-    for index in range(parquet.metadata.num_row_groups):
-        column = parquet.metadata.row_group(index).column(physical_index)
-        stats = column.statistics
-        if stats is None or not stats.has_min_max or stats.null_count != 0:
-            raise ValueError(
-                f"snapshot needs complete timestamp statistics: {snapshot}"
-            )
-        window.ensure_allowed([stats.min, stats.max])
-        bounds.append((stats.min.date(), stats.max.date()))
-    first = min(bound[0] for bound in bounds)
-    last = max(bound[1] for bound in bounds)
+    first, last = _verified_parquet_range(snapshot, window)
     expected_range = {"start": first.isoformat(), "end": last.isoformat()}
     if entry.get("date_range") != expected_range:
         raise ValueError(
@@ -206,24 +241,7 @@ def load_snapshot(
         )
 
     data = pd.read_parquet(snapshot)
-    validate_ohlcv(data)
-    expected_counts = {
-        symbol: int((data["symbol"] == symbol).sum())
-        for symbol in MARKET_SYMBOLS
-    }
-    if entry.get("row_counts") != expected_counts:
-        raise ValueError(
-            f"snapshot row counts do not match manifest: {snapshot}"
-        )
-    actual_range = {
-        "start": data["timestamp"].min().date().isoformat(),
-        "end": data["timestamp"].max().date().isoformat(),
-    }
-    if actual_range != expected_range:
-        raise ValueError(
-            f"snapshot date range does not match manifest: {snapshot}"
-        )
-    window.ensure_allowed(data["timestamp"].tolist())
+    _validate_loaded_snapshot(data, entry, snapshot, expected_range, window)
     return data
 
 

@@ -4,29 +4,29 @@ from __future__ import annotations
 
 import csv
 import math
+import os
 import re
+import shutil
 import subprocess
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
+import tempfile
+from collections.abc import Mapping
+from dataclasses import dataclass, field, fields
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Literal, get_args
 from uuid import uuid4
 
 from filelock import FileLock
 
+from advisor._validation import validate_seed
 from advisor.config import SLIPPAGE_MODELS, SlippageModel
+from advisor.eval import PerformanceMetrics
 
 TrialStatus = Literal["ok", "crashed", "aborted"]
 TrialSplit = Literal["validation", "test"]
-METRIC_FIELDS = (
-    "annualized_return",
-    "sharpe",
-    "sortino",
-    "max_drawdown",
-    "turnover",
-    "total_costs",
-    "time_in_market",
-)
+TRIAL_STATUSES = get_args(TrialStatus)
+TRIAL_SPLITS = get_args(TrialSplit)
+METRIC_FIELDS = tuple(field.name for field in fields(PerformanceMetrics))
 LEDGER_FIELDS = (
     "run_id",
     "timestamp_utc",
@@ -55,7 +55,7 @@ class TrialRecord:
     reward: str
     phase: str
     status: TrialStatus
-    run_id: str = field(default_factory=lambda: str(uuid4()))
+    run_id: str = field(default_factory=lambda: uuid4().hex)
     timestamp_utc: datetime | None = None
     fold: int | None = None
     split: TrialSplit | None = None
@@ -81,9 +81,8 @@ class TrialRecord:
             raise ValueError(
                 "config_hash must be a lowercase SHA-256 hex digest"
             )
-        if type(self.seed) is not int or not 0 <= self.seed <= 2**32 - 1:
-            raise ValueError("seed must be between 0 and 2**32 - 1")
-        if self.status not in ("ok", "crashed", "aborted"):
+        validate_seed(self.seed)
+        if self.status not in TRIAL_STATUSES:
             raise ValueError(f"unsupported trial status: {self.status}")
         if self.status == "crashed" and not self.error.strip():
             raise ValueError(
@@ -93,7 +92,7 @@ class TrialRecord:
             type(self.fold) is not int or self.fold < 1
         ):
             raise ValueError("fold must be a positive integer when provided")
-        if self.split not in (None, "validation", "test"):
+        if self.split is not None and self.split not in TRIAL_SPLITS:
             raise ValueError(f"unsupported trial split: {self.split}")
         if self.fee_rate is not None and (
             isinstance(self.fee_rate, bool)
@@ -130,10 +129,10 @@ class TrialRecord:
             raise ValueError("timestamp_utc must include a timezone")
 
     def to_row(self) -> dict[str, object]:
-        timestamp = self.timestamp_utc or datetime.now(timezone.utc)
+        timestamp = self.timestamp_utc or datetime.now(UTC)
         return {
             "run_id": self.run_id,
-            "timestamp_utc": timestamp.astimezone(timezone.utc).isoformat(),
+            "timestamp_utc": timestamp.astimezone(UTC).isoformat(),
             "git_commit": self.git_commit,
             "config_hash": self.config_hash,
             "seed": self.seed,
@@ -170,6 +169,30 @@ def git_revision(repo: str | Path = ".") -> str:
     return f"{commit}+dirty" if run("status", "--porcelain") else commit
 
 
+def default_ledger_backup_dir(
+    environ: Mapping[str, str] = os.environ,
+    *,
+    windows: bool = os.name == "nt",
+) -> Path:
+    """Return a per-user data directory outside the repository.
+
+    ``environ`` and ``windows`` are parameters so both layouts can be tested
+    on any operating system.
+    """
+    if windows:
+        local_app_data = environ.get("LOCALAPPDATA")
+        if not local_app_data:
+            raise RuntimeError("LOCALAPPDATA is required for ledger backups")
+        return (
+            Path(local_app_data)
+            / "Crypto-Financial-Advisor"
+            / "ledger-backups"
+        )
+    data_home = environ.get("XDG_DATA_HOME")
+    base = Path(data_home) if data_home else Path.home() / ".local" / "share"
+    return base / "crypto-financial-advisor" / "ledger-backups"
+
+
 class TrialLedger:
     """Append rows without replacing prior trial results.
 
@@ -177,8 +200,31 @@ class TrialLedger:
     interleave rows or write the header twice.
     """
 
-    def __init__(self, path: str | Path = "ledger.csv") -> None:
+    def __init__(
+        self,
+        path: str | Path = "ledger.csv",
+        *,
+        backup_dir: str | Path | None = None,
+    ) -> None:
         self.path = Path(path)
+        self.backup_dir = None if backup_dir is None else Path(backup_dir)
+
+    def _backup_existing(self) -> None:
+        if self.backup_dir is None or not self.path.exists():
+            return
+        self.backup_dir.mkdir(parents=True, exist_ok=True)
+        timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
+        destination = self.backup_dir / f"ledger-{timestamp}-{uuid4().hex}.csv"
+        handle, temporary_name = tempfile.mkstemp(
+            dir=self.backup_dir, prefix=".ledger.", suffix=".tmp"
+        )
+        os.close(handle)
+        temporary = Path(temporary_name)
+        try:
+            shutil.copy2(self.path, temporary)
+            os.replace(temporary, destination)
+        finally:
+            temporary.unlink(missing_ok=True)
 
     def append(self, record: TrialRecord) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -202,4 +248,5 @@ class TrialLedger:
                         f"{self.path} has an unexpected trial-ledger header"
                     )
                 stream.seek(0, 2)
+                self._backup_existing()
             writer.writerow(record.to_row())

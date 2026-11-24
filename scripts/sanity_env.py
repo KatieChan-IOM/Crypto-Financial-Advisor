@@ -12,6 +12,7 @@ import pandas as pd
 from advisor.config import ExperimentConfig, load_config
 from advisor.data import load_configured_snapshot, select_dates
 from advisor.env import CryptoAllocEnv
+from advisor.eval.rollout import rollout_policy
 from advisor.features import FoldScaler, compute_features
 
 ROOT = Path(__file__).parents[1]
@@ -36,11 +37,7 @@ def main() -> None:
     train_features = select_dates(
         features, config.window.train_start, config.window.train_end
     )
-    scaled = pd.DataFrame(
-        FoldScaler().fit(train_features).transform(train_features),
-        index=train_features.index,
-        columns=train_features.columns,
-    )
+    scaled = FoldScaler().fit(train_features).transform_frame(train_features)
 
     curves: dict[str, list[float]] = {}
     entry_costs: dict[str, float] = {}
@@ -95,25 +92,28 @@ def _run_policy(
     env: CryptoAllocEnv, action: int | None
 ) -> tuple[list[float], float]:
     """Equity curve and the first step's fee plus slippage."""
-    equity = [1.0]
-    entry_cost = 0.0
-    truncated = False
-    while not truncated:
+    rollout = rollout_policy(_EnvironmentPolicy(env, action), env)
+    equity = np.concatenate(([1.0], np.cumprod(1.0 + rollout.daily_returns)))
+    return equity.tolist(), float(rollout.costs[0])
+
+
+class _EnvironmentPolicy:
+    num_timesteps = 0
+
+    def __init__(self, env: CryptoAllocEnv, action: int | None) -> None:
+        self.env = env
+        self.action = action
+
+    def predict(
+        self, observation: np.ndarray, deterministic: bool = False
+    ) -> tuple[np.int64, None]:
+        del observation, deterministic
         selected_action = (
-            env.action_space.sample() if action is None else action
+            self.env.action_space.sample()
+            if self.action is None
+            else self.action
         )
-        _, _, _, truncated, info = env.step(np.int64(selected_action))
-        if not equity[1:]:
-            entry_cost = _number(info, "fee") + _number(info, "slippage")
-        equity.append(_number(info, "equity"))
-    return equity, entry_cost
-
-
-def _number(info: dict[str, object], key: str) -> float:
-    value = info[key]
-    if not isinstance(value, (float, int)):
-        raise TypeError(f"environment {key} must be numeric")
-    return float(value)
+        return np.int64(selected_action), None
 
 
 def _check_buy_and_hold(

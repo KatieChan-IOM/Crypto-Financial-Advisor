@@ -20,7 +20,9 @@ from advisor.env import (
     OBSERVATION_SIZE,
     CryptoAllocEnv,
 )
+from advisor.eval.rollout import rollout_policy
 from advisor.features.engineering import feature_columns
+from advisor.training.fold import prepare_fold_data
 
 ROOT = Path(__file__).resolve().parents[1]
 EXPLANATION_DAYS = 5
@@ -161,22 +163,13 @@ def validation_observations(
         episode_length=EXPLANATION_DAYS,
         random_start=False,
     )
-    observations: list[np.ndarray] = []
     try:
-        observation, _ = env.reset(seed=config.seed)
-        for _ in range(EXPLANATION_DAYS):
-            observations.append(observation.copy())
-            action, _ = model.predict(observation, deterministic=True)
-            observation, _, _, truncated, _ = env.step(
-                int(np.asarray(action).item())
-            )
-            if truncated:
-                break
+        rollout = rollout_policy(model, env, seed=config.seed)
     finally:
         env.close()
-    if len(observations) != EXPLANATION_DAYS:
+    if len(rollout.observations) != EXPLANATION_DAYS:
         raise ValueError("validation slice is shorter than the smoke test")
-    return observations
+    return [observation.copy() for observation in rollout.observations]
 
 
 def main() -> None:
@@ -206,10 +199,8 @@ def main() -> None:
     if importlib.util.find_spec("shap") is None:
         raise SystemExit(
             "SHAP is optional; install it with "
-            "`uv sync --extra dev --extra explain`."
+            "`python -m pip install -e .[explain]`."
         )
-
-    from train_ppo import prepare_fold_data
 
     config = load_config(config_path)
     data = prepare_fold_data(config, ROOT / "data" / "snapshots")

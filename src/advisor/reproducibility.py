@@ -5,6 +5,8 @@ import random
 import numpy as np
 import torch
 
+from advisor._validation import validate_seed
+
 
 def seed_everything(seed: int) -> None:
     """Seed Python, NumPy, and CPU PyTorch with deterministic algorithms.
@@ -16,8 +18,7 @@ def seed_everything(seed: int) -> None:
     """
     if not isinstance(seed, int) or isinstance(seed, bool):
         raise TypeError("seed must be an integer")
-    if not 0 <= seed <= 2**32 - 1:
-        raise ValueError("seed must be between 0 and 2**32 - 1")
+    validate_seed(seed)
 
     random.seed(seed)
     np.random.seed(seed)

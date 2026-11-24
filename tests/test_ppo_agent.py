@@ -10,13 +10,13 @@ from gymnasium import spaces
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import DummyVecEnv
 
-from advisor.agents import (
+from advisor.config import PPOConfig
+from advisor.crosscheck import (
     PPOAgent,
     Rollout,
     clipped_policy_loss,
     compute_gae,
 )
-from advisor.config import PPOConfig
 from advisor.reproducibility import seed_everything
 from scripts.ppo_crosscheck import _check_agreement, _matches_sb3
 
