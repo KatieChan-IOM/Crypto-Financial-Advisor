@@ -1,9 +1,31 @@
 # Crypto Advisor Bot
 
-Research prototype for active cryptocurrency portfolio management. Project
-decisions, methods and limitations are documented in the
-[iteration log](docs/log.md), [Project Design Document](docs/Project%20Design%20Document.docx)
-and [Evaluation Plan](docs/Evaluation%20Plan.docx).
+Research prototype for active cryptocurrency portfolio management.
+
+## Aim
+
+To design, build and evaluate an advisor bot for active crypto portfolio
+management that non-technical users can easily interact with, and to test
+whether its recommendations improve on simple baselines.
+
+## Status
+
+The Phase 1–4 prototype is implemented: frozen data snapshots, features, the
+cost model, the trading environment, evaluation and baselines, the trial ledger
+and the three-seed fold-1 PPO pipeline, plus the optional SHAP smoke test and
+scratch-PPO cross-check. Fold-1 validation results are descriptive only (see
+[methods](docs/methods.md#training)). Later phases (walk-forward evaluation,
+reward ablation, the advisor interface) have not started.
+
+## Documentation
+
+- [Architecture](docs/architecture.md): data flow, module map, invariants and
+  where to change things
+- [Methods and design decisions](docs/methods.md): data handling, features,
+  cost model, environment, metrics, ledger and training, with their limitations
+- [Iteration log](docs/log.md): dated decisions and review findings
+- [Project Design Document](docs/Project%20Design%20Document.docx) and
+  [Evaluation Plan](docs/Evaluation%20Plan.docx)
 
 ## Setup
 
@@ -81,7 +103,7 @@ the optional correctness cross-check.
 - `scripts/`: runnable experiment commands
 - `notebooks/`: exploratory analysis
 - `data/snapshots/`: selected frozen market snapshots and their manifest
-- `docs/`: design documents and iteration log
+- `docs/`: architecture, methods, design documents and iteration log
 
 ## CI
 

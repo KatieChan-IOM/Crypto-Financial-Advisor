@@ -1,0 +1,248 @@
+# Methods and design decisions
+
+This page holds the rationale that used to live in the README: what each stage
+of the pipeline does, the conventions it follows and the limitations that must
+be reported with any result. Chronological decisions and review findings are in
+[log.md](log.md); the module map and data flow are in
+[architecture.md](architecture.md).
+
+## Data
+
+The prototype configuration is `configs/proto.yaml`. The two-year window starts
+on 17 August 2017, with the 60-day feature warm-up inside it. Training uses
+16 October 2017 to 16 May 2019 and validation uses 17 May to 16 August 2019
+(both half-open, so the end dates are exclusive). The data guard rejects any
+date on or after the first test start, 17 August 2019, so the usable fitting
+period is shorter than two years.
+
+Fetch the configured window once and freeze it as a local Parquet snapshot:
+
+```powershell
+python scripts\fetch_snapshot.py
+```
+
+To add a second snapshot on the same day, pass `--revision 2` (or a higher,
+unused revision). Existing snapshots are never overwritten.
+
+- The fetcher excludes the configured `test_start` date and rejects
+  incomplete daily history.
+- The two existing frozen snapshots are tracked in Git together with their
+  date ranges, per-symbol row counts and SHA-256 hashes in
+  `data/snapshots/snapshot_manifest.json`. Other snapshots stay ignored until
+  they are explicitly selected for version control.
+- `binance_1d_20261113.parquet` (714 bars) is a strict prefix of revision 2
+  and is kept only as a frozen record. Configs should pin revision 2.
+- Snapshot writers share a local file lock. Keep the lock file in place and do
+  not edit the manifest or the snapshot files outside the writer while it runs.
+
+Experiments load data with
+`advisor.data.load_configured_snapshot(config, snapshot_dir)`. It reads the
+file named by `snapshot_file` in the config, so the config hash identifies the
+exact frozen data, and it verifies the file against the manifest. The
+lower-level `load_snapshot` takes explicit `start` and exclusive `end` dates
+and a `DataWindow`.
+
+Both functions check the hash, the timestamp metadata and the required
+coverage before reading any market rows, then validate the data. The dates
+state the *minimum coverage*, not a filter: the whole snapshot is returned.
+Cut each training or validation interval explicitly with
+`advisor.data.select_dates` (half-open `[start, end)`) so the two never mix.
+
+`notebooks/data_eda.ipynb` flags zero-volume and flat bars. They are kept in
+the data rather than dropped silently. Open it in VS Code with the project's
+`.venv` Python 3.15 kernel (`ipykernel` is in the development extras).
+
+## Features
+
+`advisor.features.compute_features` returns 12 features, six per coin. Each
+uses bars up to and including day *t*'s close only:
+
+| Feature | Definition |
+|---|---|
+| `ret_1d`, `ret_5d`, `ret_20d`, `ret_60d` | Log close-to-close return over that many days |
+| `vol_20d` | Sample standard deviation of the last 20 daily log returns |
+| `volume_change` | `log(volume_t / mean of the last 20 volumes)` |
+
+The first 60 days are dropped as warm-up. Binance `volume` is in the base
+asset (BTC or ETH). A zero-volume bar would make `volume_change` infinite, so
+it raises an error instead of being replaced silently; the frozen snapshot has
+none.
+
+`FoldScaler` fits a z-score on a fold's training rows only, is saved as JSON
+next to the model and is applied unchanged to validation. Features are
+computed on the full history first and cut with `select_dates` afterwards, so
+no training row loses its look-back window.
+
+**Feature-tail decision.** After training-only standardisation, one
+`btc_volume_change` value was at 7.224 standard deviations and one
+`eth_volume_change` value at 5.725; the other ten features had no training
+value beyond 5. The prototype does not clip z-scores: choosing a cap from two
+observations would be arbitrary and could suppress rare information. Revisit
+this only through a pre-specified, training-only sensitivity analysis, never by
+choosing a cap from validation or test results.
+
+## Cost model
+
+`advisor.costs` is the only cost function in the project. Weights are the
+risky-asset weights `[BTC, ETH]` with cash implicit. Turnover is
+`sum(|w_new - w_old|)` over those assets, so cash to 100% BTC is 1.0. Cost is
+`turnover * fee` plus, per asset, the traded weight times a slippage rate. The
+slippage model is a config choice and part of the config hash:
+
+| `slippage_model` | Meaning | Role |
+|---|---|---|
+| `corwin_schultz` (window 30) | Half the Corwin–Schultz (2012) high–low spread: the mean of unclipped daily estimates over a trailing 30 days, then floored at 0 | Primary |
+| `fixed_bps` (5 bps) | Constant half-spread | Optimistic bound |
+| `corwin_schultz` with `slippage_window: 1` | Each day floored at 0 before averaging | Stress case |
+| `none` | No slippage | Fee-only reference |
+
+Flooring each daily estimate before averaging inflates it about threefold on
+this data (BTC/ETH half-spread of roughly 81/98 bps against roughly 26/31 bps
+when smoothed), which is why the smoothed version is primary. The choice was
+fixed before any validation result existed. Decisions are made at day *t*'s
+close and filled at day *t+1*'s open, so only data up to day *t* is used.
+
+**Limitations.** The estimator is checked against an independent scalar
+transcription of the paper's equations and a closed-form case, not against
+real order-book data, which is unavailable for 2017–19. The smoothed estimate
+(about 26 bps) is therefore an unverified proxy that probably overstates the
+true top-of-book spread on liquid BTC/USDT; the fixed 5 bps model brackets it
+from below. Report results under all of these models.
+
+## Trading environment
+
+`advisor.env.CryptoAllocEnv` exposes the 12 training-scaled features and the
+current cash/BTC/ETH weights (15 values, `float32`). It accepts four
+long-or-cash allocations: cash, 100% BTC, 100% ETH and 50/50. A decision uses
+the close of day *t* and fills at the open of day *t+1*. The shared fee and
+slippage model is charged at the fill, and weights drift overnight (before the
+fill) and intraday (after it).
+
+Build the environment with `CryptoAllocEnv.from_config(config, features,
+market)` so every setting comes from the hashed config, including
+`episode_length`. `EnvSettings` is the only other way to configure it.
+
+Every episode has exactly `episode_length` steps from a random start inside the
+window and ends by truncation, because there is no terminal state; this lets
+learners keep bootstrapping from the final value. The default reward is the
+differential Sharpe ratio (Moody and Saffell, 1998), computed from exponentially
+weighted moments of net returns with rate `dsr_eta`. The first returns use plain
+sample averages and the reward stays zero for the first 20 steps
+(`DSR_BURN_IN`), because it divides by `variance ** 1.5` and is unusable on a
+handful of returns. The `volatility_penalized_return` ablation is the net
+return minus `vol_penalty` times the estimated volatility; `vol_penalty` is a
+placeholder until the reward variants are compared in task 10.
+
+**Limitations.** Crypto trades around the clock, so the next open is almost
+the same price as the previous close (a median gap of about 0.4 bp for BTC and
+1 bp for ETH in the training window). A fill at the next open therefore models
+no real execution delay. It guards against look-ahead, and the cost model
+carries the realism. The differential-Sharpe reward also uses running moments
+that are not in the observation, so it is not a fully observed Markov reward
+process. A fill-at-open-*t+2* sensitivity is not implemented yet.
+
+`python scripts\sanity_env.py` plots equity curves for the random and constant
+policies on the frozen training window and stops with an error if constant-BTC
+differs from buying at the first fill and holding. The plot is written to
+`reports\trading_env_sanity.png`.
+
+## Evaluation and baselines
+
+`advisor.execution.execute_trade_step` is the shared close-to-next-open
+execution engine used by the environment and the baselines.
+`advisor.baselines.buy_and_hold_btc` enters BTC at the first next open and
+holds; `monthly_equal_weight` enters 50/50 at the first next open and
+rebalances at the first UTC calendar-day open of each month. Both accept the
+same fee and slippage settings as the environment and return daily after-cost
+portfolio results.
+
+`advisor.eval.calculate_metrics` reports:
+
+- the geometrically annualised return (365-day year);
+- the annualised Sharpe ratio (sample standard deviation, zero risk-free rate);
+- the Sortino ratio (zero minimum acceptable return, downside RMS over all
+  days);
+- peak-to-trough maximum drawdown, reported as a non-positive fraction;
+- cumulative risky-asset turnover and cumulative costs;
+- the fraction of days with risky exposure.
+
+An undefined Sharpe or Sortino ratio (zero variance or downside) is `None`.
+
+## Trial ledger
+
+The append-only `ledger.csv` records every prototype trial, including failed and
+aborted ones, because all of them count towards the deflated-Sharpe trial
+count. It is git-ignored on purpose. Columns: run id, UTC timestamp, git commit
+(suffixed `+dirty` when the tree has uncommitted changes, since such a run
+cannot be reproduced from its hash alone), config hash, seed, fold, split,
+fee, slippage model, trained timesteps, checkpoint, reward, phase, status and
+the validation metrics.
+
+- Appends take a file lock so parallel seeds cannot interleave rows or write
+  the header twice.
+- A `TrialRecord` gets a 32-character hexadecimal run id when it is created, so
+  model and report paths can be keyed to it before the row is written.
+- A crashed run keeps the latest checkpoint it saved. A run that ends by
+  anything other than returning or an `Exception` (for example `SystemExit`)
+  is recorded as `aborted`.
+- Before each later append the current CSV is copied outside the repository
+  (`%LOCALAPPDATA%\Crypto-Financial-Advisor\ledger-backups` on Windows, the
+  user data directory elsewhere). If that backup fails, the append is refused.
+
+## Training
+
+```powershell
+python scripts\train_ppo.py --config configs\proto.yaml
+```
+
+By default this runs three seeds beginning with the configured seed; pass
+`--seeds 7 11 13` for three to five explicit ones. Each run evaluates the
+deterministic policy and both baselines on the same validation returns and then
+appends its result, or its failure, to `ledger.csv`. The config, scaler,
+checkpoints and per-run metrics are saved under `models\prototype`;
+TensorBoard logs are written to `runs\prototype` (open them with
+`tensorboard --logdir runs\prototype`). The command prints the per-seed metrics
+and the PPO median and interquartile range.
+
+Everything that shapes a run is in the config, so `config_hash` identifies it:
+the PPO hyperparameters, `ppo.n_envs`, `ppo.net_arch` and
+`checkpoint_milestones` (none may exceed `total_timesteps`). A 100,000-step run
+therefore needs its own config. `config.experiment_hash` is the same hash
+without the seed, for grouping the seeds of one experiment.
+
+Stable-Baselines3 PPO produces every reported result. Observations are not
+passed through `VecNormalize`: the features are already fold-scaled, and
+scaling twice would hide bugs.
+
+The validation callback evaluates the deterministic policy at the start of a
+rollout, when `num_timesteps` equals the steps already trained, and once more at
+the end of training. Checkpoints are saved at the configured milestones the
+same way; each sidecar JSON records the requested milestone and the steps
+actually trained.
+
+**Validation is descriptive only.** With about 92 days the Sharpe standard
+error is roughly 2, so never rank seeds, claim a baseline win or select a
+checkpoint from fold-1 validation. Never report or select on in-sample results.
+
+## Diagnostics
+
+All three are synthetic or optional and are never a source of reported results.
+
+- **SHAP smoke test** (`pip install -e ".[explain]"`): `python
+  scripts\shap_smoke.py --config configs\proto.yaml --model
+  models\prototype\<run-id>\final_policy.zip` explains action probabilities for
+  the first five fold-1 validation decisions, grouped as recent trend,
+  volatility, trading activity and current holding. It reports runtime only; the
+  SHAP values are not interpreted or used to select a policy.
+- **Scratch-PPO cross-check** (`python scripts\ppo_crosscheck.py --output
+  reports\ppo_crosscheck.json`): compares paired seeds 7, 8 and 9 on
+  planted-signal and pure-noise markets with the fixed PPO configuration
+  (10,000 requested steps each). It checks that the from-scratch implementation
+  matches SB3; it does not feed any reported number.
+- **Synthetic learning check** (`python scripts\synthetic_learning_check.py
+  --timesteps 10000 --seeds 11 12 13`): trains SB3 PPO on separate
+  planted-signal and pure-noise markets, fits each scaler on its synthetic
+  training segment only, and reports in-sample and fresh-segment metrics. It
+  never reads the frozen snapshot and never creates ledger trials. Add
+  `--reward volatility_penalized_return --timesteps 1024 --seeds 7
+  --oos-segments 1` for the one-seed reward-variant smoke test.
