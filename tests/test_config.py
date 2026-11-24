@@ -1,11 +1,23 @@
-from dataclasses import replace
+"""Config loading, validation and hashing."""
+
+from dataclasses import asdict, fields, replace
+from datetime import date, datetime
 from pathlib import Path
 
 import pytest
+import yaml
 
-from advisor.config import load_config
+from advisor.config import (
+    EnvSettings,
+    ExperimentConfig,
+    PPOConfig,
+    WindowConfig,
+    load_config,
+)
 
 CONFIG = Path(__file__).parents[1] / "configs" / "proto.yaml"
+NAN = float("nan")
+INF = float("inf")
 
 
 def _variant_factory(tmp_path: Path):
@@ -19,6 +31,16 @@ def _variant_factory(tmp_path: Path):
         return path
 
     return variant
+
+
+def _raw_config() -> dict:
+    return yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+
+
+def _write_raw(tmp_path: Path, raw: object) -> Path:
+    path = tmp_path / "raw.yaml"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    return path
 
 
 def test_loads_typed_config_and_stable_hash() -> None:
@@ -154,3 +176,328 @@ def test_rejects_unknown_config_fields(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="unknown: unexpected"):
         load_config(path)
+
+
+@pytest.mark.parametrize("config_text", ["", "- a\n- b\n"])
+def test_rejects_a_config_that_is_not_a_mapping(
+    tmp_path: Path, config_text: str
+) -> None:
+    path = tmp_path / "bad.yaml"
+    path.write_text(config_text, encoding="utf-8")
+
+    with pytest.raises(ValueError, match="config must be a mapping"):
+        load_config(path)
+
+
+@pytest.mark.parametrize(
+    ("section", "value"),
+    [("window", "2017-08-17"), ("ppo", [1, 2]), ("ppo", None)],
+)
+def test_rejects_a_section_that_is_not_a_mapping(
+    tmp_path: Path, section: str, value: object
+) -> None:
+    raw = _raw_config()
+    raw[section] = value
+
+    with pytest.raises(ValueError, match=f"{section} must be a mapping"):
+        load_config(_write_raw(tmp_path, raw))
+
+
+def test_key_errors_name_the_section_and_every_problem(
+    tmp_path: Path,
+) -> None:
+    raw = _raw_config()
+    del raw["seed"]
+    raw["extra"] = 1
+    with pytest.raises(ValueError, match="missing: seed; unknown: extra"):
+        load_config(_write_raw(tmp_path, raw))
+
+    raw = _raw_config()
+    del raw["window"]["test_start"]
+    with pytest.raises(ValueError, match=r"window keys \(missing: test_start"):
+        load_config(_write_raw(tmp_path, raw))
+
+    raw = _raw_config()
+    raw["ppo"]["momentum"] = 0.9
+    with pytest.raises(ValueError, match=r"ppo keys \(unknown: momentum\)"):
+        load_config(_write_raw(tmp_path, raw))
+
+
+def test_window_dates_may_be_yaml_dates_or_iso_strings(
+    tmp_path: Path,
+) -> None:
+    raw = _raw_config()
+    raw["window"] = {
+        key: date.fromisoformat(value) for key, value in raw["window"].items()
+    }
+    text = yaml.safe_dump(raw)
+    assert "'2017-08-17'" not in text  # written as YAML dates, not strings
+    path = tmp_path / "dates.yaml"
+    path.write_text(text, encoding="utf-8")
+
+    assert load_config(path).config_hash == load_config(CONFIG).config_hash
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["2017-13-01", "not a date", 20170817, datetime(2017, 8, 17, 10), None],
+)
+def test_rejects_window_values_that_are_not_iso_dates(
+    tmp_path: Path, value: object
+) -> None:
+    raw = _raw_config()
+    raw["window"]["data_start"] = value
+
+    with pytest.raises(ValueError, match="window.data_start must be an ISO"):
+        load_config(_write_raw(tmp_path, raw))
+
+
+def _config() -> ExperimentConfig:
+    return load_config(CONFIG)
+
+
+def _window(**changes: object) -> WindowConfig:
+    return replace(_config().window, **changes)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "error", "match"),
+    [
+        ("slippage_model", "bogus", ValueError, "unsupported slippage model"),
+        ("reward", "bogus", ValueError, "unsupported reward type"),
+        ("slippage_bps", "5", TypeError, "slippage_bps must be numeric"),
+        ("slippage_bps", True, TypeError, "slippage_bps must be numeric"),
+        ("slippage_bps", -0.1, ValueError, "slippage_bps must be non-neg"),
+        ("slippage_bps", NAN, ValueError, "slippage_bps must be non-neg"),
+        ("slippage_bps", INF, ValueError, "slippage_bps must be non-neg"),
+        ("slippage_window", True, ValueError, "slippage_window must be"),
+        ("slippage_window", 5.0, ValueError, "slippage_window must be"),
+        ("slippage_window", 0, ValueError, "slippage_window must be"),
+        ("slippage_window", 61, ValueError, "slippage_window must be"),
+        ("fee_rate", "0.1", TypeError, "fee_rate must be numeric"),
+        ("fee_rate", False, TypeError, "fee_rate must be numeric"),
+        ("fee_rate", -0.001, ValueError, r"fee_rate must be in \[0, 1\)"),
+        ("fee_rate", 1.0, ValueError, r"fee_rate must be in \[0, 1\)"),
+        ("fee_rate", NAN, ValueError, r"fee_rate must be in \[0, 1\)"),
+        ("dsr_eta", "0.1", TypeError, "dsr_eta must be numeric"),
+        ("dsr_eta", True, TypeError, "dsr_eta must be numeric"),
+        ("dsr_eta", 0.0, ValueError, r"dsr_eta must be in \(0, 1\]"),
+        ("dsr_eta", 1.5, ValueError, r"dsr_eta must be in \(0, 1\]"),
+        ("dsr_eta", NAN, ValueError, r"dsr_eta must be in \(0, 1\]"),
+        ("vol_penalty", "1", TypeError, "vol_penalty must be numeric"),
+        ("vol_penalty", True, TypeError, "vol_penalty must be numeric"),
+        ("vol_penalty", -1.0, ValueError, "vol_penalty must be non-neg"),
+        ("vol_penalty", INF, ValueError, "vol_penalty must be non-neg"),
+        ("vol_penalty", NAN, ValueError, "vol_penalty must be non-neg"),
+        ("episode_length", True, ValueError, "episode_length must be a pos"),
+        ("episode_length", 1.5, ValueError, "episode_length must be a pos"),
+        ("episode_length", 0, ValueError, "episode_length must be a pos"),
+    ],
+)
+def test_env_settings_reject_invalid_values(
+    field: str, value: object, error: type[Exception], match: str
+) -> None:
+    with pytest.raises(error, match=match):
+        EnvSettings(**{field: value})
+    # An experiment config enforces the same rules through env_settings().
+    with pytest.raises(error, match=match):
+        replace(_config(), **{field: value})
+
+
+def test_env_settings_accept_the_boundary_values() -> None:
+    settings = EnvSettings(
+        fee_rate=0,
+        slippage_bps=0,
+        slippage_window=60,
+        dsr_eta=1,
+        vol_penalty=0,
+        episode_length=1,
+    )
+
+    assert settings.slippage_window == 60
+    assert EnvSettings(slippage_window=1).slippage_window == 1
+
+
+def test_every_env_setting_is_stored_and_passed_on_by_the_config() -> None:
+    changes = {
+        "fee_rate": 0.002,
+        "slippage_model": "fixed_bps",
+        "slippage_bps": 7.0,
+        "slippage_window": 10,
+        "reward": "volatility_penalized_return",
+        "dsr_eta": 0.05,
+        "vol_penalty": 2.0,
+        "episode_length": 25,
+    }
+    config = replace(_config(), **changes)
+
+    settings = config.env_settings()
+
+    # Every field changed, so a field the config forgets to pass on shows.
+    assert set(changes) == {field.name for field in fields(EnvSettings)}
+    assert asdict(settings) == changes
+    assert all(
+        getattr(settings, name) != getattr(EnvSettings(), name)
+        for name in changes
+    )
+
+
+def test_episode_length_override_keeps_the_config_hash() -> None:
+    config = _config()
+    before = config.config_hash
+
+    assert config.env_settings(episode_length=7).episode_length == 7
+    assert config.env_settings().episode_length == config.episode_length
+    assert config.config_hash == before
+    with pytest.raises(ValueError, match="episode_length"):
+        config.env_settings(episode_length=0)
+
+
+@pytest.mark.parametrize(
+    "value", [datetime(2018, 1, 1), "2018-01-01", None, 20180101]
+)
+def test_window_rejects_values_that_are_not_dates(value: object) -> None:
+    with pytest.raises(TypeError, match="window boundaries must be dates"):
+        _window(validation_end=value)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"train_start": date(2017, 8, 16)},  # before data_start
+        {"train_end": date(2017, 10, 16)},  # empty training block
+        {"validation_start": date(2019, 5, 16)},  # overlaps training
+        {"validation_end": date(2019, 5, 17)},  # empty validation block
+        {"test_start": date(2019, 8, 16)},  # overlaps validation
+    ],
+)
+def test_window_rejects_unordered_or_overlapping_blocks(
+    changes: dict[str, date],
+) -> None:
+    with pytest.raises(ValueError, match="ordered without overlap"):
+        _window(**changes)
+
+
+def test_window_allows_blocks_that_share_a_boundary() -> None:
+    window = _window()
+
+    assert window.train_end == window.validation_start
+    assert window.validation_end == window.test_start
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "error", "match"),
+    [
+        ("learning_rate", "0.1", TypeError, "hyperparameters must be numeric"),
+        ("gamma", True, TypeError, "hyperparameters must be numeric"),
+        ("clip_range", None, TypeError, "hyperparameters must be numeric"),
+        ("ent_coef", "0", TypeError, "hyperparameters must be numeric"),
+        ("n_steps", 2.0, TypeError, "counts must be integers"),
+        ("batch_size", True, TypeError, "counts must be integers"),
+        ("n_epochs", "10", TypeError, "counts must be integers"),
+        ("n_envs", 1.5, TypeError, "counts must be integers"),
+        ("learning_rate", 0.0, ValueError, "learning_rate must be positive"),
+        ("learning_rate", NAN, ValueError, "learning_rate must be positive"),
+        ("learning_rate", INF, ValueError, "learning_rate must be positive"),
+        ("n_steps", 0, ValueError, "counts must be positive"),
+        ("batch_size", -64, ValueError, "counts must be positive"),
+        ("n_epochs", 0, ValueError, "counts must be positive"),
+        ("net_arch", (), ValueError, "net_arch must be a non-empty"),
+        ("net_arch", [64, 64], ValueError, "net_arch must be a non-empty"),
+        ("net_arch", (64, 0), ValueError, "net_arch must be a non-empty"),
+        ("net_arch", (64, True), ValueError, "net_arch must be a non-empty"),
+        ("net_arch", (64.0,), ValueError, "net_arch must be a non-empty"),
+        ("gamma", 0.0, ValueError, r"gamma must be in \(0, 1\]"),
+        ("gamma", 1.01, ValueError, r"gamma must be in \(0, 1\]"),
+        ("gamma", NAN, ValueError, r"gamma must be in \(0, 1\]"),
+        ("clip_range", 0.0, ValueError, "clip_range must be positive"),
+        ("clip_range", INF, ValueError, "clip_range must be positive"),
+        ("ent_coef", -0.01, ValueError, "ent_coef must be non-negative"),
+        ("ent_coef", NAN, ValueError, "ent_coef must be non-negative"),
+    ],
+)
+def test_ppo_config_rejects_invalid_values(
+    field: str, value: object, error: type[Exception], match: str
+) -> None:
+    with pytest.raises(error, match=match):
+        replace(_config().ppo, **{field: value})
+
+
+def test_ppo_config_accepts_its_boundary_values() -> None:
+    ppo = replace(_config().ppo, gamma=1.0, ent_coef=0.0, net_arch=(1,))
+
+    assert (ppo.gamma, ppo.ent_coef, ppo.net_arch) == (1.0, 0.0, (1,))
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "match"),
+    [
+        ("phase", "full_evaluation", "phase must be 'prototype'"),
+        ("seed", -1, "seed must be between"),
+        ("seed", True, "seed must be between"),
+        ("snapshot_file", "", "snapshot_file must be a .parquet"),
+        ("snapshot_file", "prices.csv", "snapshot_file must be a .parquet"),
+        ("snapshot_file", "sub/prices.parquet", "snapshot_file must be a"),
+        ("snapshot_file", 7, "snapshot_file must be a .parquet"),
+        ("device", "cuda", "device must be 'cpu'"),
+        ("total_timesteps", 0, "total_timesteps must be positive"),
+        ("total_timesteps", True, "total_timesteps must be positive"),
+        ("total_timesteps", 5e4, "total_timesteps must be positive"),
+        ("checkpoint_milestones", [25_000], "checkpoint_milestones"),
+        ("checkpoint_milestones", (25_000, 25_000), "checkpoint_milestones"),
+        ("checkpoint_milestones", (25_000.0,), "checkpoint_milestones"),
+        ("checkpoint_milestones", (True,), "checkpoint_milestones"),
+    ],
+)
+def test_experiment_config_rejects_invalid_values(
+    field: str, value: object, match: str
+) -> None:
+    with pytest.raises(ValueError, match=match):
+        replace(_config(), **{field: value})
+
+
+def test_config_hashes_are_pinned_to_the_field_layout() -> None:
+    # Renaming, adding or retyping a field changes every recorded hash, so
+    # this must only change on purpose.
+    config = ExperimentConfig(
+        phase="prototype",
+        seed=7,
+        snapshot_file="snapshot.parquet",
+        fee_rate=0.001,
+        slippage_model="corwin_schultz",
+        slippage_bps=5,
+        slippage_window=30,
+        reward="differential_sharpe",
+        dsr_eta=0.01,
+        vol_penalty=0.01,
+        episode_length=180,
+        device="cpu",
+        total_timesteps=50_000,
+        checkpoint_milestones=(25_000, 50_000),
+        window=WindowConfig(
+            data_start=date(2017, 8, 17),
+            train_start=date(2017, 10, 16),
+            train_end=date(2019, 5, 17),
+            validation_start=date(2019, 5, 17),
+            validation_end=date(2019, 8, 17),
+            test_start=date(2019, 8, 17),
+        ),
+        ppo=PPOConfig(
+            learning_rate=0.0003,
+            n_steps=256,
+            batch_size=64,
+            n_epochs=10,
+            gamma=0.99,
+            clip_range=0.2,
+            ent_coef=0.01,
+            n_envs=4,
+            net_arch=(64, 64),
+        ),
+    )
+
+    assert config.config_hash == (
+        "782e2ec7bc34f11b88e94ab410b5d4c021fcc71e83262241a07f48e27256c271"
+    )
+    assert config.experiment_hash == (
+        "4672386d1e4549a8e43873822cb41858ad395ecb43704ca1f79f20a08a4d25fd"
+    )

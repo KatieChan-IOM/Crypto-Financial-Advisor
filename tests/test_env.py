@@ -407,3 +407,267 @@ def test_from_config_passes_every_environment_setting() -> None:
     ):
         assert reward == reward_c
         assert info["equity"] == info_c["equity"]
+
+
+def test_from_config_episode_length_override_applies_to_the_episode() -> None:
+    config = load_config(CONFIG_PATH)
+    dates = daily_index(100)
+    env = CryptoAllocEnv.from_config(
+        replace(config, slippage_model="none"),
+        zero_features(dates[60:]),
+        random_market(100, seed=5),
+        episode_length=3,
+        random_start=False,
+    )
+    env.reset()
+
+    truncated = [env.step(0)[3] for _ in range(3)]
+
+    assert truncated == [False, False, True]
+    assert config.episode_length == 180
+
+
+def _features(days: int = 8) -> pd.DataFrame:
+    return zero_features(daily_index(days))
+
+
+def _with_value(value: float) -> pd.DataFrame:
+    features = _features()
+    features.iloc[2, 3] = value
+    return features
+
+
+def _reindexed(index: pd.DatetimeIndex) -> pd.DataFrame:
+    return _features().set_axis(index)
+
+
+def _build(
+    features: object,
+    market: pd.DataFrame | None = None,
+    *,
+    episode_length: int = 3,
+    random_start: object = False,
+) -> CryptoAllocEnv:
+    return CryptoAllocEnv(
+        features,  # type: ignore[arg-type]
+        random_market(8) if market is None else market,
+        settings=EnvSettings(
+            slippage_model="none", episode_length=episode_length
+        ),
+        random_start=random_start,  # type: ignore[arg-type]
+    )
+
+
+@pytest.mark.parametrize(
+    ("make_features", "error", "match"),
+    [
+        (lambda: np.zeros((8, 12)), TypeError, "must be a DataFrame"),
+        (lambda: zero_features(daily_index(0)), ValueError, "two rows"),
+        (lambda: _features().iloc[:, :-1], ValueError, "12 market columns"),
+        (lambda: _features().iloc[:, ::-1], ValueError, "12 market columns"),
+        (
+            lambda: _features().reset_index(drop=True),
+            ValueError,
+            "must have a DatetimeIndex",
+        ),
+        (
+            lambda: _features().tz_localize(None),
+            ValueError,
+            "must be UTC midnight",
+        ),
+        (
+            lambda: _features().tz_convert("Asia/Tokyo"),
+            ValueError,
+            "must be UTC midnight",
+        ),
+        (
+            lambda: _reindexed(daily_index(8) + pd.Timedelta("1h")),
+            ValueError,
+            "must be UTC midnight",
+        ),
+        (
+            lambda: _reindexed(daily_index(8)[[0, 1, 1, 3, 4, 5, 6, 7]]),
+            ValueError,
+            "unique and ordered",
+        ),
+        (lambda: _features().iloc[::-1], ValueError, "unique and ordered"),
+        (
+            lambda: _features().drop(daily_index(8)[3]),
+            ValueError,
+            "consecutive daily bars",
+        ),
+        (lambda: _with_value(np.nan), ValueError, "features must be finite"),
+        (lambda: _with_value(np.inf), ValueError, "features must be finite"),
+    ],
+)
+def test_invalid_features_are_rejected(
+    make_features, error: type[Exception], match: str
+) -> None:
+    with pytest.raises(error, match=match):
+        _build(make_features())
+
+
+def test_a_single_feature_row_is_rejected() -> None:
+    with pytest.raises(ValueError, match="at least two rows"):
+        _build(_features(1), random_market(1), episode_length=1)
+
+
+@pytest.mark.parametrize("random_start", [1, 0, "true", None])
+def test_random_start_must_be_a_bool(random_start: object) -> None:
+    with pytest.raises(TypeError, match="random_start must be a bool"):
+        _build(_features(), random_start=random_start)
+
+
+@pytest.mark.parametrize(
+    "market",
+    [
+        random_market(7),  # ends a day before the features do
+        random_market(8, start="2017-10-17"),  # starts a day after them
+    ],
+    ids=["ends early", "starts late"],
+)
+def test_market_must_cover_every_feature_date(market: pd.DataFrame) -> None:
+    with pytest.raises(ValueError, match="does not cover every feature date"):
+        _build(_features(), market)
+
+
+def test_slippage_window_must_be_full_on_the_first_feature_date() -> None:
+    days, window = 30, 5
+    market = random_market(days)
+
+    def build(first_feature_day: int) -> CryptoAllocEnv:
+        return CryptoAllocEnv(
+            zero_features(daily_index(days)[first_feature_day:]),
+            market,
+            settings=EnvSettings(
+                slippage_model="corwin_schultz",
+                slippage_window=window,
+                episode_length=3,
+            ),
+            random_start=False,
+        )
+
+    # The first estimate needs bars 0 and 1, so the window first fills on
+    # day ``window``; one day earlier the rate is still undefined.
+    build(window)
+    with pytest.raises(ValueError, match="slippage rates are undefined"):
+        build(window - 1)
+
+
+def test_missing_warm_up_leaves_slippage_undefined() -> None:
+    with pytest.raises(ValueError, match="undefined for BTC/USDT"):
+        _environment(slippage_model="corwin_schultz", slippage_window=30)
+
+
+def test_reset_rejects_options_but_accepts_an_empty_mapping() -> None:
+    env = _environment()
+
+    with pytest.raises(ValueError, match=r"options: \['a', 'b'\]"):
+        env.reset(options={"b": 1, "a": 2})
+    assert env.reset(options={})[1]["date"] == daily_index(8)[0]
+
+
+@pytest.mark.parametrize("action", [-1, 4, 1.5, "1", None])
+def test_invalid_actions_are_rejected_and_the_episode_continues(
+    action: object,
+) -> None:
+    env = _environment()
+    env.reset()
+
+    with pytest.raises(ValueError, match="invalid action"):
+        env.step(action)
+
+    # The rejected action did not consume a step or move the clock.
+    _, _, _, _, info = env.step(1)
+    assert info["date"] == daily_index(8)[1]
+
+
+def test_step_info_dates_and_episode_end_flags() -> None:
+    days = 6
+    dates = daily_index(days)
+    env = _environment(days=days, episode_length=3)
+    _, reset_info = env.reset()
+
+    flags = []
+    for step in range(1, 4):
+        _, _, terminated, truncated, info = env.step(0)
+        # The day just reached is both the new observation and the fill day.
+        assert info["date"] == info["fill_date"] == dates[step]
+        flags.append((terminated, truncated))
+
+    assert reset_info == {"date": dates[0], "equity": 1.0}
+    assert flags == [(False, False), (False, False), (False, True)]
+
+
+def test_selling_to_cash_is_charged_and_leaves_an_all_cash_observation() -> (
+    None
+):
+    env = _environment(days=6)
+    env.reset()
+
+    bought, _, _, _, entry = env.step(1)
+    sold, _, _, _, exit_ = env.step(0)
+
+    assert bought[-3:].tolist() == pytest.approx([0.0, 1.0, 0.0])
+    assert entry["equity"] > 1.0
+    assert exit_["turnover"] == pytest.approx(1.0)
+    assert exit_["fee"] == pytest.approx(0.001)
+    assert exit_["weights"].tolist() == [0.0, 0.0]
+    assert sold[-3:].tolist() == [1.0, 0.0, 0.0]
+    # Cash earns nothing, so the exit step only pays its fee.
+    assert exit_["portfolio_return"] == pytest.approx(-0.001)
+
+
+@pytest.mark.parametrize(
+    "reward_type", ["differential_sharpe", "volatility_penalized_return"]
+)
+def test_rewards_match_the_formulas_on_plain_sample_moments(
+    reward_type: RewardType,
+) -> None:
+    days, penalty = 60, 0.5
+    env = CryptoAllocEnv(
+        _features(days),
+        random_market(days, seed=4),
+        settings=EnvSettings(
+            slippage_model="none",
+            reward=reward_type,
+            # So small that 1/n dominates: moments are plain sample averages.
+            dsr_eta=0.001,
+            vol_penalty=penalty,
+            episode_length=days - 1,
+        ),
+        random_start=False,
+    )
+    env.reset()
+    results = _run(env, [1] * (days - 1))
+    returns = np.array([info["portfolio_return"] for _, _, info in results])
+
+    for count, (_, reward, _) in enumerate(results):
+        seen, latest = returns[:count], returns[count]
+        if reward_type == "volatility_penalized_return":
+            expected = latest - penalty * (seen.std() if count else 0.0)
+        elif count < crypto_alloc_module.DSR_BURN_IN:
+            expected = 0.0
+        else:
+            mean, square = seen.mean(), (seen**2).mean()
+            expected = (
+                square * (latest - mean) - 0.5 * mean * (latest**2 - square)
+            ) / (square - mean**2) ** 1.5
+        assert reward == pytest.approx(expected, rel=1e-9, abs=1e-12)
+
+
+@pytest.mark.parametrize("growth", [1.01, 1.07, 1.3])
+def test_differential_sharpe_is_zero_when_returns_do_not_vary(
+    growth: float,
+) -> None:
+    days = 60
+    close = 100.0 * growth ** np.arange(days)
+    btc = ohlc(np.concatenate(([100.0], close[:-1])), close)
+    env = _environment(days=days, btc=btc, episode_length=50, fee_rate=0.0)
+    env.reset()
+
+    results = _run(env, [1] * 50)
+
+    # Identical returns leave only rounding noise in the variance, which the
+    # variance floor must stop from being divided by.
+    assert [reward for _, reward, _ in results] == [0.0] * 50

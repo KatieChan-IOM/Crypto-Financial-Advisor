@@ -1,4 +1,10 @@
-"""Run a small KernelSHAP smoke test on PPO validation action probabilities."""
+"""Run a small KernelSHAP smoke test on PPO validation action probabilities.
+
+Only checks that SHAP runs on a trained model and returns well-formed values
+(four feature groups by four actions). The values are not interpreted and are
+never used to select a model. SHAP is an optional dependency
+(``pip install -e .[explain]``).
+"""
 
 from __future__ import annotations
 
@@ -29,7 +35,11 @@ EXPLANATION_DAYS = 5
 
 
 def feature_groups(columns: list[str]) -> dict[str, tuple[int, ...]]:
-    """Map the 12 market features and three weights into four groups."""
+    """Map the 12 market features and three weights into four groups.
+
+    Raises ``ValueError`` unless ``columns`` is the 12 market features and
+    the groups together cover every observation index exactly once.
+    """
     groups = {
         "recent trend": tuple(
             index for index, name in enumerate(columns) if "_ret_" in name
@@ -64,7 +74,12 @@ def expand_group_mask(
     observation: np.ndarray,
     groups: dict[str, tuple[int, ...]],
 ) -> np.ndarray:
-    """Expand binary group masks to full PPO observations."""
+    """Expand binary group masks to full PPO observations.
+
+    A group switched on (1) takes the values of ``observation``; one switched
+    off (0) takes those of ``baseline``. Returns one full observation per mask
+    row. Raises ``ValueError`` for non-binary masks or mismatched vectors.
+    """
     masks = np.asarray(masks, dtype=float)
     baseline = np.asarray(baseline, dtype=float)
     observation = np.asarray(observation, dtype=float)
@@ -118,7 +133,14 @@ def explain_observation(
     baseline: np.ndarray,
     groups: dict[str, tuple[int, ...]],
 ) -> tuple[int, ...]:
-    """Run exact four-group KernelSHAP for one validation observation."""
+    """Run exact four-group KernelSHAP for one validation observation.
+
+    Returns the shape of the SHAP values, ``(1, groups, actions)``, after
+    checking they are finite. All ``2**groups`` coalitions are enumerated, so
+    the attribution is exact rather than sampled. Needs the optional ``shap``
+    package.
+    """
+    # Imported here so the rest of the module works without the optional extra.
     import shap
 
     group_count = len(groups)
@@ -155,7 +177,12 @@ def validation_observations(
     features: pd.DataFrame,
     market: pd.DataFrame,
 ) -> list[np.ndarray]:
-    """Collect five consecutive fold-1 validation observations."""
+    """Collect five consecutive fold-1 validation observations.
+
+    The deterministic policy is rolled out from the first validation row, so
+    the observations include its own holdings. The environment constructor
+    rejects a slice that is too short.
+    """
     env = CryptoAllocEnv.from_config(
         config,
         features,
@@ -173,6 +200,12 @@ def validation_observations(
 
 
 def main() -> None:
+    """Explain five validation days of a saved model and print a JSON report.
+
+    Relative ``--config`` and ``--model`` paths are resolved against the
+    repository root. Exits with a message if the model file is missing or
+    ``shap`` is not installed.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--config",
@@ -209,8 +242,10 @@ def main() -> None:
         model, config, data.validation_features, data.validation_market
     )
     groups = feature_groups(feature_columns())
+    # Baseline for "feature absent": scaled market features at zero (the
+    # training mean) and the whole portfolio in cash.
     baseline = np.zeros(OBSERVATION_SIZE, dtype=float)
-    baseline[len(feature_columns())] = 1.0  # all cash
+    baseline[len(feature_columns())] = 1.0
 
     start = time.perf_counter()
     shapes = [

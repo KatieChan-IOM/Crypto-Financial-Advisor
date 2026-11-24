@@ -1,5 +1,7 @@
+import hashlib
 import json
 import sys
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -8,16 +10,26 @@ from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 from filelock import FileLock
 
+import advisor.data.fetch as fetch_module
 import advisor.data.snapshot as snapshot_module
 from advisor.config import load_config
 from advisor.data.fetch import _fetch_symbol, fetch_binance_ohlcv
-from advisor.data.snapshot import load_snapshot, sha256_file, write_snapshot
-from advisor.data.validation import validate_ohlcv
+from advisor.data.snapshot import (
+    LOCK_NAME,
+    MANIFEST_NAME,
+    load_snapshot,
+    sha256_file,
+    write_snapshot,
+)
 from advisor.data.window import DataWindow
 from tests.helpers import daily_index, market_frame
+
+UTC_TIMESTAMP = pa.timestamp("ns", tz="UTC")
 
 
 def _sample_data(days: int = 3) -> pd.DataFrame:
@@ -31,6 +43,12 @@ def _sample_data(days: int = 3) -> pd.DataFrame:
     return market_frame(
         daily_index(days, "2017-08-17"), bars, bars, volume=1.0
     )
+
+
+def _candle(day: int) -> list[int]:
+    """A candle that opens on ``2017-08-<day>`` at 00:00 UTC."""
+    opened = datetime(2017, 8, day, tzinfo=UTC)
+    return [int(opened.timestamp() * 1000), 10, 12, 9, 11, 1]
 
 
 class FakeExchange:
@@ -51,49 +69,73 @@ class FakeExchange:
         ][: min(2, limit)]
 
 
-def test_validate_ohlcv_rejects_missing_days() -> None:
-    data = _sample_data()
-    data = data[data["timestamp"] != pd.Timestamp("2017-08-18", tz="UTC")]
+class ScriptedExchange:
+    """Returns the given pages in turn, ignoring ``since`` and ``until``."""
 
-    with pytest.raises(ValueError, match="missing daily bars"):
-        validate_ohlcv(data)
+    def __init__(self, pages):
+        self.pages = list(pages)
+        self.calls = 0
 
-
-def test_validate_ohlcv_requires_utc_midnight_candles() -> None:
-    data = _sample_data()
-    data["timestamp"] += pd.Timedelta(hours=1)
-
-    with pytest.raises(ValueError, match="UTC midnight"):
-        validate_ohlcv(data)
+    def fetch_ohlcv(self, symbol, timeframe, since, limit, params):
+        self.calls += 1
+        return self.pages.pop(0) if self.pages else []
 
 
-def test_validate_ohlcv_rejects_invalid_prices_and_negative_volume() -> None:
-    data = _sample_data()
-    data.loc[0, "high"] = 1.0
-    with pytest.raises(ValueError, match="high must be at least"):
-        validate_ohlcv(data)
+class FlakyOnceExchange(FakeExchange):
+    def __init__(self, candles):
+        super().__init__(candles)
+        self.failures = 1
 
-    data = _sample_data()
-    data.loc[0, "close"] = 0.0
-    with pytest.raises(ValueError, match="OHLC prices must be positive"):
-        validate_ohlcv(data)
-
-    data = _sample_data()
-    data.loc[0, "volume"] = -1.0
-    with pytest.raises(ValueError, match="volume must be non-negative"):
-        validate_ohlcv(data)
+    def fetch_ohlcv(self, symbol, timeframe, since, limit, params):
+        if self.failures:
+            self.failures -= 1
+            raise ConnectionError("temporary network failure")
+        return super().fetch_ohlcv(symbol, timeframe, since, limit, params)
 
 
-def test_validate_ohlcv_rejects_duplicate_and_unaligned_timestamps() -> None:
-    data = _sample_data()
-    with pytest.raises(ValueError, match="duplicate timestamps"):
-        validate_ohlcv(pd.concat([data, data.iloc[[0]]], ignore_index=True))
+def _install_ccxt(monkeypatch, exchange) -> None:
+    monkeypatch.setitem(
+        sys.modules,
+        "ccxt",
+        SimpleNamespace(
+            binance=lambda settings: exchange, NetworkError=ConnectionError
+        ),
+    )
 
-    data = _sample_data()
-    eth = data["symbol"] == "ETH/USDT"
-    data.loc[eth, "timestamp"] += pd.Timedelta(days=1)
-    with pytest.raises(ValueError, match="aligned"):
-        validate_ohlcv(data)
+
+def _forbid_ccxt_exchange(monkeypatch) -> None:
+    def binance(settings):
+        pytest.fail("a refused request must not reach the exchange")
+
+    monkeypatch.setitem(
+        sys.modules,
+        "ccxt",
+        SimpleNamespace(binance=binance, NetworkError=ConnectionError),
+    )
+
+
+def _register_parquet(
+    directory: Path, write: Callable[[Path], None]
+) -> tuple[Path, Path]:
+    """Write a raw Parquet file and a manifest entry carrying its hash."""
+    snapshot = directory / "raw.parquet"
+    write(snapshot)
+    manifest_path = directory / MANIFEST_NAME
+    entry = {"file": snapshot.name, "sha256": sha256_file(snapshot)}
+    manifest_path.write_text(
+        json.dumps({"snapshots": [entry]}), encoding="utf-8"
+    )
+    return snapshot, manifest_path
+
+
+def _edit_manifest(manifest_path: Path, edit: Callable[[dict], None]) -> None:
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    edit(manifest["snapshots"][0])
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def _files_besides_lock(directory: Path) -> set[str]:
+    return {path.name for path in directory.iterdir()} - {LOCK_NAME}
 
 
 def test_fetch_symbol_paginates_and_excludes_end_date() -> None:
@@ -177,6 +219,113 @@ def test_fetch_binance_uses_rate_limiting_and_configured_window(
     assert all(
         call[4] == {"until": timestamps[3] - 1} for call in exchange.calls
     )
+
+
+@pytest.mark.parametrize(
+    ("pages", "message"),
+    [
+        ([], "returned no daily candles"),
+        # Stale candles from before ``since`` are not usable.
+        ([[_candle(10), _candle(11)]], "returned no daily candles"),
+        ([[_candle(18), _candle(19)]], "does not start on 2017-08-17"),
+        # The second page holds only the (excluded) end day.
+        ([[_candle(17), _candle(18)], [_candle(20)]], "end on 2017-08-19"),
+    ],
+    ids=["empty", "stale", "late-start", "early-stop"],
+)
+def test_fetch_symbol_rejects_incomplete_history(pages, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        _fetch_symbol(
+            ScriptedExchange(pages),
+            "BTC/USDT",
+            date(2017, 8, 17),
+            date(2017, 8, 20),
+            DataWindow("prototype", date(2017, 8, 20)),
+        )
+
+
+def test_fetch_symbol_drops_candles_outside_the_interval() -> None:
+    exchange = ScriptedExchange(
+        [[_candle(day) for day in range(16, 22)]],
+    )
+
+    result = _fetch_symbol(
+        exchange,
+        "BTC/USDT",
+        date(2017, 8, 17),
+        date(2017, 8, 20),
+        DataWindow("prototype", date(2017, 8, 20)),
+    )
+
+    assert result == [_candle(17), _candle(18), _candle(19)]
+    assert exchange.calls == 1
+
+
+def test_fetch_symbol_stops_before_requesting_a_test_block_page() -> None:
+    exchange = FakeExchange([_candle(day) for day in range(17, 21)])
+
+    with pytest.raises(ValueError, match="test boundary"):
+        _fetch_symbol(
+            exchange,
+            "BTC/USDT",
+            date(2017, 8, 17),
+            date(2017, 8, 20),
+            DataWindow("prototype", date(2017, 8, 19)),
+        )
+
+    # Only the first page (17th and 18th) was requested.
+    assert [call[2] for call in exchange.calls] == [_candle(17)[0]]
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "error", "message"),
+    [
+        (datetime(2017, 8, 17), date(2017, 8, 20), TypeError, "dates"),
+        (date(2017, 8, 17), "2017-08-20", TypeError, "dates"),
+        (date(2017, 8, 20), date(2017, 8, 20), ValueError, "earlier"),
+        (date(2017, 8, 21), date(2017, 8, 20), ValueError, "earlier"),
+        (date(2017, 8, 17), date(2017, 8, 21), ValueError, "test boundary"),
+        (date(2017, 8, 20), date(2017, 8, 21), ValueError, "test boundary"),
+    ],
+)
+def test_fetch_binance_refuses_bad_intervals_before_the_exchange(
+    monkeypatch, start, end, error, message
+) -> None:
+    _forbid_ccxt_exchange(monkeypatch)
+
+    with pytest.raises(error, match=message):
+        fetch_binance_ohlcv(
+            start, end, DataWindow("prototype", date(2017, 8, 20))
+        )
+
+
+def test_fetch_binance_rejects_a_coin_that_is_not_listed(monkeypatch) -> None:
+    exchange = FakeExchange([_candle(day) for day in range(17, 20)])
+    exchange.markets = {"BTC/USDT": {}}
+    _install_ccxt(monkeypatch, exchange)
+
+    with pytest.raises(ValueError, match="ETH/USDT is not available"):
+        fetch_binance_ohlcv(
+            date(2017, 8, 17),
+            date(2017, 8, 20),
+            DataWindow("prototype", date(2017, 8, 20)),
+        )
+
+
+def test_fetch_binance_retries_network_errors(monkeypatch) -> None:
+    exchange = FlakyOnceExchange([_candle(day) for day in range(17, 20)])
+    _install_ccxt(monkeypatch, exchange)
+    # The pause is read at call time, so no real second is spent waiting.
+    monkeypatch.setattr(fetch_module, "BACKOFF_SECONDS", 0.0)
+
+    data = fetch_binance_ohlcv(
+        date(2017, 8, 17),
+        date(2017, 8, 20),
+        DataWindow("prototype", date(2017, 8, 20)),
+    )
+
+    assert len(data) == 6
+    assert exchange.failures == 0
 
 
 def test_snapshot_revision_preserves_original(tmp_path) -> None:
@@ -366,6 +515,313 @@ def test_concurrent_snapshot_writes_preserve_both_manifest_entries(
         (tmp_path / "snapshot_manifest.json").read_text(encoding="utf-8")
     )
     assert {entry["file"] for entry in manifest["snapshots"]} == paths
+
+
+def test_snapshot_manifest_entry_describes_the_file(tmp_path) -> None:
+    snapshot = write_snapshot(_sample_data(), tmp_path, date(2026, 11, 13))
+
+    manifest = json.loads(
+        (tmp_path / MANIFEST_NAME).read_text(encoding="utf-8")
+    )
+
+    assert manifest == {
+        "snapshots": [
+            {
+                "file": snapshot.name,
+                "exchange": "binance",
+                "timeframe": "1d",
+                "symbols": ["BTC/USDT", "ETH/USDT"],
+                "date_range": {"start": "2017-08-17", "end": "2017-08-19"},
+                "row_counts": {"BTC/USDT": 3, "ETH/USDT": 3},
+                "sha256": sha256_file(snapshot),
+            }
+        ]
+    }
+
+
+@pytest.mark.parametrize("revision", [0, 1, True, 2.0, "2"])
+def test_snapshot_revision_must_be_an_integer_of_at_least_two(
+    tmp_path, revision
+) -> None:
+    with pytest.raises(ValueError, match="at least 2"):
+        write_snapshot(
+            _sample_data(), tmp_path, date(2026, 11, 13), revision=revision
+        )
+
+    assert not list(tmp_path.iterdir())
+
+
+def test_invalid_data_is_rejected_before_anything_is_written(
+    tmp_path,
+) -> None:
+    data = _sample_data()
+    data = data[data["timestamp"] != pd.Timestamp("2017-08-18", tz="UTC")]
+    directory = tmp_path / "snapshots"
+
+    with pytest.raises(ValueError, match="missing daily bars"):
+        write_snapshot(data, directory, date(2026, 11, 13))
+
+    assert not directory.exists()
+
+
+@pytest.mark.parametrize("orphan", ["file", "manifest entry"])
+def test_snapshot_name_is_not_reused_after_an_interrupted_or_deleted_write(
+    tmp_path, orphan
+) -> None:
+    data = _sample_data()
+    first = write_snapshot(data, tmp_path, date(2026, 11, 13))
+    manifest_path = tmp_path / MANIFEST_NAME
+    if orphan == "file":
+        # A file without an entry, as an interrupted run would leave.
+        manifest_path.unlink()
+        before = first.read_bytes()
+    else:
+        # An entry without a file, as a deleted snapshot would leave.
+        first.unlink()
+
+    with pytest.raises(FileExistsError, match="already exists"):
+        write_snapshot(data, tmp_path, date(2026, 11, 13))
+
+    if orphan == "file":
+        assert first.read_bytes() == before
+    else:
+        assert not first.exists()
+
+
+@pytest.mark.parametrize(
+    "contents", ["[]", "{}", '{"snapshots": {}}', '{"snapshots": "none"}']
+)
+def test_invalid_manifest_is_never_replaced_or_trusted(
+    tmp_path, contents
+) -> None:
+    manifest_path = tmp_path / MANIFEST_NAME
+    manifest_path.write_text(contents, encoding="utf-8")
+
+    with pytest.raises(ValueError, match="invalid snapshot manifest"):
+        write_snapshot(_sample_data(), tmp_path, date(2026, 11, 13))
+    with pytest.raises(ValueError, match="invalid snapshot manifest"):
+        load_snapshot(
+            tmp_path / "binance_1d_20261113.parquet",
+            manifest_path,
+            DataWindow("prototype", date(2017, 8, 20)),
+            start=date(2017, 8, 17),
+            end=date(2017, 8, 20),
+        )
+
+    assert manifest_path.read_text(encoding="utf-8") == contents
+    assert _files_besides_lock(tmp_path) == {MANIFEST_NAME}
+
+
+@pytest.mark.parametrize("manifest", [None, {"snapshots": []}])
+def test_snapshot_must_be_recorded_in_the_manifest(tmp_path, manifest) -> None:
+    snapshot = write_snapshot(_sample_data(), tmp_path, date(2026, 11, 13))
+    manifest_path = tmp_path / MANIFEST_NAME
+    if manifest is None:
+        manifest_path.unlink()
+    else:
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="not recorded in the manifest"):
+        load_snapshot(
+            snapshot,
+            manifest_path,
+            DataWindow("prototype", date(2017, 8, 20)),
+            start=date(2017, 8, 17),
+            end=date(2017, 8, 20),
+        )
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "error", "message"),
+    [
+        (datetime(2017, 8, 17), date(2017, 8, 20), TypeError, "dates"),
+        (date(2017, 8, 17), "2017-08-20", TypeError, "dates"),
+        (date(2017, 8, 20), date(2017, 8, 20), ValueError, "earlier"),
+        (date(2017, 8, 21), date(2017, 8, 20), ValueError, "earlier"),
+        (date(2017, 8, 17), date(2017, 8, 21), ValueError, "test boundary"),
+    ],
+)
+def test_load_snapshot_checks_the_interval_before_any_file(
+    tmp_path, start, end, error, message
+) -> None:
+    with pytest.raises(error, match=message):
+        load_snapshot(
+            tmp_path / "missing.parquet",
+            tmp_path / MANIFEST_NAME,
+            DataWindow("prototype", date(2017, 8, 20)),
+            start=start,
+            end=end,
+        )
+
+
+def _write_table(**columns) -> Callable[[Path], None]:
+    return lambda path: pq.write_table(pa.table(columns), path)
+
+
+def _write_without_row_groups(path: Path) -> None:
+    with pq.ParquetWriter(path, pa.schema([("timestamp", UTC_TIMESTAMP)])):
+        pass
+
+
+_DAY = datetime(2017, 8, 17, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("write", "message"),
+    [
+        (_write_table(close=[1.0]), "one timestamp column"),
+        (
+            _write_table(timestamp=pa.array([_DAY], pa.timestamp("ns"))),
+            "timestamps must use UTC",
+        ),
+        (
+            _write_table(
+                timestamp=pa.array([_DAY], pa.timestamp("ns", "Asia/Shanghai"))
+            ),
+            "timestamps must use UTC",
+        ),
+        (
+            _write_table(timestamp=["2017-08-17"]),
+            "timestamps must use UTC",
+        ),
+        (_write_without_row_groups, "no row groups"),
+        (
+            _write_table(timestamp=pa.array([_DAY, None], UTC_TIMESTAMP)),
+            "timestamp statistics",
+        ),
+        (
+            _write_table(timestamp=pa.array([None, None], UTC_TIMESTAMP)),
+            "timestamp statistics",
+        ),
+    ],
+    ids=[
+        "no-timestamp",
+        "naive",
+        "other-zone",
+        "text",
+        "no-row-groups",
+        "null-timestamp",
+        "all-null",
+    ],
+)
+def test_snapshot_rejects_unusable_parquet_footers(
+    tmp_path, write, message
+) -> None:
+    snapshot, manifest_path = _register_parquet(tmp_path, write)
+
+    with pytest.raises(ValueError, match=message):
+        load_snapshot(
+            snapshot,
+            manifest_path,
+            DataWindow("prototype", date(2017, 8, 20)),
+            start=date(2017, 8, 17),
+            end=date(2017, 8, 18),
+        )
+
+
+@pytest.mark.parametrize(
+    ("edit", "message"),
+    [
+        (
+            lambda entry: entry["row_counts"].update({"BTC/USDT": 99}),
+            "row counts do not match manifest",
+        ),
+        (
+            lambda entry: entry["date_range"].update({"start": "2017-08-18"}),
+            "date range does not match manifest",
+        ),
+        (
+            lambda entry: entry["date_range"].update({"end": "2017-08-18"}),
+            "date range does not match manifest",
+        ),
+    ],
+    ids=["row-counts", "range-start", "range-end"],
+)
+def test_snapshot_rows_and_footer_must_match_the_manifest(
+    tmp_path, edit, message
+) -> None:
+    snapshot = write_snapshot(_sample_data(), tmp_path, date(2026, 11, 13))
+    manifest_path = tmp_path / MANIFEST_NAME
+    # The Parquet file is untouched, so its hash still matches.
+    _edit_manifest(manifest_path, edit)
+
+    with pytest.raises(ValueError, match=message):
+        load_snapshot(
+            snapshot,
+            manifest_path,
+            DataWindow("prototype", date(2017, 8, 20)),
+            start=date(2017, 8, 17),
+            end=date(2017, 8, 20),
+        )
+
+
+def test_loaded_rows_are_checked_against_the_footer_and_the_guard(
+    tmp_path,
+) -> None:
+    data = _sample_data()
+    entry = {"row_counts": {"BTC/USDT": 3, "ETH/USDT": 3}}
+    footer = {"start": "2017-08-17", "end": "2017-08-19"}
+    path = tmp_path / "x.parquet"
+    allowed = DataWindow("prototype", date(2017, 8, 20))
+
+    snapshot_module._validate_loaded_snapshot(
+        data, entry, path, footer, allowed
+    )
+    with pytest.raises(ValueError, match="date range does not match"):
+        snapshot_module._validate_loaded_snapshot(
+            data, entry, path, {**footer, "end": "2017-08-18"}, allowed
+        )
+    # A footer that understates the rows cannot hide a test-block row.
+    with pytest.raises(ValueError, match="test boundary"):
+        snapshot_module._validate_loaded_snapshot(
+            data,
+            entry,
+            path,
+            footer,
+            DataWindow("prototype", date(2017, 8, 19)),
+        )
+
+
+@pytest.mark.parametrize("failing_step", ["hash", "manifest"])
+def test_failed_snapshot_write_leaves_no_file_and_keeps_the_manifest(
+    tmp_path, monkeypatch, failing_step
+) -> None:
+    data = _sample_data()
+    first = write_snapshot(data, tmp_path, date(2026, 11, 13))
+    manifest_path = tmp_path / MANIFEST_NAME
+    manifest_before = manifest_path.read_bytes()
+
+    def fail(*args, **kwargs):
+        raise OSError("disk full")
+
+    # "hash" fails before the file is in place, "manifest" after it is.
+    target = "sha256_file" if failing_step == "hash" else "_atomic_json_write"
+    monkeypatch.setattr(snapshot_module, target, fail)
+
+    with pytest.raises(OSError, match="disk full"):
+        write_snapshot(data, tmp_path, date(2026, 11, 13), revision=2)
+
+    assert manifest_path.read_bytes() == manifest_before
+    assert _files_besides_lock(tmp_path) == {first.name, MANIFEST_NAME}
+
+
+def test_failed_manifest_write_keeps_the_previous_manifest(tmp_path) -> None:
+    manifest_path = tmp_path / MANIFEST_NAME
+    manifest_path.write_text('{"snapshots": []}', encoding="utf-8")
+
+    with pytest.raises(TypeError):
+        snapshot_module._atomic_json_write(manifest_path, {"bad": object()})
+
+    assert manifest_path.read_text(encoding="utf-8") == '{"snapshots": []}'
+    assert _files_besides_lock(tmp_path) == {MANIFEST_NAME}
+
+
+def test_sha256_file_hashes_files_larger_than_one_chunk(tmp_path) -> None:
+    content = b"frozen" * 400_000
+    path = tmp_path / "large.bin"
+    path.write_bytes(content)
+
+    assert sha256_file(path) == hashlib.sha256(content).hexdigest()
 
 
 def test_committed_snapshot_files_match_manifest() -> None:

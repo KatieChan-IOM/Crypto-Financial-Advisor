@@ -1,4 +1,10 @@
-"""Compare the scratch PPO with SB3 on synthetic signal and noise markets."""
+"""Compare the scratch PPO with SB3 on synthetic signal and noise markets.
+
+Both learners train from the same seed on the same synthetic data, then are
+scored in and out of sample. The agreement criterion is fixed in advance (see
+the report's ``agreement_criterion``). It is a correctness check on SB3 only;
+SB3 stays the sole source of reported results, and nothing here is a trial.
+"""
 
 from __future__ import annotations
 
@@ -32,6 +38,7 @@ SEEDS = (7, 8, 9)
 TIMESTEPS = 10_000
 OOS_SEGMENTS = 3
 SCENARIOS = (("planted_signal", 0.3), ("pure_noise", 0.0))
+# Predeclared tolerance on Sharpe ratios (and noise gaps) for agreement.
 SHARPE_TOLERANCE = 0.5
 SyntheticSegment = tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, FoldScaler]
 Evaluation = Callable[
@@ -41,6 +48,13 @@ Evaluation = Callable[
 
 
 def main() -> None:
+    """Run every scenario and seed, then print or save the JSON report.
+
+    The report holds each pair's metrics, the per-scenario medians, whether
+    the predeclared agreement criterion holds and whether the two learners
+    produced identical results (``implementation_matches_sb3``). A relative
+    ``--output`` is resolved against the repository root.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
@@ -105,6 +119,7 @@ def _run_pair(
     signal: float,
     seed: int,
 ) -> dict[str, object]:
+    """Train and evaluate SB3 and the scratch PPO on one synthetic market."""
     training_market, _, training_features, scaler = make_segment(
         TRAIN_DAYS, 100 + seed, signal
     )
@@ -150,6 +165,8 @@ def _train_sb3(
     market: pd.DataFrame,
     seed: int,
 ) -> ActionPolicy:
+    """Train the SB3 PPO model built from the shared config."""
+    # Both learners start from the same global RNG state.
     seed_everything(seed)
     vector_env = DummyVecEnv(
         [
@@ -173,6 +190,7 @@ def _train_scratch(
     market: pd.DataFrame,
     seed: int,
 ) -> ActionPolicy:
+    """Train the scratch PPO on environments identical to SB3's."""
     seed_everything(seed)
     environments = [
         CryptoAllocEnv.from_config(config, features, market, random_start=True)
@@ -201,6 +219,13 @@ def _evaluate_run(
     oos_segments: list[SyntheticSegment],
     evaluate: Evaluation,
 ) -> dict[str, object]:
+    """Score a trained model in sample and on held-out synthetic segments.
+
+    ``median_train_minus_oos_gap`` is the in-sample Sharpe less the median
+    out-of-sample Sharpe, the overfitting measure used for pure noise. Sharpe
+    ratios that are undefined (``None``) are skipped, and the median and gap
+    are ``None`` if nothing remains.
+    """
     in_sample = evaluate(model, config, training_features, training_market)
     oos_results = [
         evaluate(model, config, features, market)
@@ -230,6 +255,11 @@ def _evaluate_run(
 def _summarize(
     runs: list[dict[str, object]],
 ) -> dict[str, dict[str, dict[str, float | None]]]:
+    """Take each learner's median over seeds, per scenario.
+
+    Undefined (``None``) medians and gaps are left out of the median, which
+    is ``None`` if no seed defines one.
+    """
     summary = {}
     for scenario, _ in SCENARIOS:
         summary[scenario] = {}
@@ -260,6 +290,14 @@ def _summarize(
 def _check_agreement(
     summary: dict[str, dict[str, dict[str, float | None]]],
 ) -> dict[str, bool]:
+    """Apply the predeclared agreement criterion to the summary medians.
+
+    Planted signal: both learners' median out-of-sample Sharpe is positive
+    and the two differ by at most ``SHARPE_TOLERANCE``. Pure noise: each
+    median is within ``SHARPE_TOLERANCE`` of zero and the two train-minus-OOS
+    gaps differ by at most ``SHARPE_TOLERANCE``. All bounds are inclusive, and
+    an undefined statistic (``None``) fails its scenario.
+    """
     signal = summary["planted_signal"]
     signal_sb3 = signal["sb3"]["median_oos_sharpe"]
     signal_scratch = signal["scratch"]["median_oos_sharpe"]
@@ -293,6 +331,11 @@ def _check_agreement(
 
 
 def _matches_sb3(runs: list[dict[str, object]]) -> bool:
+    """Whether the scratch PPO's results equal SB3's for every run.
+
+    Exact equality, because the scratch PPO is built to reproduce SB3; unlike
+    the agreement criterion this detects any numerical drift.
+    """
     return all(run["sb3"] == run["scratch"] for run in runs)
 
 

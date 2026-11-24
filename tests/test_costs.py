@@ -45,8 +45,8 @@ def test_spread_at_t_ignores_later_bars():
 def _scalar_reference(highs, lows, window):
     """Corwin-Schultz (2012) written with plain ``math``, one day at a time.
 
-    Equations 7, 9, 10 and 14 of the paper, kept deliberately independent of
-    the vectorised pandas implementation under test.
+    The paper's beta, gamma, alpha and spread formulas, kept deliberately
+    independent of the vectorised pandas implementation under test.
     """
     k = 3 - 2 * math.sqrt(2)
     daily = []
@@ -86,6 +86,31 @@ def test_spread_rejects_inverted_bars():
 
     with pytest.raises(ValueError, match="high >= low"):
         corwin_schultz_spread(high, low)
+
+
+def test_spread_rejects_non_positive_lows():
+    high, low = _bars([102, 102], [100, 0])
+
+    with pytest.raises(ValueError, match="positive"):
+        corwin_schultz_spread(high, low)
+
+
+@pytest.mark.parametrize("window", [0, -1, 2.0, True, "3"])
+def test_spread_rejects_invalid_windows(window):
+    high, low = _bars([102] * 4, [100] * 4)
+
+    with pytest.raises(ValueError, match="window must be a positive integer"):
+        corwin_schultz_spread(high, low, window)
+
+
+def test_missing_bars_give_undefined_not_zero_estimates():
+    # A NaN bar must stay NaN for every window containing it; flooring it to
+    # zero would make the slippage look free.
+    high, low = _bars([102, 102, np.nan, 102, 102, 102], [100] * 6)
+
+    spread = corwin_schultz_spread(high, low, window=1)
+
+    assert spread.isna().tolist() == [True, False, True, True, False, False]
 
 
 def _random_bars(days: int = 300):
@@ -167,14 +192,28 @@ def test_no_trade_costs_nothing():
     assert costs.total == 0.0
 
 
+def test_weights_summing_to_one_up_to_float_noise_are_accepted():
+    costs = compute_costs([0.5, 0.5 + 1e-12], [0.0, 0.0], 0.001)
+
+    assert costs.turnover == pytest.approx(1.0)
+
+
 @pytest.mark.parametrize(
     ("old", "new", "fee", "spreads", "message"),
     [
         ([-0.1, 0.5], [0.5, 0.5], 0.001, None, "non-negative"),
+        ([np.nan, 0.5], [0.5, 0.5], 0.001, None, "finite"),
+        ([0.5, 0.5], [np.inf, 0.0], 0.001, None, "finite"),
         ([0.6, 0.5], [0.5, 0.5], 0.001, None, "at most 1"),
+        ([0.5, 0.5], [0.6, 0.5], 0.001, None, "at most 1"),
         ([0.5], [0.5, 0.5], 0.001, None, "same length"),
+        ([[0.5, 0.5]], [[0.5, 0.5]], 0.001, None, "1D"),
         ([0.5, 0.5], [0.5, 0.5], 1.0, None, "fee_rate"),
+        ([0.5, 0.5], [0.5, 0.5], -0.001, None, "fee_rate"),
+        ([0.5, 0.5], [0.5, 0.5], np.nan, None, "fee_rate"),
+        ([0.5, 0.5], [0.5, 0.5], True, None, "fee_rate"),
         ([0.5, 0.5], [0.5, 0.5], 0.001, [-0.1, 0.0], "half_spreads"),
+        ([0.5, 0.5], [0.5, 0.5], 0.001, [np.nan, 0.0], "half_spreads"),
         ([0.5, 0.5], [0.5, 0.5], 0.001, [0.0], "half_spreads"),
     ],
 )

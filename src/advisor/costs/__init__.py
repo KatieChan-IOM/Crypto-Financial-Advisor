@@ -1,4 +1,4 @@
-"""Shared trading cost models."""
+"""Shared trading cost models: fee plus half-spread slippage."""
 
 from advisor.costs.models import (
     TradeCosts,

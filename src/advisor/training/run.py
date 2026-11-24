@@ -1,4 +1,10 @@
-"""Run configured PPO experiments and write their artefacts and ledger rows."""
+"""Run configured PPO experiments and write their artefacts and ledger rows.
+
+Each seed trains one Stable-Baselines3 PPO model on the fold-1 training
+window, scores it on the validation window beside the baselines and appends a
+trial to the ledger, including runs that crash or abort. Fold-1 validation is
+descriptive only: it must not rank seeds or select checkpoints.
+"""
 
 from __future__ import annotations
 
@@ -39,13 +45,22 @@ from advisor.training.summary import (
     summarize_runs,
 )
 
+# Repository root, derived from this file's location. That is only correct
+# for an editable install of a source checkout (``pip install -e .``); from a
+# regular install ``parents[3]`` points into site-packages, so config, data,
+# ledger and artefact paths would all be wrong.
 ROOT = Path(__file__).resolve().parents[3]
-VALIDATION_FREQUENCY = 5_000
+VALIDATION_FREQUENCY = 5_000  # environment steps between validations
 DEFAULT_SEED_COUNT = 3
 
 
 class _RunProgress:
-    """What a run has achieved so far, for its ledger row if it stops early."""
+    """What a run has achieved so far, for its ledger row if it stops early.
+
+    ``trained_timesteps`` is only set once ``learn`` returns, so a run that
+    fails inside training records no timesteps, but ``checkpoint`` still
+    reports the latest checkpoint the callback saved before the failure.
+    """
 
     def __init__(self) -> None:
         self.trained_timesteps = 0
@@ -66,6 +81,13 @@ class _RunProgress:
 def _build_environments(
     config: ExperimentConfig, data: TrainingData
 ) -> Iterator[tuple[DummyVecEnv, CryptoAllocEnv]]:
+    """Yield the training vector environment and the validation environment.
+
+    A context manager so both are closed however the run ends, including when
+    building the second one fails after the first exists. Training episodes
+    start at random rows; the validation episode is the whole validation
+    slice from its first row (``len(features) - 1`` steps).
+    """
     with ExitStack() as stack:
         training_env = DummyVecEnv(
             [
@@ -95,7 +117,12 @@ def _build_environments(
 def evaluate_baselines(
     config: ExperimentConfig, data: TrainingData
 ) -> dict[str, PerformanceMetrics]:
-    """Evaluate baselines on the policy's exact validation dates."""
+    """Evaluate baselines on the policy's exact validation dates.
+
+    Returns metrics for ``buy_and_hold_btc`` and ``equal_weight_btc_eth``,
+    traded with the config's fee and slippage model and decided on the same
+    days as the policy, so the comparison covers the same returns.
+    """
     dates = pd.DatetimeIndex(data.validation_features.index)
     results = {
         "buy_and_hold_btc": buy_and_hold_btc(
@@ -132,6 +159,13 @@ def _run_diagnostics(
     baselines: dict[str, PerformanceMetrics],
     validation_days: int,
 ) -> dict[str, object]:
+    """Add validation turnover comparisons to the training diagnostics.
+
+    Metrics hold turnover summed over the validation days, so dividing by
+    ``validation_days`` gives the average fraction of equity traded per day.
+    The policy-to-equal-weight ratio flags a policy that churns far more than
+    a monthly rebalance; it is ``None`` if the baseline never trades.
+    """
     policy_turnover_per_day = policy.turnover / validation_days
     equal_weight_turnover_per_day = (
         baselines["equal_weight_btc_eth"].turnover / validation_days
@@ -151,6 +185,13 @@ def _run_diagnostics(
 def _save_config(
     config_path: Path, config: ExperimentConfig, destination: Path
 ) -> None:
+    """Copy the config YAML to ``destination`` with this run's seed.
+
+    The file is re-read rather than dumped from ``config`` so every other
+    field stays as written; only ``seed`` is replaced, which makes the saved
+    copy hash to ``config.config_hash`` and lets the run be reproduced from
+    the model directory alone.
+    """
     raw = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     raw["seed"] = config.seed
     destination.write_text(
@@ -165,6 +206,14 @@ def _execute_seed(
     run_id: str,
     progress: _RunProgress,
 ) -> tuple[RunResult, PerformanceMetrics]:
+    """Train one seed and write its model, scaler, config and metrics.
+
+    Artefacts go under ``models/prototype/<run_id>`` and TensorBoard events
+    under ``runs/prototype/<run_id>`` in ``artifact_root``. The snapshot is
+    read from ``artifact_root/data/snapshots``. ``progress`` is updated as the
+    run advances so the caller can still record a partial run. Returns the
+    result and the final policy's validation metrics.
+    """
     model_dir = artifact_root / "models" / "prototype" / run_id
     tensorboard_dir = artifact_root / "runs" / "prototype" / run_id
     checkpoint_dir = model_dir / "checkpoints"
@@ -172,6 +221,8 @@ def _execute_seed(
     model_dir.mkdir(parents=True)
     tensorboard_dir.mkdir(parents=True)
     _save_config(config_path, config, model_dir / "config.yaml")
+    # The scaler is fitted on the training window only; it is saved next to
+    # the model because the policy is meaningless without it.
     data.scaler.save(model_dir / "scaler.json")
 
     with _build_environments(config, data) as (
@@ -183,10 +234,10 @@ def _execute_seed(
             checkpoint_dir,
             validation_frequency=VALIDATION_FREQUENCY,
             checkpoint_milestones=config.checkpoint_milestones,
-            n_envs=config.ppo.n_envs,
-            n_steps=config.ppo.n_steps,
         )
         progress.callback = callback
+        # One thread keeps CPU results identical across machines: parallel
+        # reductions can change the order of floating-point sums.
         torch.set_num_threads(1)
         seed_everything(config.seed)
         model = build_ppo(
@@ -207,6 +258,9 @@ def _execute_seed(
             baseline_metrics,
             validation_days,
         )
+        # The checkpoint is the requested milestone of the last one saved, not
+        # the trained step count. Only without milestones is the final policy
+        # (saved at the trained step) the sole artefact to point at.
         checkpoint = max(
             callback.saved_milestones, default=progress.trained_timesteps
         )
@@ -242,6 +296,11 @@ def _append_trial(
     error: str = "",
     metrics: PerformanceMetrics | None = None,
 ) -> None:
+    """Append one ledger row for a run, whatever its outcome.
+
+    Metrics are only known for a completed run, so crashed and aborted rows
+    leave them empty. ``timesteps`` is empty until training has finished.
+    """
     metric_fields = asdict(metrics) if metrics is not None else {}
     ledger.append(
         TrialRecord(
@@ -271,6 +330,22 @@ def run_seed(
     ledger: TrialLedger,
     artifact_root: Path = ROOT,
 ) -> RunResult:
+    """Train and evaluate one seed, appending exactly one trial to the ledger.
+
+    ``config_path`` is the YAML ``config`` came from; a copy with this seed is
+    saved beside the model. Artefacts and the snapshot are read and written
+    under ``artifact_root``. Every attempt counts towards the deflated-Sharpe
+    trial count, so the ledger row is always written: ``ok`` on success,
+    ``crashed`` when an ``Exception`` escapes, and ``aborted`` for any other
+    exit such as ``KeyboardInterrupt`` or ``SystemExit``. A crashed or aborted
+    row keeps the latest checkpoint saved before the stop. The original
+    exception is always re-raised.
+
+    The append, and the ledger backup before it, can itself fail. That error
+    then propagates instead of the run's own, which stays attached as its
+    ``__context__``. This is deliberate: a trial must never go unrecorded
+    silently, even at the cost of hiding the original failure in the summary.
+    """
     run_id = uuid4().hex
     progress = _RunProgress()
     # Leaving the run any way other than returning or raising an Exception
@@ -295,6 +370,8 @@ def run_seed(
         error = f"{type(exc).__name__}: {exc}"
         raise
     finally:
+        # Written here, not after the try, so that no way of leaving the run
+        # can skip the record.
         _append_trial(
             ledger,
             config,
@@ -309,8 +386,25 @@ def run_seed(
 
 
 def run_seeds(config_path: Path, seeds: list[int]) -> Path:
+    """Run every seed from one config and write a cross-seed summary.
+
+    Returns the path of ``models/prototype/summary_<uuid>.json`` under
+    ``ROOT``. A seed that raises an ``Exception`` is recorded as a failure and
+    the remaining seeds still run; once the summary is written a
+    ``RuntimeError`` reports the failures. ``KeyboardInterrupt`` stops at
+    once and writes no summary, though finished seeds keep their artefacts
+    and ledger rows. The summary is descriptive only: its baselines come from
+    the first successful run (they do not depend on the seed).
+
+    The commit and dirty flag are read once, before the first seed, so every
+    run of a batch shares them. Raises ``subprocess.CalledProcessError`` if
+    ``ROOT`` is not a git repository with a commit.
+    """
     base_config = load_config(config_path)
     git_commit = git_revision(ROOT)
+    # ledger.csv is git-ignored on purpose, so each append first snapshots the
+    # previous file outside the repository; wiping or re-cloning the repo then
+    # cannot lose trial history.
     ledger = TrialLedger(
         ROOT / "ledger.csv", backup_dir=default_ledger_backup_dir()
     )
@@ -319,7 +413,9 @@ def run_seeds(config_path: Path, seeds: list[int]) -> Path:
     for seed in seeds:
         config = replace(base_config, seed=seed)
         try:
-            result = run_seed(config, config_path, git_commit, ledger)
+            result = run_seed(
+                config, config_path, git_commit, ledger, artifact_root=ROOT
+            )
         except KeyboardInterrupt:
             raise
         except Exception as exc:
@@ -371,12 +467,17 @@ def run_seeds(config_path: Path, seeds: list[int]) -> Path:
 
 
 def main() -> None:
+    """Parse the command line and run the configured seeds."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--config",
         required=True,
         type=Path,
-        help="experiment YAML, for example configs/proto.yaml",
+        help=(
+            "experiment YAML, for example configs/proto.yaml; a relative "
+            "path is resolved against the repository root, not the current "
+            "directory"
+        ),
     )
     parser.add_argument(
         "--seeds",
@@ -389,6 +490,7 @@ def main() -> None:
     if not config_path.is_absolute():
         config_path = ROOT / config_path
     config = load_config(config_path)
+    # The modulo keeps the defaults valid when the config seed is the maximum.
     seeds = (
         args.seeds
         if args.seeds is not None

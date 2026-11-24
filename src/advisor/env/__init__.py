@@ -1,4 +1,8 @@
-"""Gymnasium trading environments."""
+"""Gymnasium trading environments.
+
+``execute_trade_step`` lives in ``advisor.execution`` and is re-exported here
+because the environment is built on it.
+"""
 
 from advisor.env.crypto_alloc import (
     ACTION_COUNT,

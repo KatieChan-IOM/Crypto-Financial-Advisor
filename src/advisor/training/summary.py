@@ -10,11 +10,31 @@ import numpy as np
 
 from advisor.eval import PerformanceMetrics
 
+# Same tuple as ``advisor.ledger.METRIC_FIELDS``; a test keeps them in step.
 METRIC_FIELDS = tuple(field.name for field in fields(PerformanceMetrics))
 
 
 @dataclass(frozen=True)
 class RunResult:
+    """Outcome of one successful seed run, as written to ``metrics.json``.
+
+    ``run_id`` is the 32-character hex UUID that also names the artefact
+    directories and the ledger row. ``trained_timesteps`` counts the steps
+    actually trained, a whole number of rollouts and so possibly above the
+    configured total. ``checkpoint`` is the requested milestone of the last
+    checkpoint saved (the trained steps if the config has no milestones).
+    ``validation_days`` is the number of validation steps, one fewer than the
+    validation feature rows. ``policy`` holds the final policy's validation
+    metrics and ``baselines`` the baselines' metrics on the same dates; both
+    are descriptive only. ``diagnostics`` has the training keys of
+    ``PPOTrainingCallback.diagnostics`` plus ``validation_turnover_per_day``,
+    ``equal_weight_turnover_per_day`` (total turnover over the validation
+    days, as a fraction of equity per day) and
+    ``validation_turnover_vs_equal_weight`` (their ratio, ``None`` if the
+    equal-weight baseline never trades). ``model_dir`` and ``tensorboard_dir``
+    are the artefact paths.
+    """
+
     run_id: str
     seed: int
     config_hash: str
@@ -31,7 +51,13 @@ class RunResult:
 def summarize_runs(
     runs: list[RunResult],
 ) -> dict[str, dict[str, float | None]]:
-    """Summarise every policy metric by median and interquartile range."""
+    """Summarise every policy metric by median and interquartile range.
+
+    Each metric maps to ``median``, ``q25``, ``q75`` and ``iqr`` across the
+    runs (linear-interpolated percentiles). Runs where the metric is
+    undefined (``None``, such as a Sharpe ratio without variance) are left
+    out for that metric; if no run defines it, all four values are ``None``.
+    """
     summary: dict[str, dict[str, float | None]] = {}
     for metric in METRIC_FIELDS:
         values = [
@@ -62,6 +88,12 @@ def print_summary(
     summary: dict[str, dict[str, float | None]],
     summary_path: Path,
 ) -> None:
+    """Print the per-run table, baselines, cross-seed summary and diagnostics.
+
+    Baseline rows come from the first run: they depend on the validation
+    dates only, not on the seed. Each run's ``diagnostics`` must have the
+    ``PPOTrainingCallback.diagnostics`` keys.
+    """
     print(
         "Fold-1 validation only: descriptive, not for ranking or "
         "checkpoint selection (Sharpe SE about 2)."
@@ -94,6 +126,7 @@ def print_summary(
 
 
 def print_metrics(name: str, metrics: PerformanceMetrics) -> None:
+    """Print one table row: ``name`` and every metric, right-aligned."""
     values = [
         format_metric(getattr(metrics, field)) for field in METRIC_FIELDS
     ]
@@ -101,4 +134,5 @@ def print_metrics(name: str, metrics: PerformanceMetrics) -> None:
 
 
 def format_metric(value: float | None) -> str:
+    """Format a metric to four decimals, or ``n/a`` when it is undefined."""
     return "n/a" if value is None else f"{value:.4f}"

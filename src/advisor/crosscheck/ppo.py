@@ -1,4 +1,16 @@
-"""A small PPO implementation for the synthetic SB3 cross-check."""
+"""A small PPO implementation for the synthetic SB3 cross-check.
+
+This scratch PPO exists only to check that Stable-Baselines3 behaves as PPO
+should; every reported result still comes from SB3. It reproduces SB3's
+``MlpPolicy`` PPO for a discrete action space on CPU: separate 64-64 tanh
+networks for the policy and the value, orthogonal initialisation, Adam with
+``eps=1e-5``, gradient-norm clipping, GAE, per-minibatch advantage
+normalisation and no value clipping or learning-rate schedule. Given the same
+seed it follows SB3's random streams, so one rollout update matches SB3's.
+
+Do not change the numerical details to improve them; their purpose is to stay
+identical to SB3.
+"""
 
 from __future__ import annotations
 
@@ -15,6 +27,7 @@ from torch.distributions import Categorical
 from advisor._validation import validate_seed
 from advisor.config import PPOConfig
 
+# SB3's defaults for the settings that are not part of ``PPOConfig``.
 GAE_LAMBDA = 0.95
 VALUE_COEFFICIENT = 0.5
 MAX_GRADIENT_NORM = 0.5
@@ -24,6 +37,16 @@ HIDDEN_SIZES = (64, 64)
 
 @dataclass(frozen=True)
 class Rollout:
+    """One batch of experience collected from several environments.
+
+    Every array is time-major with shape ``(n_steps, n_envs)``; observations
+    add a trailing feature axis. ``values`` are the critic's estimates for
+    ``observations`` when the actions were chosen. ``next_values`` are its
+    estimates for the observation each step led to, taken *before* any reset,
+    so a time-limit truncation can bootstrap from the state it reached.
+    ``terminated`` and ``truncated`` flag the end of an episode on that step.
+    """
+
     observations: np.ndarray
     actions: np.ndarray
     old_log_probabilities: np.ndarray
@@ -43,7 +66,18 @@ def compute_gae(
     gamma: float,
     gae_lambda: float = GAE_LAMBDA,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Return GAE advantages and targets, bootstrapping truncations."""
+    """Return GAE advantages and targets, bootstrapping truncations.
+
+    Inputs share one shape with time on the first axis. A step's TD error
+    bootstraps from ``next_values`` unless the episode terminated; the
+    advantage trace is cut after any episode end, because the next row then
+    belongs to a fresh episode. A truncation (time limit) still bootstraps,
+    since the state it reached is not a real end. Returns the advantages and
+    the value targets (``advantages + values``).
+
+    Raises ``ValueError`` for mismatched shapes, non-finite values, or
+    ``gamma`` or ``gae_lambda`` outside ``[0, 1]``.
+    """
     rewards = np.asarray(rewards, dtype=np.float64)
     values = np.asarray(values, dtype=np.float64)
     next_values = np.asarray(next_values, dtype=np.float64)
@@ -89,6 +123,12 @@ def compute_gae(
 
 
 def _flatten_env_major(values: np.ndarray) -> np.ndarray:
+    """Flatten ``(steps, envs, ...)`` to environment-major rows.
+
+    SB3 stores a rollout in this order (one environment's steps after
+    another), and its minibatch permutation indexes the flattened data, so
+    the order must match for the same seed to pick the same minibatches.
+    """
     if values.ndim < 2:
         raise ValueError("rollout arrays must have time and environment axes")
     return np.swapaxes(values, 0, 1).reshape((-1, *values.shape[2:]))
@@ -100,7 +140,14 @@ def clipped_policy_loss(
     advantages: torch.Tensor,
     clip_range: float,
 ) -> torch.Tensor:
-    """Compute PPO's clipped surrogate policy loss."""
+    """Compute PPO's clipped surrogate policy loss.
+
+    Returns the negated mean of ``min(ratio * A, clip(ratio) * A)``, where the
+    ratio is ``exp(new - old)``, so minimising it maximises the objective.
+
+    Raises ``ValueError`` if the three tensors differ in shape or
+    ``clip_range`` is not positive and finite.
+    """
     if (
         new_log_probabilities.shape != old_log_probabilities.shape
         or new_log_probabilities.shape != advantages.shape
@@ -115,6 +162,13 @@ def clipped_policy_loss(
 
 
 class _ActorCritic(nn.Module):
+    """Separate policy and value MLPs, laid out like SB3's ``MlpPolicy``.
+
+    Only the hidden width of 64 is supported (``HIDDEN_SIZES``). Orthogonal
+    initialisation uses SB3's gains: ``sqrt(2)`` for hidden layers, 0.01 for
+    the action head (a near-uniform initial policy) and 1 for the value head.
+    """
+
     def __init__(self, observation_size: int, action_count: int) -> None:
         super().__init__()
         self.policy_net = nn.Sequential(
@@ -138,18 +192,21 @@ class _ActorCritic(nn.Module):
 
     @staticmethod
     def _initialise_hidden(network: nn.Sequential) -> None:
+        """Initialise every linear layer of a hidden network."""
         for layer in network:
             if isinstance(layer, nn.Linear):
                 _ActorCritic._initialise_output(layer, math.sqrt(2.0))
 
     @staticmethod
     def _initialise_output(layer: nn.Linear, gain: float) -> None:
+        """Orthogonal weights with ``gain`` and zero bias."""
         nn.init.orthogonal_(layer.weight, gain=gain)
         nn.init.zeros_(layer.bias)
 
     def forward(
         self, observations: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return action logits and state values, one per observation."""
         return (
             self.action_net(self.policy_net(observations)),
             self.value_head(self.value_net(observations)).squeeze(-1),
@@ -157,7 +214,19 @@ class _ActorCritic(nn.Module):
 
 
 class PPOAgent:
-    """Minimal CPU PPO trainer used only for the synthetic cross-check."""
+    """Minimal CPU PPO trainer used only for the synthetic cross-check.
+
+    The network is the fixed ``HIDDEN_SIZES`` MLP pair; ``config`` supplies
+    the learning rate, rollout and minibatch sizes, epochs, ``gamma`` and clip
+    range, and ``ent_coef`` is passed separately (callers use
+    ``config.ent_coef``). ``seed`` fixes the weight initialisation, the
+    action sampling and the minibatch order. Each of those has its own random
+    generator, so none of them touches the global torch or NumPy state, and
+    they follow the streams SB3 draws from when it is seeded identically.
+
+    Raises ``ValueError`` for invalid sizes, ``ent_coef`` or ``seed``, or a
+    ``net_arch`` other than ``HIDDEN_SIZES``.
+    """
 
     def __init__(
         self,
@@ -184,6 +253,10 @@ class PPOAgent:
         self.seed = seed
         self._batch_rng = np.random.RandomState(seed)
 
+        # Initialise the weights inside a forked RNG so the global generator is
+        # left alone, then start action sampling from the state right after
+        # the initialisation: that is where SB3's global generator is when it
+        # starts sampling, so both draw the same numbers.
         with torch.random.fork_rng(devices=[]):
             torch.manual_seed(seed)
             self.policy = _ActorCritic(observation_size, action_count)
@@ -200,6 +273,13 @@ class PPOAgent:
     def act(
         self, observations: np.ndarray, *, deterministic: bool
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Choose actions for a batch of observations.
+
+        Returns the actions, their log-probabilities and the state values.
+        ``deterministic`` takes the most likely action and leaves the
+        sampling generator untouched; otherwise actions are sampled.
+        Raises ``ValueError`` for non-finite or wrongly sized observations.
+        """
         tensor = self._observation_tensor(observations)
         with torch.inference_mode():
             logits, values = self.policy(tensor)
@@ -222,6 +302,11 @@ class PPOAgent:
     def predict(
         self, observation: np.ndarray, deterministic: bool = False
     ) -> tuple[np.int64, None]:
+        """Choose one action, with SB3's ``predict`` signature.
+
+        Lets evaluation code treat this agent like an SB3 model; the second
+        return value (SB3's recurrent state) is always ``None``.
+        """
         actions, _, _ = self.act(
             np.asarray(observation).reshape(1, -1),
             deterministic=deterministic,
@@ -229,6 +314,7 @@ class PPOAgent:
         return np.int64(actions[0]), None
 
     def value(self, observations: np.ndarray) -> np.ndarray:
+        """Return the critic's value for each observation."""
         tensor = self._observation_tensor(observations)
         with torch.inference_mode():
             _, values = self.policy(tensor)
@@ -239,7 +325,15 @@ class PPOAgent:
         environments: Sequence[gym.Env[np.ndarray, np.int64]],
         total_timesteps: int,
     ) -> int:
-        """Train full PPO rollouts until the requested step budget is met."""
+        """Train full PPO rollouts until the requested step budget is met.
+
+        Returns the steps trained, a whole number of rollouts of
+        ``n_steps * n_envs``, so it can exceed ``total_timesteps`` exactly as
+        in SB3. Environment ``i`` is seeded with ``seed + i``, as SB3's
+        ``DummyVecEnv`` does, and is reset without a seed after each episode.
+        Raises ``ValueError`` unless there are ``config.n_envs`` environments
+        and ``total_timesteps`` is a positive integer.
+        """
         if not environments:
             raise ValueError("at least one environment is required")
         if len(environments) != self.config.n_envs:
@@ -265,7 +359,14 @@ class PPOAgent:
         return self.num_timesteps
 
     def update(self, rollout: Rollout) -> dict[str, float]:
-        """Apply configured PPO epochs to one fixed rollout."""
+        """Apply configured PPO epochs to one fixed rollout.
+
+        Returns the means over all minibatches of ``policy_loss``,
+        ``value_loss``, ``entropy`` and ``clip_fraction`` (the share of
+        samples whose probability ratio left the clip range). Raises
+        ``ValueError`` if the rollout arrays are not
+        ``(steps, envs[, observation])`` shaped consistently.
+        """
         observations = np.asarray(rollout.observations, dtype=np.float32)
         if observations.ndim != 3 or observations.shape[2] != (
             self.observation_size
@@ -334,6 +435,7 @@ class PPOAgent:
                     indices
                 ]
                 batch_advantages = flattened_advantages[indices]
+                # Normalised per minibatch, not per rollout, as SB3 does.
                 if batch_advantages.numel() > 1:
                     batch_advantages = (
                         batch_advantages - batch_advantages.mean()
@@ -366,6 +468,7 @@ class PPOAgent:
                 )
                 self.optimizer.step()
 
+                # Diagnostic only: the ratio of this minibatch before the step.
                 ratio = torch.exp(
                     new_log_probabilities - batch_old_log_probabilities
                 )
@@ -388,6 +491,12 @@ class PPOAgent:
         environments: Sequence[gym.Env[np.ndarray, np.int64]],
         observations: list[np.ndarray],
     ) -> tuple[Rollout, list[np.ndarray]]:
+        """Step every environment ``n_steps`` times with the current policy.
+
+        Returns the rollout and the observations to continue from. The value
+        of each step's successor is taken before an episode-ending
+        environment is reset, so truncations can bootstrap from it.
+        """
         rollout_observations = []
         rollout_actions = []
         old_log_probabilities = []
@@ -446,6 +555,7 @@ class PPOAgent:
         )
 
     def _observation_tensor(self, observations: np.ndarray) -> torch.Tensor:
+        """Validate a batch of observations and convert it to float32."""
         values = np.asarray(observations, dtype=np.float32)
         if (
             values.ndim != 2

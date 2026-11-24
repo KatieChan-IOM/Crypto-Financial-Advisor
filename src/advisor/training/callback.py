@@ -1,4 +1,9 @@
-"""TensorBoard diagnostics and rollout-aligned validation/checkpoints."""
+"""SB3 callback for diagnostics, validation and checkpoints.
+
+Everything is aligned to rollout boundaries so that each logged value and
+each saved checkpoint describes a policy that has trained exactly the number
+of steps recorded next to it.
+"""
 
 from __future__ import annotations
 
@@ -15,7 +20,31 @@ from advisor.eval.rollout import evaluate_policy
 
 
 class PPOTrainingCallback(BaseCallback):
-    """Log diagnostics, validation Sharpe and trained rollout checkpoints."""
+    """Log training diagnostics, validate the policy and save checkpoints.
+
+    Every step it tallies the chosen actions and the turnover and cost of the
+    training transitions, logged as ``actions/*`` and ``training/*`` scalars
+    and summarised by ``diagnostics``.
+
+    Validation and checkpoints happen at the *start* of a rollout, plus once
+    more when training ends. SB3 calls ``on_rollout_start`` before it
+    collects, so ``num_timesteps`` then equals the steps already trained and
+    the evaluated or saved policy is exactly that one. Rollouts overshoot
+    round numbers, so a milestone is saved at the first rollout start at or
+    after it; the sidecar JSON keeps both ``requested_timestep`` and
+    ``trained_timesteps``.
+
+    Validation is descriptive only. The fold-1 validation slice is 92 days
+    (Sharpe standard error about 2), so it is never used to rank seeds or to
+    select a checkpoint.
+
+    ``validation_frequency`` and ``checkpoint_milestones`` count environment
+    steps summed over all environments. ``validation_env`` must run the whole
+    validation slice as one episode. ``validation_evaluations`` collects a
+    ``(trained_steps, metrics)`` pair per validation. Checkpoints are written
+    to ``checkpoint_dir`` as ``checkpoint_<milestone>.zip`` with a ``.json``
+    sidecar. Raises ``ValueError`` for a non-positive frequency or milestone.
+    """
 
     def __init__(
         self,
@@ -24,14 +53,10 @@ class PPOTrainingCallback(BaseCallback):
         *,
         validation_frequency: int,
         checkpoint_milestones: tuple[int, ...],
-        n_envs: int,
-        n_steps: int,
     ) -> None:
         super().__init__(verbose=0)
         if validation_frequency < 1:
             raise ValueError("validation_frequency must be positive")
-        if n_envs < 1 or n_steps < 1:
-            raise ValueError("n_envs and n_steps must be positive")
         if any(milestone < 1 for milestone in checkpoint_milestones):
             raise ValueError("checkpoint milestones must be positive")
 
@@ -48,6 +73,11 @@ class PPOTrainingCallback(BaseCallback):
         self._saved_milestones: set[int] = set()
 
     def _on_step(self) -> bool:
+        """Tally actions, turnover and costs of the transitions just taken.
+
+        Raises ``ValueError`` if PPO returns an action outside the
+        environment's action space.
+        """
         actions = np.asarray(self.locals["actions"], dtype=np.int64).reshape(
             -1
         )
@@ -75,14 +105,22 @@ class PPOTrainingCallback(BaseCallback):
         return True
 
     def _on_rollout_start(self) -> None:
+        """Validate and checkpoint the policy trained so far.
+
+        Hooking the rollout *start* (not its end) is what makes
+        ``num_timesteps`` equal the steps the policy has actually trained on.
+        """
         trained_steps = self.num_timesteps
         if trained_steps >= self._next_validation_timestep:
             self._evaluate_validation()
+            # A rollout larger than the frequency skips whole intervals; they
+            # are not evaluated retrospectively.
             while self._next_validation_timestep <= trained_steps:
                 self._next_validation_timestep += self.validation_frequency
         self._save_checkpoints(trained_steps)
 
     def _on_training_end(self) -> None:
+        """Save the remaining milestones and validate the final policy."""
         trained_steps = self.num_timesteps
         self._save_checkpoints(trained_steps)
         if (
@@ -90,9 +128,17 @@ class PPOTrainingCallback(BaseCallback):
             or self.validation_evaluations[-1][0] < trained_steps
         ):
             self._evaluate_validation()
+            # SB3 dumps its logs before each update, so the last update's
+            # ``train/*`` values would otherwise never reach TensorBoard.
             self.logger.dump(trained_steps)
 
     def _evaluate_validation(self) -> None:
+        """Run the deterministic validation episode and log its Sharpe.
+
+        ``validation/sharpe`` is absent when the Sharpe ratio is undefined
+        (for example a policy that stays in cash), and
+        ``validation/sharpe_defined`` says which case it is.
+        """
         metrics = evaluate_policy(self.model, self.validation_env)
         trained_steps = self.num_timesteps
         self.validation_evaluations.append((trained_steps, metrics))
@@ -109,7 +155,8 @@ class PPOTrainingCallback(BaseCallback):
 
         Values passed to ``logger.record`` are only written when SB3 next
         dumps, after the following rollout, so they would be plotted one
-        rollout later than the policy they describe.
+        rollout later than the policy they describe. Without a TensorBoard
+        output (no ``tensorboard_log``) this does nothing.
         """
         for output in self.logger.output_formats:
             if isinstance(output, TensorBoardOutputFormat):
@@ -117,9 +164,19 @@ class PPOTrainingCallback(BaseCallback):
 
     @property
     def saved_milestones(self) -> tuple[int, ...]:
+        """Requested milestones already saved, in increasing order."""
         return tuple(sorted(self._saved_milestones))
 
     def diagnostics(self) -> dict[str, object]:
+        """Summarise the training transitions seen so far.
+
+        Keys: ``action_frequencies`` (share of each action over all training
+        steps, indexed by action), ``policy_collapse`` (one action took at
+        least 99% of the steps), ``training_mean_turnover_per_day`` (mean
+        traded weight per step, as a fraction of equity) and
+        ``training_mean_cost_bps_per_day`` (mean fee plus slippage per step,
+        in basis points). The two means are ``None`` before the first step.
+        """
         total_actions = int(self.action_counts.sum())
         frequencies = (
             self.action_counts / total_actions
@@ -142,6 +199,7 @@ class PPOTrainingCallback(BaseCallback):
         }
 
     def _save_checkpoints(self, trained_steps: int) -> None:
+        """Save each milestone reached by ``trained_steps`` exactly once."""
         for milestone in self.checkpoint_milestones:
             if (
                 milestone > trained_steps

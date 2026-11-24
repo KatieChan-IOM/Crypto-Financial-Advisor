@@ -1,4 +1,4 @@
-"""Strategy evaluation and metrics."""
+"""Strategy evaluation: shared metrics and policy rollouts."""
 
 from advisor.eval.metrics import PerformanceMetrics, calculate_metrics
 from advisor.eval.rollout import (

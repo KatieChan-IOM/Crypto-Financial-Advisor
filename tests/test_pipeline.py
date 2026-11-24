@@ -75,6 +75,35 @@ def test_slippage_rates_are_defined_for_every_usable_day(market, model):
         assert usable.max() < 0.05
 
 
+def test_slippage_window_may_be_as_long_as_the_warmup_but_no_longer(market):
+    btc = market[market["symbol"] == "BTC/USDT"].set_index("timestamp")
+    first_usable = btc.index.min() + pd.Timedelta(days=WARMUP_DAYS)
+
+    def rate_on_first_usable_day(window):
+        rates = slippage_rates(
+            btc["high"], btc["low"], "corwin_schultz", window=window
+        )
+        return rates.loc[first_usable]
+
+    assert np.isfinite(rate_on_first_usable_day(WARMUP_DAYS))
+    assert np.isnan(rate_on_first_usable_day(WARMUP_DAYS + 1))
+
+
+def test_averaging_before_flooring_cuts_slippage_about_threefold(market):
+    first_usable = market["timestamp"].min() + pd.Timedelta(days=WARMUP_DAYS)
+    for symbol in ("BTC/USDT", "ETH/USDT"):
+        coin = market[market["symbol"] == symbol].set_index("timestamp")
+        floored_daily = slippage_rates(
+            coin["high"], coin["low"], "corwin_schultz", window=1
+        ).loc[first_usable:]
+        averaged = slippage_rates(
+            coin["high"], coin["low"], "corwin_schultz", window=30
+        ).loc[first_usable:]
+
+        assert 2.5 < floored_daily.mean() / averaged.mean() < 3.5
+        assert 0.0020 < averaged.mean() < 0.0035
+
+
 def test_a_full_trade_on_the_real_data_costs_what_the_formula_says(market):
     day = pd.Timestamp("2019-05-16", tz="UTC")
     rates = []

@@ -8,7 +8,7 @@ import pytest
 
 from advisor.features import FoldScaler, compute_features
 from advisor.features.engineering import WARMUP_DAYS, feature_columns
-from tests.helpers import daily_index, market_frame, random_market
+from tests.helpers import daily_index, market_frame, ohlc, random_market
 
 
 def _steady_market(days: int) -> pd.DataFrame:
@@ -21,6 +21,21 @@ def _steady_market(days: int) -> pd.DataFrame:
         "close": close,
     }
     return market_frame(daily_index(days), bars, bars, volume=150.0)
+
+
+def _alternating_market(days: int, step: float) -> pd.DataFrame:
+    """Log close steps up on odd days and down on even ones.
+
+    Volume is 100 except for a spike of 200 on the first day that survives
+    the warm-up, so volume and volatility have known values there.
+    """
+    moves = np.where(np.arange(days) % 2 == 1, step, -step)
+    moves[0] = 0.0
+    close = 100 * np.exp(np.cumsum(moves))
+    volume = np.full(days, 100.0)
+    volume[WARMUP_DAYS] = 200.0
+    bars = {**ohlc(close, close, 0.001), "volume": volume}
+    return market_frame(daily_index(days), bars, bars)
 
 
 def test_twelve_features_with_warmup_dropped():
@@ -47,6 +62,38 @@ def test_features_match_hand_worked_values():
         assert row[f"{prefix}_volume_change"] == pytest.approx(0, abs=1e-12)
 
 
+def test_volatility_and_volume_change_follow_their_definitions():
+    step = 0.02
+    features = compute_features(_alternating_market(80, step))
+
+    row = features.iloc[0]
+    for prefix in ("btc", "eth"):
+        # Last 20 log returns: ten of +step and ten of -step, so the sample
+        # variance (ddof 1) is 20 * step**2 / 19.
+        assert row[f"{prefix}_vol_20d"] == pytest.approx(
+            step * np.sqrt(20 / 19)
+        )
+        # The spike joins its own 20-day mean: (19 * 100 + 200) / 20.
+        assert row[f"{prefix}_volume_change"] == pytest.approx(
+            np.log(200 / 105)
+        )
+        assert row[f"{prefix}_ret_1d"] == pytest.approx(-step)
+        assert row[f"{prefix}_ret_5d"] == pytest.approx(-step)
+        assert row[f"{prefix}_ret_20d"] == pytest.approx(0, abs=1e-12)
+
+
+def test_features_do_not_depend_on_row_order_or_change_the_input():
+    data = random_market(100, seed=4)
+    before = data.copy()
+
+    shuffled = data.sample(frac=1.0, random_state=0)
+
+    pd.testing.assert_frame_equal(
+        compute_features(shuffled), compute_features(data)
+    )
+    pd.testing.assert_frame_equal(data, before)
+
+
 def test_features_at_t_ignore_every_later_bar():
     days, t = 120, 90
     original = random_market(days, seed=1)
@@ -67,9 +114,12 @@ def test_features_at_t_ignore_every_later_bar():
     pd.testing.assert_frame_equal(compute_features(truncated), expected)
 
 
-def test_zero_volume_bars_are_reported_not_hidden():
+@pytest.mark.parametrize("zero_days", [slice(None), slice(70, 71)])
+def test_zero_volume_bars_are_reported_not_hidden(zero_days):
+    # Every volume zero gives 0/0; one zero bar gives log(0) on that day.
     data = random_market(100)
-    data.loc[data["symbol"] == "BTC/USDT", "volume"] = 0.0
+    btc_rows = data.index[data["symbol"] == "BTC/USDT"][zero_days]
+    data.loc[btc_rows, "volume"] = 0.0
 
     with pytest.raises(ValueError, match="finite"):
         compute_features(data)
@@ -110,6 +160,41 @@ def test_scaler_rejects_unfitted_mismatched_and_non_finite_input():
         scaler.transform(features.iloc[:, :6])
     with pytest.raises(ValueError, match="finite"):
         scaler.transform(features.mask(features > 0))
+
+
+@pytest.mark.parametrize(
+    ("training", "error", "message"),
+    [
+        (
+            pd.DataFrame({"a": pd.Series([], dtype=float)}),
+            ValueError,
+            "at least one row",
+        ),
+        (pd.DataFrame({"a": [1.0, np.nan]}), ValueError, "finite"),
+        (np.ones((3, 2)), TypeError, "DataFrame"),
+    ],
+)
+def test_scaler_fit_rejects_empty_non_finite_and_non_frame_input(
+    training, error, message
+):
+    scaler = FoldScaler()
+
+    with pytest.raises(error, match=message):
+        scaler.fit(training)
+
+    # A failed fit must not leave half-fitted state behind.
+    assert scaler.mean_ is None
+    assert scaler.std_ is None
+    assert scaler.columns_ is None
+
+
+def test_unfitted_scaler_cannot_be_saved(tmp_path):
+    path = tmp_path / "scaler.json"
+
+    with pytest.raises(ValueError, match="not been fitted"):
+        FoldScaler().save(path)
+
+    assert not path.exists()
 
 
 def test_scaler_handles_constant_columns():

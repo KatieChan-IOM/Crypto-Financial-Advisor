@@ -1,4 +1,9 @@
-"""Plot training-window equity curves for random and constant policies."""
+"""Plot training-window equity curves for random and constant policies.
+
+A check of the trading environment before any learning: constant-BTC must
+equal buy-and-hold from the first fill, otherwise the script stops. Reads the
+frozen training window only.
+"""
 
 from __future__ import annotations
 
@@ -20,6 +25,11 @@ ACTION_NAMES = ("Cash", "100% BTC", "100% ETH", "50/50")
 
 
 def main() -> None:
+    """Plot one curve per constant action and a random policy.
+
+    Raises ``SystemExit`` if the constant-BTC curve does not equal
+    buy-and-hold; the plot is then not written.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--output",
@@ -78,6 +88,7 @@ def main() -> None:
 def _make_env(
     config: ExperimentConfig, features: pd.DataFrame, market: pd.DataFrame
 ) -> CryptoAllocEnv:
+    """Build a deterministic whole-window environment."""
     # One episode over the whole window, so each curve is directly comparable.
     return CryptoAllocEnv.from_config(
         config,
@@ -98,6 +109,12 @@ def _run_policy(
 
 
 class _EnvironmentPolicy:
+    """Policy that ignores observations: a fixed action, or random if ``None``.
+
+    Implements ``ActionPolicy`` so ``rollout_policy`` can run it;
+    ``num_timesteps`` is there only to satisfy that protocol.
+    """
+
     num_timesteps = 0
 
     def __init__(self, env: CryptoAllocEnv, action: int | None) -> None:
@@ -107,6 +124,7 @@ class _EnvironmentPolicy:
     def predict(
         self, observation: np.ndarray, deterministic: bool = False
     ) -> tuple[np.int64, None]:
+        """Return the fixed action, or a sample from the (seeded) env space."""
         del observation, deterministic
         selected_action = (
             self.env.action_space.sample()
@@ -122,7 +140,14 @@ def _check_buy_and_hold(
     dates: pd.DatetimeIndex,
     entry_cost: float,
 ) -> None:
-    """Stop if constant-BTC differs from buy-and-hold from the first fill."""
+    """Stop if constant-BTC differs from buy-and-hold from the first fill.
+
+    ``dates`` are the decision days. The first fill is the next day's open and
+    the last mark is the final decision day's close, so the expected equity is
+    ``last_close / first_fill_open * (1 - entry_cost)``: the entry fee and
+    slippage are the only cost of a position that never trades again.
+    ``SystemExit`` carries the mismatch message.
+    """
     btc = market[market["symbol"] == "BTC/USDT"].set_index("timestamp")
     first_fill = dates[0] + pd.Timedelta(days=1)
     first_fill_open = btc["open"].loc[[first_fill]].to_numpy(dtype=float)[0]

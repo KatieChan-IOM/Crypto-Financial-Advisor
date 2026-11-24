@@ -1,4 +1,9 @@
-"""Check SB3 PPO on planted-signal and pure-noise synthetic markets."""
+"""Check SB3 PPO on planted-signal and pure-noise synthetic markets.
+
+A learner that finds the planted AR(1) signal out of sample, and nothing in
+pure noise, is behaving sensibly. This is a diagnostic only: it reads no
+project data, writes no ledger row and counts as no trial.
+"""
 
 from __future__ import annotations
 
@@ -26,6 +31,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main() -> None:
+    """Train SB3 PPO per scenario and seed, then print or save a JSON report.
+
+    ``--timesteps`` is the requested budget; the trained steps are rounded up
+    to whole rollouts and reported per run. A relative ``--output`` is taken
+    from the current directory.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--timesteps", type=int, default=10_000)
     parser.add_argument("--seeds", type=int, nargs="+", default=[11, 12, 13])
@@ -41,6 +52,8 @@ def main() -> None:
     except ValueError as exc:
         parser.error(str(exc))
 
+    # Same single-thread setting as real runs so results do not depend on the
+    # machine's core count.
     torch.set_num_threads(1)
     config = load_config(ROOT / "configs" / "proto.yaml")
     if args.reward is not None:
@@ -83,6 +96,15 @@ def _run_trial(
     timesteps: int,
     oos_segments: int,
 ) -> dict[str, object]:
+    """Train on one synthetic market and evaluate in and out of sample.
+
+    The training segment is seeded ``100 + seed`` and each held-out segment
+    gets its own seed from ``200 + oos_segments * seed + index``, so training
+    and test markets are different draws. Held-out segments are scaled with
+    the training scaler. ``signal`` is the BTC return autocorrelation
+    (0 for pure noise). ``median_oos_sharpe`` skips segments whose Sharpe
+    ratio is undefined and is ``None`` if all are.
+    """
     market, _train_features, scaled, scaler = make_segment(
         TRAIN_DAYS, 100 + seed, signal
     )

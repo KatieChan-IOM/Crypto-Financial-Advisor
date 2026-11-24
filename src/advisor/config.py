@@ -1,4 +1,9 @@
-"""Typed experiment configuration and stable configuration hashing."""
+"""Typed experiment configuration and stable configuration hashing.
+
+A YAML file is loaded into frozen dataclasses that validate themselves on
+creation. The SHA-256 of the result (``config_hash``) identifies a run, so
+every setting that changes results must be a field of ``ExperimentConfig``.
+"""
 
 from __future__ import annotations
 
@@ -25,6 +30,31 @@ WARMUP_DAYS = 60
 
 @dataclass(frozen=True)
 class EnvSettings:
+    """Run-affecting settings of ``CryptoAllocEnv``, validated on creation.
+
+    This is the only way to configure the environment. ``ExperimentConfig``
+    stores the same fields flat, which keeps the YAML and the hash layout
+    flat, and builds this object through ``ExperimentConfig.env_settings``.
+    A config therefore cannot hold a value that the environment rejects.
+
+    Rates and penalties are fractions (0.001 is 10 basis points) except
+    ``slippage_bps``, which is in basis points.
+
+    * ``fee_rate``: fee per unit of turnover, in ``[0, 1)``.
+    * ``slippage_model``: ``none``, ``fixed_bps`` or ``corwin_schultz``.
+    * ``slippage_bps``: constant half-spread in basis points, finite and
+      non-negative. Only ``fixed_bps`` uses it.
+    * ``slippage_window``: trailing days averaged by ``corwin_schultz``, an
+      integer from 1 to ``WARMUP_DAYS``.
+    * ``reward``: ``differential_sharpe`` or ``volatility_penalized_return``.
+    * ``dsr_eta``: minimum update rate of the reward's running mean and
+      mean square of returns, in ``(0, 1]``.
+    * ``vol_penalty``: weight on the running volatility for
+      ``volatility_penalized_return``, finite and non-negative.
+    * ``episode_length``: steps in every episode, a positive integer. The
+      environment also requires it to fit the data it is given.
+    """
+
     fee_rate: float = 0.001
     slippage_model: SlippageModel = "none"
     slippage_bps: float = 5.0
@@ -35,6 +65,8 @@ class EnvSettings:
     episode_length: int = 180
 
     def __post_init__(self) -> None:
+        # bool is a subclass of int, so every numeric field rejects it
+        # explicitly; integer fields also reject NumPy integers.
         if self.slippage_model not in SLIPPAGE_MODELS:
             raise ValueError(
                 f"unsupported slippage model: {self.slippage_model}"
@@ -79,6 +111,23 @@ class EnvSettings:
 
 @dataclass(frozen=True)
 class WindowConfig:
+    """Date bounds of the data and of the training, validation and test blocks.
+
+    All bounds are UTC calendar dates and every interval is half-open,
+    ``[start, end)``, so adjacent blocks share a boundary without overlap.
+
+    * ``data_start``: first day of market data loaded. The first
+      ``WARMUP_DAYS`` bars only feed the features.
+    * ``train_start``, ``train_end``: the training block. Its first feature
+      row is ``train_start`` and no day from ``train_end`` onwards is read.
+    * ``validation_start``, ``validation_end``: the validation block. Its
+      first action is chosen at the close before ``validation_start`` and
+      filled at the open of ``validation_start``.
+    * ``test_start``: first day of the sealed test block. The data guard
+      rejects every prototype request on or after it; the block's end is not
+      configured.
+    """
+
     data_start: date
     train_start: date
     train_end: date
@@ -87,6 +136,10 @@ class WindowConfig:
     test_start: date
 
     def __post_init__(self) -> None:
+        # Types come first: comparing non-dates fails obscurely, and
+        # ``type(...) is date`` also rejects datetimes (a subclass of date).
+        # The warm-up check comes last because its message only makes sense
+        # for a window that is already correctly ordered.
         dates = (
             self.data_start,
             self.train_start,
@@ -117,6 +170,16 @@ class WindowConfig:
 
 @dataclass(frozen=True)
 class PPOConfig:
+    """Stable-Baselines3 PPO hyper-parameters, validated on creation.
+
+    ``n_steps`` is the rollout length per environment, so one update uses
+    ``n_envs * n_steps`` samples in minibatches of ``batch_size`` for
+    ``n_epochs`` passes. ``net_arch`` lists the hidden layer widths shared by
+    the policy and value networks; YAML lists become tuples so the config
+    stays immutable. Positive counts are exact ``int`` values and the other
+    hyper-parameters finite numbers; ``gamma`` is in ``(0, 1]``.
+    """
+
     learning_rate: float
     n_steps: int
     batch_size: int
@@ -175,6 +238,11 @@ class PPOConfig:
 
 
 def _stable_hash(payload: dict[str, Any]) -> str:
+    """Return the SHA-256 of ``payload`` as canonical JSON.
+
+    Keys are sorted and whitespace removed, so the digest ignores field order.
+    Dates are written as ISO strings; tuples become JSON lists.
+    """
     encoded = json.dumps(
         payload,
         default=lambda value: value.isoformat(),
@@ -186,6 +254,32 @@ def _stable_hash(payload: dict[str, Any]) -> str:
 
 @dataclass(frozen=True)
 class ExperimentConfig:
+    """Everything that defines one run; its hash identifies the run.
+
+    Fields are validated on creation and the dataclass is frozen, so a
+    ``config_hash`` read later still describes the values that were checked.
+    The environment fields (``fee_rate`` to ``episode_length``) are kept flat
+    rather than nested as ``EnvSettings`` so that the YAML layout, and hence
+    every recorded hash, stays unchanged; ``env_settings`` converts them.
+
+    * ``phase``: only ``prototype``, which never reads the test block.
+    * ``seed``: from 0 to ``2**32 - 1``; the only field left out of
+      ``experiment_hash``.
+    * ``snapshot_file``: bare ``.parquet`` file name of the frozen data in the
+      snapshot directory. It is hashed so a hash pins the exact data used.
+    * ``fee_rate``, ``slippage_model``, ``slippage_bps``, ``slippage_window``,
+      ``reward``, ``dsr_eta``, ``vol_penalty``, ``episode_length``: see
+      ``EnvSettings``.
+    * ``device``: must be ``cpu``, as GPU runs are not reproducible here.
+    * ``total_timesteps``: PPO training budget in environment steps, summed
+      over all parallel environments.
+    * ``checkpoint_milestones``: strictly increasing step counts, each at most
+      ``total_timesteps``, at which checkpoints are saved and reported. They
+      are declared in advance so a checkpoint cannot be picked afterwards.
+    * ``window``: date bounds, see ``WindowConfig``.
+    * ``ppo``: hyper-parameters, see ``PPOConfig``.
+    """
+
     phase: Literal["prototype"]
     seed: int
     snapshot_file: str
@@ -207,17 +301,22 @@ class ExperimentConfig:
         if self.phase != "prototype":
             raise ValueError("phase must be 'prototype'")
         validate_seed(self.seed)
+        # A bare name: the directory is the caller's choice, so a path here
+        # could point outside it.
         if (
             not isinstance(self.snapshot_file, str)
             or Path(self.snapshot_file).name != self.snapshot_file
             or not self.snapshot_file.endswith(".parquet")
         ):
             raise ValueError("snapshot_file must be a .parquet file name")
+        # Building the settings validates every environment field with the
+        # same code the environment uses, so the two cannot disagree.
         self.env_settings()
         if self.device != "cpu":
             raise ValueError("device must be 'cpu' for reproducibility")
         if type(self.total_timesteps) is not int or self.total_timesteps <= 0:
             raise ValueError("total_timesteps must be positive")
+        # Comparing with the sorted set rejects duplicates and wrong order.
         if (
             not isinstance(self.checkpoint_milestones, tuple)
             or any(
@@ -238,6 +337,12 @@ class ExperimentConfig:
     def env_settings(
         self, *, episode_length: int | None = None
     ) -> EnvSettings:
+        """Return the validated environment settings of this run.
+
+        ``episode_length`` overrides the configured value for evaluation
+        slices, which are shorter than a training episode. The override does
+        not change the config or its hash.
+        """
         return EnvSettings(
             fee_rate=self.fee_rate,
             slippage_model=self.slippage_model,
@@ -255,6 +360,10 @@ class ExperimentConfig:
 
     @property
     def config_hash(self) -> str:
+        """SHA-256 of the sorted-key JSON of every field, seed included.
+
+        Numbers hash as written, so ``5`` and ``5.0`` give different hashes.
+        """
         return _stable_hash(asdict(self))
 
     @property
@@ -292,6 +401,11 @@ def _require_keys(
 
 
 def _parse_date(value: object, field: str) -> date:
+    """Return ``value`` as a date; accepts a date or ``YYYY-MM-DD`` string.
+
+    YAML turns an unquoted ``2017-08-17`` into a date and a quoted one into
+    a string, so both forms are valid. ``field`` names the key in errors.
+    """
     if type(value) is date:
         return value
     if isinstance(value, str):
@@ -310,7 +424,14 @@ def _as_tuple(value: Any) -> Any:
 
 
 def load_config(path: str | Path) -> ExperimentConfig:
-    """Load and validate a YAML experiment config, rejecting unknown fields."""
+    """Load and validate a YAML experiment config, rejecting unknown fields.
+
+    The root, ``window`` and ``ppo`` mappings must have exactly the expected
+    keys, so a misspelt key fails loudly instead of being silently ignored.
+    Dates may be ISO strings or YAML dates and lists become tuples. Every
+    other check is made by the dataclasses, which raise ``ValueError`` or
+    ``TypeError``.
+    """
     with Path(path).open(encoding="utf-8") as stream:
         raw = yaml.safe_load(stream)
 

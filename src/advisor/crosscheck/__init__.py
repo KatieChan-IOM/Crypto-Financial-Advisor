@@ -1,4 +1,8 @@
-"""Optional scratch PPO implementation used only for SB3 cross-checks."""
+"""Optional scratch PPO implementation used only for SB3 cross-checks.
+
+``scripts/ppo_crosscheck.py`` trains it beside SB3 on synthetic markets. It is
+not used for any reported result.
+"""
 
 from advisor.crosscheck.ppo import (
     PPOAgent,

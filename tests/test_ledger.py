@@ -3,14 +3,18 @@ import re
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, fields, replace
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from threading import Event, Thread
 
 import pytest
 from filelock import FileLock
 
+from advisor.eval import PerformanceMetrics
 from advisor.ledger.trial import (
     LEDGER_FIELDS,
+    METRIC_FIELDS,
     TrialLedger,
     TrialRecord,
     default_ledger_backup_dir,
@@ -18,6 +22,14 @@ from advisor.ledger.trial import (
 )
 
 HASH = "a" * 64
+RECORD_FIELDS = {
+    "git_commit": "abc123",
+    "config_hash": HASH,
+    "seed": 7,
+    "reward": "differential_sharpe",
+    "phase": "prototype",
+    "status": "ok",
+}
 
 
 def test_default_backup_dir_follows_each_platforms_conventions(
@@ -111,18 +123,14 @@ def test_ledger_appends_success_and_crash_rows(tmp_path: Path) -> None:
 
 def test_ledger_rejects_a_mismatched_existing_header(tmp_path: Path) -> None:
     path = tmp_path / "ledger.csv"
+    backup_dir = tmp_path / "backups"
     path.write_text("wrong,header\n", encoding="utf-8")
-    record = TrialRecord(
-        git_commit="abc123",
-        config_hash=HASH,
-        seed=7,
-        reward="differential_sharpe",
-        phase="prototype",
-        status="ok",
-    )
 
     with pytest.raises(ValueError, match="unexpected trial-ledger header"):
-        TrialLedger(path).append(record)
+        TrialLedger(path, backup_dir=backup_dir).append(_record())
+
+    assert path.read_text(encoding="utf-8") == "wrong,header\n"
+    assert not backup_dir.exists()
 
 
 def test_ledger_backs_up_prior_rows_before_append(tmp_path: Path) -> None:
@@ -130,16 +138,34 @@ def test_ledger_backs_up_prior_rows_before_append(tmp_path: Path) -> None:
     backup_dir = tmp_path / "external-backups"
     ledger = TrialLedger(path, backup_dir=backup_dir)
     ledger.append(_record(seed=7))
+    assert not backup_dir.exists()
     previous_contents = path.read_bytes()
 
     ledger.append(_record(seed=8))
 
-    backups = list(backup_dir.glob("ledger-*.csv"))
+    backups = list(backup_dir.iterdir())
     assert len(backups) == 1
+    assert backups[0].name.startswith("ledger-")
+    assert backups[0].suffix == ".csv"
     assert backups[0].read_bytes() == previous_contents
     with path.open(newline="", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
     assert [row["seed"] for row in rows] == ["7", "8"]
+
+
+def test_failed_backup_blocks_the_append(tmp_path: Path) -> None:
+    path = tmp_path / "ledger.csv"
+    TrialLedger(path).append(_record(seed=7))
+    unusable_backup_dir = tmp_path / "backups"
+    unusable_backup_dir.write_text("a file, not a directory", encoding="utf-8")
+    before = path.read_bytes()
+
+    with pytest.raises(OSError):
+        TrialLedger(path, backup_dir=unusable_backup_dir).append(
+            _record(seed=8)
+        )
+
+    assert path.read_bytes() == before
 
 
 def test_crashed_trial_requires_an_error_description() -> None:
@@ -165,38 +191,81 @@ def test_run_id_exists_before_the_record_is_written() -> None:
 @pytest.mark.parametrize(
     ("field", "value", "message"),
     [
+        ("git_commit", "  ", "git_commit must not be empty"),
+        ("run_id", "", "run_id must not be empty"),
+        ("config_hash", "A" * 64, "lowercase SHA-256"),
+        ("config_hash", "a" * 63, "lowercase SHA-256"),
+        ("seed", -1, "seed must be between"),
+        ("seed", True, "seed must be between"),
+        ("status", "unknown", "unsupported trial status"),
         ("fold", 0, "fold must be a positive integer"),
+        ("fold", True, "fold must be a positive integer"),
         ("split", "train", "unsupported trial split"),
         ("fee_rate", 1.0, "fee_rate must be finite"),
+        ("fee_rate", float("nan"), "fee_rate must be finite"),
+        ("fee_rate", True, "fee_rate must be finite"),
         ("slippage_model", "other", "unsupported slippage model"),
         ("timesteps", 0, "timesteps must be a positive integer"),
+        ("timesteps", True, "timesteps must be a positive integer"),
         ("checkpoint", 0, "checkpoint must be a positive integer"),
+        ("sharpe", float("nan"), "sharpe must be finite"),
+        ("max_drawdown", float("-inf"), "max_drawdown must be finite"),
+        ("turnover", True, "turnover must be finite"),
+        (
+            "timestamp_utc",
+            datetime(2026, 1, 1),
+            "timestamp_utc must include a timezone",
+        ),
     ],
 )
 def test_ledger_metadata_is_validated(
     field: str, value: object, message: str
 ) -> None:
     with pytest.raises(ValueError, match=message):
-        TrialRecord(
-            git_commit="abc123",
-            config_hash=HASH,
-            seed=7,
-            reward="differential_sharpe",
-            phase="prototype",
-            status="ok",
-            **{field: value},
-        )
+        TrialRecord(**{**RECORD_FIELDS, field: value})
+
+
+def test_every_metric_is_a_record_field_and_a_ledger_column() -> None:
+    metrics = PerformanceMetrics(
+        annualized_return=0.1,
+        sharpe=0.2,
+        sortino=0.3,
+        max_drawdown=-0.4,
+        turnover=5.0,
+        total_costs=0.06,
+        time_in_market=0.7,
+    )
+    record_fields = {field.name for field in fields(TrialRecord)}
+
+    row = TrialRecord(**RECORD_FIELDS, **asdict(metrics)).to_row()
+
+    assert set(METRIC_FIELDS) <= record_fields
+    assert set(METRIC_FIELDS) <= set(LEDGER_FIELDS)
+    assert set(row) == set(LEDGER_FIELDS)
+    assert {name: row[name] for name in METRIC_FIELDS} == asdict(metrics)
+
+
+def test_row_timestamp_is_converted_to_utc() -> None:
+    plus_eight = timezone(timedelta(hours=8))
+    record = replace(
+        _record(),
+        timestamp_utc=datetime(2026, 1, 2, 3, 4, 5, tzinfo=plus_eight),
+    )
+
+    assert record.to_row()["timestamp_utc"] == "2026-01-01T19:04:05+00:00"
+
+
+def test_row_timestamp_defaults_to_the_current_utc_time() -> None:
+    before = datetime.now(UTC)
+
+    stamp = datetime.fromisoformat(str(_record().to_row()["timestamp_utc"]))
+
+    assert stamp.utcoffset() == timedelta(0)
+    assert before <= stamp <= datetime.now(UTC)
 
 
 def _record(seed: int = 7) -> TrialRecord:
-    return TrialRecord(
-        git_commit="abc123",
-        config_hash=HASH,
-        seed=seed,
-        reward="differential_sharpe",
-        phase="prototype",
-        status="ok",
-    )
+    return TrialRecord(**{**RECORD_FIELDS, "seed": seed})
 
 
 def test_append_waits_for_the_ledger_lock(tmp_path: Path) -> None:
@@ -253,3 +322,13 @@ def test_git_revision_flags_uncommitted_changes(tmp_path: Path) -> None:
 
     assert re.fullmatch(r"[0-9a-f]{40}", clean)
     assert dirty == f"{clean}+dirty"
+
+
+def test_git_revision_fails_outside_a_repository(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Keep git from finding a repository in a parent of the temporary folder.
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
+
+    with pytest.raises(subprocess.CalledProcessError):
+        git_revision(tmp_path)

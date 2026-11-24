@@ -1,4 +1,9 @@
-"""Stable-Baselines3 PPO construction from the hashed run configuration."""
+"""Stable-Baselines3 PPO construction from the hashed run configuration.
+
+No ``VecNormalize`` wrapper is used on purpose: the features are already
+scaled with the fold's training statistics, and normalising them a second time
+would hide scaling bugs.
+"""
 
 from __future__ import annotations
 
@@ -19,7 +24,14 @@ def build_ppo(
     tensorboard_log: str | Path | None = None,
     verbose: int = 0,
 ) -> PPO:
-    """Construct SB3 PPO with every run-affecting setting from config."""
+    """Construct SB3 PPO with every run-affecting setting from config.
+
+    ``seed`` overrides ``config.seed`` so diagnostics can train several seeds
+    from one config. Hyperparameters, network architecture and device are
+    config fields and so part of ``config_hash``.
+    ``tensorboard_log`` is the directory SB3 writes event files to; ``None``
+    disables logging.
+    """
     return PPO(
         "MlpPolicy",
         env,
