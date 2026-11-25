@@ -238,7 +238,12 @@ python scripts\export_fold1.py --summary models\prototype\summary_<id>.json --ou
 
 Training-window evidence that the assumption matters: the fixed
 60-day momentum rule earns +119% (Sharpe 1.07) with next-open fills and +78%
-(Sharpe 0.88) with a one-day delay, on the same costs (3 bp slippage).
+(Sharpe 0.88) with a one-day delay, on the same costs (3 bp slippage). For the
+learned policy the sensitivity run (bundle `reports\fold1_fill_delay1`) shows
+no dependence on the timing: the median validation Sharpe rises from 0.37 to
+0.67, but buy-and-hold BTC rises by the same amount (1.62 to 1.92), so the gap
+to it is -1.26 either way, and the other comparisons are unchanged (see
+`docs/log.md`). The primary stays at `fill_delay: 0`.
 
 `python scripts\sanity_env.py` plots equity curves for the random and constant
 policies on the frozen training window and stops with an error if constant-BTC
