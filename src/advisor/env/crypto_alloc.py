@@ -22,6 +22,39 @@ HOLDING_COUNT = len(MARKET_SYMBOLS) + 1
 OBSERVATION_SIZE = len(feature_columns()) + HOLDING_COUNT
 
 
+def uniform_coverage_bounds(
+    n_steps: int, length: int, shortest: int
+) -> tuple[int, int]:
+    """Return the inclusive range of virtual starts for uniform coverage.
+
+    An episode of up to length steps is placed by a virtual start v, which
+    may lie before the first step of the data (v < 0) or leave fewer than
+    length steps before the end. It covers steps v to v + length - 1,
+    clipped to the n_steps steps that exist (see episode_span). Allowing v
+    from -(length - shortest) to n_steps - shortest makes every episode at
+    least shortest steps long, and every step covered by exactly length
+    virtual starts, except the first and last shortest - 1 steps, which
+    slightly fewer reach (at worst length - shortest + 1) because shorter
+    episodes are not allowed. With shortest 1 the coverage of every step is
+    exactly equal. A full-length episode is shortest = length, which gives
+    the range 0 to n_steps - length.
+    """
+    return -(length - shortest), n_steps - shortest
+
+
+def episode_span(
+    virtual_start: int, n_steps: int, length: int
+) -> tuple[int, int]:
+    """Return (first step, number of steps) of the episode at virtual_start.
+
+    The episode covers steps virtual_start to virtual_start + length - 1,
+    clipped to the n_steps steps from 0 to n_steps - 1, so near either end of
+    the data it is shorter than length.
+    """
+    first = max(virtual_start, 0)
+    return first, min(virtual_start + length, n_steps) - first
+
+
 class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     """Trade BTC/ETH using features known at the close of each UTC day.
 
@@ -47,8 +80,13 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     ETH and 50/50, so the portfolio is never short or leveraged. Every
     episode starts in cash.
 
-    Every episode lasts exactly episode_length steps from a uniformly
-    random start (or from the first row when random_start is false). There
+    Every episode lasts episode_length steps from a random start (or from
+    the first row when random_start is false), except under
+    episode_sampling "uniform_coverage", where the episodes at the two data
+    edges are shorter (at least dsr_burn_in + 1 steps) so that every step of
+    the data is equally likely to be visited; with the default "full_length"
+    sampling the first and last rows are visited far less than the middle
+    (see uniform_coverage_bounds). There
     is no terminal state, so an episode only ever ends by truncation at the
     time limit, which lets learners keep bootstrapping from the final state.
     The last feature row is only observed, never acted on, so n feature
@@ -128,6 +166,13 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         self._dsr_variance_floor = float(settings.dsr_variance_floor)
         self._vol_penalty = float(settings.vol_penalty)
         self._episode_length = settings.episode_length
+        # Under uniform coverage the shortest episode still has one rewarded
+        # step: the reward is silent for dsr_burn_in steps. It never exceeds
+        # a full episode, where the two sampling modes coincide.
+        self._shortest_episode = min(
+            settings.dsr_burn_in + 1, settings.episode_length
+        )
+        self._episode_sampling = settings.episode_sampling
         self._random_start = random_start
 
         self.action_space = spaces.Discrete(ACTION_COUNT)
@@ -139,6 +184,7 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         )
         self._index = 0
         self._steps = 0
+        self._length = settings.episode_length
         self._weights = np.zeros(2, dtype=float)
         self._pending: deque[tuple[np.ndarray, np.ndarray]] = deque()
         self._equity = 1.0
@@ -178,23 +224,38 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     ) -> tuple[np.ndarray, dict[str, object]]:
         """Start a new episode in cash and return its first observation.
 
-        The episode starts at a uniformly random feature row, or at the first
-        row when random_start is false. seed reseeds the environment's
-        generator; options is not supported and must be empty. The info
-        holds date (the UTC day of the observation, whose close the first
-        action is chosen at) and equity (1.0).
+        With random_start the episode begins at a random feature row, drawn
+        by the configured episode_sampling: full_length draws a start that
+        leaves room for a whole episode_length steps, so every episode is
+        full; uniform_coverage draws so that every step of the data is
+        equally likely to be visited, which makes episodes at the two data
+        edges shorter (never fewer than dsr_burn_in + 1 steps). Without
+        random_start it begins at the first row and lasts episode_length
+        steps. seed reseeds the environment's generator; options is not
+        supported and must be empty. The info holds date (the UTC day of the
+        observation, whose close the first action is chosen at) and equity
+        (1.0).
         """
         super().reset(seed=seed)
         if options:
             raise ValueError(f"unsupported reset options: {sorted(options)}")
-        # Starts stop early enough that every episode still has room for
-        # episode_length fills, so none runs off the end of the data.
-        last_start = len(self._dates) - 1 - self._episode_length
-        self._index = (
-            int(self.np_random.integers(0, last_start + 1))
-            if self._random_start
-            else 0
-        )
+        steps_available = len(self._dates) - 1
+        self._length = self._episode_length
+        self._index = 0
+        if self._random_start and self._episode_sampling == "full_length":
+            # Starts stop early enough that every episode still has room for
+            # episode_length fills, so none runs off the end of the data.
+            last_start = steps_available - self._episode_length
+            self._index = int(self.np_random.integers(0, last_start + 1))
+        elif self._random_start:
+            low, high = uniform_coverage_bounds(
+                steps_available, self._episode_length, self._shortest_episode
+            )
+            self._index, self._length = episode_span(
+                int(self.np_random.integers(low, high + 1)),
+                steps_available,
+                self._episode_length,
+            )
         self._steps = 0
         self._weights = np.zeros(2, dtype=float)
         self._pending.clear()
@@ -231,7 +292,7 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         Raises RuntimeError once the episode has ended and ValueError
         for an invalid action.
         """
-        if self._steps >= self._episode_length:
+        if self._steps >= self._length:
             raise RuntimeError("step called after the episode has ended")
         if not self.action_space.contains(action):
             raise ValueError(f"invalid action: {action}")
@@ -272,7 +333,7 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         # Truncation, not termination: the episode stops because of the time
         # limit, not because the market state is final, so SB3 bootstraps the
         # value of the last observation instead of treating it as worth zero.
-        truncated = self._steps >= self._episode_length
+        truncated = self._steps >= self._length
         info: dict[str, object] = {
             "date": self._dates[self._index],
             "fill_date": self._dates[self._index],

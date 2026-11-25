@@ -148,9 +148,27 @@ Build the environment with `CryptoAllocEnv.from_config(config, features,
 market)` so every setting comes from the hashed config, including
 `episode_length`. `EnvSettings` is the only other way to configure it.
 
-Every episode has exactly `episode_length` steps from a random start inside the
-window and ends by truncation, because there is no terminal state; this lets
-learners keep bootstrapping from the final value. The default reward is the
+Every episode starts in cash at a random start inside the window and ends by
+truncation, because there is no terminal state; this lets learners keep
+bootstrapping from the final value. How starts are drawn is the config setting
+`episode_sampling`:
+
+- `full_length`: every episode has exactly `episode_length` steps, so a start
+  must leave room for all of them. The first and last days of the window are
+  then visited far less than the middle. On the 577 training steps with 180-step
+  episodes, the first step is visited by 0.25% of episodes and the last 60 steps
+  by 8% on average, against 45% in the middle, and 178 steps get less than half
+  the middle's coverage. The regime next to validation is the least trained on.
+- `uniform_coverage` (the prototype config): episodes near either edge are
+  shorter, so every step is equally likely to be visited (the first step at 22%
+  against 25% in the middle and the last 60 at 98% of the middle). No episode is
+  shorter than `dsr_burn_in + 1` steps, so it has at least one rewarded step. On
+  the real window 44% of episodes are shorter than 180 steps (mean length 144,
+  shortest 21), and `episode_length` is the maximum rather than the exact
+  length. Evaluation episodes (validation, baselines) are unaffected: they are
+  a single deterministic pass.
+
+The default reward is the
 differential Sharpe ratio (Moody and Saffell, 1998), computed from exponentially
 weighted moments of net returns with rate `dsr_eta`. The first returns use plain
 sample averages and the reward stays zero for the first `dsr_burn_in` steps (20

@@ -153,6 +153,10 @@ def test_environment_settings_are_validated_and_part_of_the_hash(
     for old, new in (
         ("episode_length: 180", "episode_length: 90"),
         ("fill_delay: 0", "fill_delay: 1"),
+        (
+            "episode_sampling: uniform_coverage",
+            "episode_sampling: full_length",
+        ),
         ("vol_penalty: 0.01", "vol_penalty: 0.5"),
         ("dsr_burn_in: 20", "dsr_burn_in: 10"),
         ("dsr_variance_floor: 1.0e-8", "dsr_variance_floor: 1.0e-6"),
@@ -397,6 +401,8 @@ def _window(**changes: object) -> WindowConfig:
         ("episode_length", True, ValueError, "episode_length must be a pos"),
         ("episode_length", 1.5, ValueError, "episode_length must be a pos"),
         ("episode_length", 0, ValueError, "episode_length must be a pos"),
+        ("episode_sampling", "random", ValueError, "unsupported episode sam"),
+        ("episode_sampling", 1, ValueError, "unsupported episode sam"),
     ],
 )
 def test_env_settings_reject_invalid_values(
@@ -457,6 +463,7 @@ def test_every_env_setting_is_stored_and_passed_on_by_the_config() -> None:
         "dsr_variance_floor": 1e-6,
         "vol_penalty": 2.0,
         "episode_length": 25,
+        "episode_sampling": "uniform_coverage",
     }
     config = replace(_config(), **changes)
 
@@ -649,6 +656,7 @@ def test_config_hashes_are_pinned_to_the_field_layout() -> None:
         dsr_variance_floor=1e-8,
         vol_penalty=0.01,
         episode_length=180,
+        episode_sampling="uniform_coverage",
         device="cpu",
         total_timesteps=50_000,
         checkpoint_milestones=(25_000, 50_000),
@@ -674,8 +682,8 @@ def test_config_hashes_are_pinned_to_the_field_layout() -> None:
     )
 
     assert config.config_hash == (
-        "bc179e11a46cb61ecf0dfd6149e96649bd86e4fe1ec60705f613c63471e09a95"
+        "35bfe622f4e717aaa0483c82de6ff663ff98951f3815c20c95e27d69a994c903"
     )
     assert config.experiment_hash == (
-        "66ce29649f6e834b4c2c6667afa6e83e9582b6053adb0ceb07ae935fec3a83a9"
+        "a4910231bbc96b88c20381c76dc61f6e08f679c12ade7f9ed506c20872c62480"
     )

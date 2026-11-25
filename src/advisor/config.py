@@ -20,8 +20,10 @@ import yaml
 from advisor._validation import validate_seed
 
 RewardType = Literal["differential_sharpe", "volatility_penalized_return"]
+EpisodeSampling = Literal["full_length", "uniform_coverage"]
 SlippageModel = Literal["none", "fixed_bps", "corwin_schultz"]
 REWARD_TYPES = get_args(RewardType)
+EPISODE_SAMPLINGS = get_args(EpisodeSampling)
 SLIPPAGE_MODELS = get_args(SlippageModel)
 # Leading bars dropped by the features; covers the longest feature look-back
 # (60-day return) and the longest allowed slippage window.
@@ -72,6 +74,12 @@ class EnvSettings:
       volatility_penalized_return, finite and non-negative.
     * episode_length: steps in every episode, a positive integer. The
       environment also requires it to fit the data it is given.
+    * episode_sampling: how random episode starts are drawn. full_length
+      keeps every episode at episode_length steps, which visits the first
+      and last days of the training window much less often than the middle
+      (the last 60 training days about 7% against 45%). uniform_coverage
+      gives every step an equal chance, at the price of shorter episodes at
+      the two edges (never below dsr_burn_in + 1 steps).
     """
 
     fee_rate: float = 0.001
@@ -85,6 +93,7 @@ class EnvSettings:
     dsr_variance_floor: float = 1e-8
     vol_penalty: float = 0.01
     episode_length: int = 180
+    episode_sampling: EpisodeSampling = "full_length"
 
     def __post_init__(self) -> None:
         """Raise TypeError or ValueError for any invalid setting.
@@ -154,6 +163,10 @@ class EnvSettings:
             raise ValueError("vol_penalty must be non-negative and finite")
         if type(self.episode_length) is not int or self.episode_length < 1:
             raise ValueError("episode_length must be a positive integer")
+        if self.episode_sampling not in EPISODE_SAMPLINGS:
+            raise ValueError(
+                f"unsupported episode sampling: {self.episode_sampling}"
+            )
 
 
 @dataclass(frozen=True)
@@ -333,7 +346,7 @@ class ExperimentConfig:
       snapshot directory. It is hashed so a hash pins the exact data used.
     * fee_rate, slippage_model, slippage_bps, slippage_window, fill_delay,
       reward, dsr_eta, dsr_burn_in, dsr_variance_floor, vol_penalty,
-      episode_length: see EnvSettings.
+      episode_length, episode_sampling: see EnvSettings.
     * device: must be cpu, as GPU runs are not reproducible here.
     * total_timesteps: PPO training budget in environment steps, summed
       over all parallel environments.
@@ -358,6 +371,7 @@ class ExperimentConfig:
     dsr_variance_floor: float
     vol_penalty: float
     episode_length: int
+    episode_sampling: EpisodeSampling
     device: Literal["cpu"]
     total_timesteps: int
     checkpoint_milestones: tuple[int, ...]
@@ -428,6 +442,7 @@ class ExperimentConfig:
             dsr_burn_in=self.dsr_burn_in,
             dsr_variance_floor=self.dsr_variance_floor,
             vol_penalty=self.vol_penalty,
+            episode_sampling=self.episode_sampling,
             episode_length=(
                 self.episode_length
                 if episode_length is None
@@ -531,6 +546,7 @@ def load_config(path: str | Path) -> ExperimentConfig:
         "dsr_variance_floor",
         "vol_penalty",
         "episode_length",
+        "episode_sampling",
         "device",
         "total_timesteps",
         "checkpoint_milestones",
@@ -591,6 +607,7 @@ def load_config(path: str | Path) -> ExperimentConfig:
         dsr_variance_floor=root["dsr_variance_floor"],
         vol_penalty=root["vol_penalty"],
         episode_length=root["episode_length"],
+        episode_sampling=root["episode_sampling"],
         device=root["device"],
         total_timesteps=root["total_timesteps"],
         checkpoint_milestones=_as_tuple(root["checkpoint_milestones"]),

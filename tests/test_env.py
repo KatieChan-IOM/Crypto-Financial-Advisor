@@ -24,6 +24,7 @@ from gymnasium.utils.env_checker import check_env
 from advisor.config import EnvSettings, RewardType, load_config
 from advisor.costs import corwin_schultz_spread
 from advisor.env import CryptoAllocEnv
+from advisor.env.crypto_alloc import episode_span, uniform_coverage_bounds
 from advisor.features import FoldScaler, compute_features
 from advisor.features.engineering import WARMUP_DAYS
 from tests.helpers import (
@@ -611,6 +612,119 @@ def test_every_episode_has_the_configured_length_and_is_truncated() -> None:
     assert starts == set(dates[: days - length])
     with pytest.raises(RuntimeError, match="episode has ended"):
         env.step(0)
+
+
+@pytest.mark.parametrize(("shortest", "edge_coverage"), [(1, 10), (4, 7)])
+def test_uniform_coverage_gives_every_step_the_same_chance(
+    shortest: int, edge_coverage: int
+) -> None:
+    """Counting every allowed virtual start covers each step length times.
+
+    With 40 steps and episodes of 10, a shortest episode of 1 covers every
+    step exactly 10 times. A shortest episode of 4 lets the first and last 3
+    steps be reached by slightly fewer starts, 10 - 4 + 1 = 7 at the very
+    edge, and leaves the rest at 10. Episodes are never shorter than allowed
+    and never leave the data.
+    """
+    n_steps, length = 40, 10
+    low, high = uniform_coverage_bounds(n_steps, length, shortest)
+    coverage = np.zeros(n_steps, dtype=int)
+
+    for virtual_start in range(low, high + 1):
+        first, count = episode_span(virtual_start, n_steps, length)
+        assert shortest <= count <= length
+        assert first >= 0 and first + count <= n_steps
+        coverage[first : first + count] += 1
+
+    assert coverage[0] == coverage[-1] == edge_coverage
+    assert (coverage[shortest - 1 : n_steps - shortest + 1] == length).all()
+    assert coverage.max() == length
+
+
+def test_a_full_length_episode_is_the_special_case_of_equal_lengths() -> None:
+    """With shortest equal to length the start range is the full-length one."""
+    assert uniform_coverage_bounds(40, 10, 10) == (0, 30)
+    assert episode_span(0, 40, 10) == (0, 10)
+    assert episode_span(30, 40, 10) == (30, 10)
+    # Past either end the episode is clipped to the data.
+    assert episode_span(-3, 40, 10) == (0, 7)
+    assert episode_span(35, 40, 10) == (35, 5)
+
+
+def test_uniform_coverage_episodes_are_short_at_the_edges() -> None:
+    """Edge episodes are shorter, truncate at their length and stay in data.
+
+    With the default full-length sampling the first day starts one episode in
+    twenty; with uniform coverage every step is equally likely to be visited
+    (10 of the 38 virtual starts) and some episodes are shorter than the
+    configured length, never below dsr_burn_in + 1 steps.
+    """
+    days, length, burn_in = 30, 10, 0
+    steps_available = days - 1
+
+    def visits(sampling: str) -> tuple[np.ndarray, list[int]]:
+        """Return how often each step is visited and every episode length."""
+        env = _environment(
+            days=days,
+            episode_length=length,
+            random_start=True,
+            episode_sampling=sampling,
+            dsr_burn_in=burn_in,
+        )
+        dates = list(daily_index(days))
+        visited = np.zeros(steps_available)
+        lengths = []
+        for seed in range(4000):
+            _, info = env.reset(seed=seed)
+            first = dates.index(info["date"])
+            steps = 0
+            truncated = False
+            while not truncated:
+                _, _, _, truncated, _ = env.step(0)
+                steps += 1
+            visited[first : first + steps] += 1
+            lengths.append(steps)
+            assert first + steps <= steps_available
+        return visited / 4000, lengths
+
+    uniform, uniform_lengths = visits("uniform_coverage")
+    full, full_lengths = visits("full_length")
+
+    assert set(full_lengths) == {length}
+    assert min(uniform_lengths) >= burn_in + 1
+    assert max(uniform_lengths) == length
+    assert min(uniform_lengths) < length
+    # Every step has a 10 in 38 chance under uniform coverage (a virtual
+    # start in the 38 possible ones lands an episode on it).
+    np.testing.assert_allclose(uniform, length / 38, atol=0.03)
+    # With full-length episodes the first step is reached from one start of 20.
+    assert full[0] == pytest.approx(1 / 20, abs=0.03)
+    assert uniform[0] > 4 * full[0]
+
+
+def test_the_shortest_episode_never_exceeds_the_episode_length() -> None:
+    """A burn-in longer than the episode leaves no room for shorter episodes.
+
+    With dsr_burn_in 20 and 10-step episodes the shortest allowed episode is
+    the full 10, so uniform coverage behaves like full-length sampling.
+    """
+    env = _environment(
+        days=30,
+        episode_length=10,
+        random_start=True,
+        episode_sampling="uniform_coverage",
+        dsr_burn_in=20,
+    )
+    lengths = set()
+    for seed in range(100):
+        env.reset(seed=seed)
+        steps, truncated = 0, False
+        while not truncated:
+            _, _, _, truncated, _ = env.step(0)
+            steps += 1
+        lengths.add(steps)
+
+    assert lengths == {10}
 
 
 def test_episode_longer_than_the_data_is_rejected() -> None:

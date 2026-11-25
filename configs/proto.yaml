@@ -12,6 +12,7 @@ dsr_burn_in: 20 # returns before the differential Sharpe reward switches on
 dsr_variance_floor: 1.0e-8 # reward is off below this variance of returns
 vol_penalty: 0.01 # weight on volatility in volatility_penalized_return; placeholder until task 10
 episode_length: 180 # trading days per training episode
+episode_sampling: uniform_coverage # full_length | uniform_coverage (equal chance for every training day; shorter episodes at the edges)
 device: cpu
 total_timesteps: 50000
 checkpoint_milestones: [25000, 50000] # predeclared checkpoints to save and report
