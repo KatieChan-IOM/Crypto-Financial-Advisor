@@ -136,25 +136,32 @@ def test_inconsistent_windows_and_inputs_are_rejected(tmp_path: Path) -> None:
 def test_environment_settings_are_validated_and_part_of_the_hash(
     tmp_path: Path,
 ) -> None:
-    """episode_length and vol_penalty are validated and hashed.
+    """episode_length, the reward settings and vol_penalty are hashed.
 
     They change training, so they are config fields: a different value must
-    give a different run identity.
+    give a different run identity, including the differential Sharpe
+    burn-in and variance floor, which used to be constants outside the hash.
     """
     variant = _variant_factory(tmp_path)
 
     config = load_config(CONFIG)
     assert config.episode_length == 180
     assert config.vol_penalty == 0.01
+    assert config.dsr_burn_in == 20
+    assert config.dsr_variance_floor == 1e-8
     for old, new in (
         ("episode_length: 180", "episode_length: 90"),
         ("vol_penalty: 0.01", "vol_penalty: 0.5"),
+        ("dsr_burn_in: 20", "dsr_burn_in: 10"),
+        ("dsr_variance_floor: 1.0e-8", "dsr_variance_floor: 1.0e-6"),
     ):
         assert load_config(variant(old, new)).config_hash != config.config_hash
     with pytest.raises(ValueError, match="episode_length"):
         load_config(variant("episode_length: 180", "episode_length: 0"))
     with pytest.raises(ValueError, match="vol_penalty"):
         load_config(variant("vol_penalty: 0.01", "vol_penalty: -0.1"))
+    with pytest.raises(ValueError, match="dsr_burn_in"):
+        load_config(variant("dsr_burn_in: 20", "dsr_burn_in: -1"))
 
 
 def test_training_setup_is_validated_and_part_of_the_hash(
@@ -368,6 +375,14 @@ def _window(**changes: object) -> WindowConfig:
         ("dsr_eta", 0.0, ValueError, r"dsr_eta must be in \(0, 1\]"),
         ("dsr_eta", 1.5, ValueError, r"dsr_eta must be in \(0, 1\]"),
         ("dsr_eta", NAN, ValueError, r"dsr_eta must be in \(0, 1\]"),
+        ("dsr_burn_in", True, ValueError, "dsr_burn_in must be a non-neg"),
+        ("dsr_burn_in", 2.5, ValueError, "dsr_burn_in must be a non-neg"),
+        ("dsr_burn_in", -1, ValueError, "dsr_burn_in must be a non-neg"),
+        ("dsr_variance_floor", "0", TypeError, "dsr_variance_floor must be"),
+        ("dsr_variance_floor", True, TypeError, "dsr_variance_floor must be"),
+        ("dsr_variance_floor", -1.0, ValueError, "dsr_variance_floor must"),
+        ("dsr_variance_floor", INF, ValueError, "dsr_variance_floor must"),
+        ("dsr_variance_floor", NAN, ValueError, "dsr_variance_floor must"),
         ("vol_penalty", "1", TypeError, "vol_penalty must be numeric"),
         ("vol_penalty", True, TypeError, "vol_penalty must be numeric"),
         ("vol_penalty", -1.0, ValueError, "vol_penalty must be non-neg"),
@@ -397,15 +412,17 @@ def test_env_settings_reject_invalid_values(
 def test_env_settings_accept_the_boundary_values() -> None:
     """The inclusive edges of every range are valid settings.
 
-    A zero fee, dsr_eta of 1, a one-step episode and slippage windows of 1
-    and 60 (the warm-up) must be accepted, so the checks are no stricter than
-    the documented ranges.
+    A zero fee, dsr_eta of 1, a one-step episode, no burn-in, a zero variance
+    floor and slippage windows of 1 and 60 (the warm-up) must be accepted, so
+    the checks are no stricter than the documented ranges.
     """
     settings = EnvSettings(
         fee_rate=0,
         slippage_bps=0,
         slippage_window=60,
         dsr_eta=1,
+        dsr_burn_in=0,
+        dsr_variance_floor=0,
         vol_penalty=0,
         episode_length=1,
     )
@@ -427,6 +444,8 @@ def test_every_env_setting_is_stored_and_passed_on_by_the_config() -> None:
         "slippage_window": 10,
         "reward": "volatility_penalized_return",
         "dsr_eta": 0.05,
+        "dsr_burn_in": 5,
+        "dsr_variance_floor": 1e-6,
         "vol_penalty": 2.0,
         "episode_length": 25,
     }
@@ -616,6 +635,8 @@ def test_config_hashes_are_pinned_to_the_field_layout() -> None:
         slippage_window=30,
         reward="differential_sharpe",
         dsr_eta=0.01,
+        dsr_burn_in=20,
+        dsr_variance_floor=1e-8,
         vol_penalty=0.01,
         episode_length=180,
         device="cpu",
@@ -643,8 +664,8 @@ def test_config_hashes_are_pinned_to_the_field_layout() -> None:
     )
 
     assert config.config_hash == (
-        "782e2ec7bc34f11b88e94ab410b5d4c021fcc71e83262241a07f48e27256c271"
+        "fab69573ea22aa6d7fa70031fed0b1c8da267eb407ea8f47ba5cd592beab9fd9"
     )
     assert config.experiment_hash == (
-        "4672386d1e4549a8e43873822cb41858ad395ecb43704ca1f79f20a08a4d25fd"
+        "58bfe501e7ae0b9b55af86b7c37466ff00ebae37b26f81ee32a308250fa3ddb6"
     )

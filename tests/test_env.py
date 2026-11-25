@@ -24,7 +24,6 @@ from gymnasium.utils.env_checker import check_env
 from advisor.config import EnvSettings, RewardType, load_config
 from advisor.costs import corwin_schultz_spread
 from advisor.env import CryptoAllocEnv
-from advisor.env import crypto_alloc as crypto_alloc_module
 from advisor.features import FoldScaler, compute_features
 from advisor.features.engineering import WARMUP_DAYS
 from tests.helpers import (
@@ -400,7 +399,7 @@ def test_differential_sharpe_stays_bounded_on_noisy_markets(
 def test_differential_sharpe_is_silent_during_burn_in() -> None:
     """The differential Sharpe reward is zero for the first burn-in steps.
 
-    DSR_BURN_IN returns are needed before the estimate is usable: with a
+    dsr_burn_in returns are needed before the estimate is usable: with a
     handful it divides by a tiny variance and is noise. It must still switch
     on afterwards, so burn-in cannot silence the reward for good.
     """
@@ -409,9 +408,33 @@ def test_differential_sharpe_is_silent_during_burn_in() -> None:
 
     rewards = [r for _, r, _ in _run(env, [1] * 50)]
 
-    burn_in = crypto_alloc_module.DSR_BURN_IN
+    burn_in = EnvSettings().dsr_burn_in
+    assert burn_in == 20
     assert rewards[:burn_in] == [0.0] * burn_in
     assert any(reward != 0.0 for reward in rewards[burn_in:])
+
+
+def test_burn_in_and_variance_floor_come_from_the_settings() -> None:
+    """A shorter burn-in switches the reward on sooner; a high floor never.
+
+    The burn-in and variance floor are settings (so the config hash covers
+    them), not module constants. With a burn-in of 5 the reward is silent for
+    exactly 5 steps and live after; with a variance floor above any variance
+    the differential Sharpe reward stays at zero however long the run.
+    """
+
+    def rewards(**settings: object) -> list[float]:
+        """Hold BTC for 50 steps on a market with varying returns."""
+        env = _environment(days=60, episode_length=50, **settings)
+        env.reset()
+        return [r for _, r, _ in _run(env, [1] * 50)]
+
+    short = rewards(dsr_burn_in=5)
+    never = rewards(dsr_variance_floor=1.0)
+
+    assert short[:5] == [0.0] * 5
+    assert any(reward != 0.0 for reward in short[5:20])
+    assert never == [0.0] * 50
 
 
 def test_volatility_penalty_has_its_own_weight() -> None:
@@ -864,7 +887,7 @@ def test_rewards_match_the_formulas_on_plain_sample_moments(
         if reward_type == "volatility_penalized_return":
             # std is sqrt(B - A**2) of the sample moments.
             expected = latest - penalty * (seen.std() if count else 0.0)
-        elif count < crypto_alloc_module.DSR_BURN_IN:
+        elif count < EnvSettings().dsr_burn_in:
             expected = 0.0
         else:
             # [B(R - A) - A(R**2 - B)/2] / (B - A**2)**1.5. Noisy returns

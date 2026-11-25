@@ -153,8 +153,10 @@ window and ends by truncation, because there is no terminal state; this lets
 learners keep bootstrapping from the final value. The default reward is the
 differential Sharpe ratio (Moody and Saffell, 1998), computed from exponentially
 weighted moments of net returns with rate `dsr_eta`. The first returns use plain
-sample averages and the reward stays zero for the first 20 steps
-(`DSR_BURN_IN`), because it divides by `variance ** 1.5` and is unusable on a
+sample averages and the reward stays zero for the first `dsr_burn_in` steps (20
+in the prototype config), and whenever the running variance is at most
+`dsr_variance_floor` (1e-8, a daily standard deviation of 0.01%), because it
+divides by `variance ** 1.5` and is unusable on a
 handful of returns. The `volatility_penalized_return` ablation is the net
 return minus `vol_penalty` times the estimated volatility; `vol_penalty` is a
 placeholder until the reward variants are compared in task 10.

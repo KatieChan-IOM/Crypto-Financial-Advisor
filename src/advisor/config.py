@@ -49,6 +49,16 @@ class EnvSettings:
     * reward: differential_sharpe or volatility_penalized_return.
     * dsr_eta: minimum update rate of the reward's running mean and
       mean square of returns, in (0, 1].
+    * dsr_burn_in: returns observed before the differential Sharpe reward
+      is switched on (zero until then), a non-negative integer. The reward
+      divides by variance ** 1.5, so with a handful of returns it is noise
+      (rewards reached 1e8 on training data before this was added); 20
+      matches the 20-day volatility feature.
+    * dsr_variance_floor: below this variance of the running returns the
+      differential Sharpe reward is switched off, finite and non-negative.
+      The variance B - A ** 2 is only rounding noise when returns hardly
+      vary (for example when all are identical), and the default 1e-8 is a
+      daily standard deviation of 0.01%.
     * vol_penalty: weight on the running volatility for
       volatility_penalized_return, finite and non-negative.
     * episode_length: steps in every episode, a positive integer. The
@@ -61,6 +71,8 @@ class EnvSettings:
     slippage_window: int = 30
     reward: RewardType = "differential_sharpe"
     dsr_eta: float = 0.01
+    dsr_burn_in: int = 20
+    dsr_variance_floor: float = 1e-8
     vol_penalty: float = 0.01
     episode_length: int = 180
 
@@ -104,6 +116,19 @@ class EnvSettings:
             raise TypeError("dsr_eta must be numeric")
         if not math.isfinite(self.dsr_eta) or not 0 < self.dsr_eta <= 1:
             raise ValueError("dsr_eta must be in (0, 1]")
+        if type(self.dsr_burn_in) is not int or self.dsr_burn_in < 0:
+            raise ValueError("dsr_burn_in must be a non-negative integer")
+        if isinstance(self.dsr_variance_floor, bool) or not isinstance(
+            self.dsr_variance_floor, (int, float)
+        ):
+            raise TypeError("dsr_variance_floor must be numeric")
+        if (
+            not math.isfinite(self.dsr_variance_floor)
+            or self.dsr_variance_floor < 0
+        ):
+            raise ValueError(
+                "dsr_variance_floor must be non-negative and finite"
+            )
         if isinstance(self.vol_penalty, bool) or not isinstance(
             self.vol_penalty, (int, float)
         ):
@@ -290,8 +315,8 @@ class ExperimentConfig:
     * snapshot_file: bare .parquet file name of the frozen data in the
       snapshot directory. It is hashed so a hash pins the exact data used.
     * fee_rate, slippage_model, slippage_bps, slippage_window,
-      reward, dsr_eta, vol_penalty, episode_length: see
-      EnvSettings.
+      reward, dsr_eta, dsr_burn_in, dsr_variance_floor, vol_penalty,
+      episode_length: see EnvSettings.
     * device: must be cpu, as GPU runs are not reproducible here.
     * total_timesteps: PPO training budget in environment steps, summed
       over all parallel environments.
@@ -311,6 +336,8 @@ class ExperimentConfig:
     slippage_window: int
     reward: RewardType
     dsr_eta: float
+    dsr_burn_in: int
+    dsr_variance_floor: float
     vol_penalty: float
     episode_length: int
     device: Literal["cpu"]
@@ -379,6 +406,8 @@ class ExperimentConfig:
             slippage_window=self.slippage_window,
             reward=self.reward,
             dsr_eta=self.dsr_eta,
+            dsr_burn_in=self.dsr_burn_in,
+            dsr_variance_floor=self.dsr_variance_floor,
             vol_penalty=self.vol_penalty,
             episode_length=(
                 self.episode_length
@@ -478,6 +507,8 @@ def load_config(path: str | Path) -> ExperimentConfig:
         "slippage_window",
         "reward",
         "dsr_eta",
+        "dsr_burn_in",
+        "dsr_variance_floor",
         "vol_penalty",
         "episode_length",
         "device",
@@ -535,6 +566,8 @@ def load_config(path: str | Path) -> ExperimentConfig:
         slippage_window=root["slippage_window"],
         reward=root["reward"],
         dsr_eta=root["dsr_eta"],
+        dsr_burn_in=root["dsr_burn_in"],
+        dsr_variance_floor=root["dsr_variance_floor"],
         vol_penalty=root["vol_penalty"],
         episode_length=root["episode_length"],
         device=root["device"],

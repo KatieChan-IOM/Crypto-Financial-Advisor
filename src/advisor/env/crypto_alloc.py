@@ -19,18 +19,6 @@ ACTION_COUNT = len(ACTION_WEIGHTS)
 # Cash plus one weight per coin, appended to the scaled market features.
 HOLDING_COUNT = len(MARKET_SYMBOLS) + 1
 OBSERVATION_SIZE = len(feature_columns()) + HOLDING_COUNT
-# The differential Sharpe ratio divides by variance**1.5, and B - A**2
-# (see _reward) is only rounding noise when the returns hardly vary, for
-# example when every return is identical. Below this variance (a daily
-# standard deviation of 0.01%) the reward is switched off rather than
-# amplifying that noise.
-_DSR_VARIANCE_FLOOR = 1e-8
-# Returns observed before the differential Sharpe reward is switched on. The
-# estimate divides by variance**1.5, so with only a few returns it is
-# dominated by noise (rewards reached 1e8 on training data). 20 matches the
-# 20-day volatility feature. It is a constant, not a config field, so the git
-# commit rather than config_hash identifies it.
-DSR_BURN_IN = 20
 
 
 class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
@@ -65,8 +53,11 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     net returns, updated with rate max(dsr_eta, 1/n) after n returns
     so the first values are plain sample moments. With variance
     B - A**2 and return R, the differential Sharpe ratio (Moody and
-    Saffell) is [B(R - A) - A(R**2 - B)/2] / variance**1.5, and is zero
-    for the first DSR_BURN_IN steps. volatility_penalized_return is
+    Saffell) is [B(R - A) - A(R**2 - B)/2] / variance**1.5. It is zero for
+    the first dsr_burn_in steps, and whenever the variance is at most
+    dsr_variance_floor (the ratio divides by variance**1.5, and B - A**2 is
+    only rounding noise when the returns hardly vary). Both are settings,
+    so the config hash identifies them. volatility_penalized_return is
     R - vol_penalty * sqrt(variance). Costs are already inside R.
     The moments restart with every episode and are not part of the
     observation.
@@ -127,6 +118,8 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         self._fee_rate = float(settings.fee_rate)
         self._reward_type = settings.reward
         self._dsr_eta = float(settings.dsr_eta)
+        self._dsr_burn_in = settings.dsr_burn_in
+        self._dsr_variance_floor = float(settings.dsr_variance_floor)
         self._vol_penalty = float(settings.vol_penalty)
         self._episode_length = settings.episode_length
         self._random_start = random_start
@@ -295,7 +288,10 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         if self._reward_type == "differential_sharpe":
             # Burn-in and floor: with few or near-constant returns the
             # variance estimate is unreliable and the ratio explodes.
-            if count < DSR_BURN_IN or variance <= _DSR_VARIANCE_FLOOR:
+            if (
+                count < self._dsr_burn_in
+                or variance <= self._dsr_variance_floor
+            ):
                 reward = 0.0
             else:
                 # First-order change of the Sharpe ratio A / sqrt(B - A**2)
