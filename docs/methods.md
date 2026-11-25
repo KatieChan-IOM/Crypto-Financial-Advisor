@@ -452,12 +452,29 @@ All three are synthetic or optional and are never a source of reported results.
   models\prototype\<run-id>\final_policy.zip` explains action probabilities for
   the first five fold-1 validation decisions, grouped as recent trend,
   volatility, trading activity and current holding. It reports runtime only; the
-  SHAP values are not interpreted or used to select a policy.
+  SHAP values are not interpreted or used to select a policy. **Latency risk:**
+  it took 3.3 s per decision, and the Project Design Document requires a
+  recommendation with its explanation, LLM rephrasing included, in under 5 s on
+  a laptop. That leaves under 2 s for everything else, so the advisor phase
+  should budget for fewer background samples, a cached explainer or a faster
+  attribution method.
 - **Scratch-PPO cross-check** (`python scripts\ppo_crosscheck.py --output
   reports\ppo_crosscheck.json`): compares paired seeds 7, 8 and 9 on
   planted-signal and pure-noise markets with the fixed PPO configuration
   (10,000 requested steps each). It checks that the from-scratch implementation
-  matches SB3; it does not feed any reported number.
+  matches SB3; it does not feed any reported number. **Outcome:** the two
+  implementations agree exactly (all six paired runs identical), and the
+  planted-signal rule passed. The pure-noise rule, whose bound was fixed
+  before the run, **was not met**: both medians were -1.59 against a bound of
+  plus or minus 0.5. That bound is left as written; the cross-check is recorded
+  as an implementation match with an unmet behavioural criterion. A replay of
+  the pure-noise runs (not saved) points to costs as the cause, not a learning
+  fault: with the cross-check's costs the median was -1.59 (reproduced
+  exactly), at 3 bp slippage -0.80, with fees only -0.69 and with no costs
+  -0.32. The bound ignored costs, and the policy trades heavily on noise
+  (about 0.4 of the portfolio a day), the behaviour the overtrading mechanism
+  declared above is meant to address. Three seeds cannot separate -0.3 from
+  zero, so this is a diagnosis, not a pass.
 - **Synthetic learning check** (`python scripts\synthetic_learning_check.py
   --timesteps 10000 --seeds 11 12 13`): trains SB3 PPO on separate
   planted-signal and pure-noise markets, fits each scaler on its synthetic

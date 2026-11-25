@@ -42,8 +42,19 @@ Remove-Item Env:PYYAML_FORCE_LIBYAML
 
 The PyTorch dependency is pinned to its CPU-only wheel. The environment
 variable selects PyYAML's pure-Python implementation on Windows, where PyYAML
-does not yet publish a Python 3.15 wheel. Run the checks from the repository
-root:
+does not yet publish a Python 3.15 wheel (set it for the lock-file install
+below as well). To reproduce the exact environment the results were produced
+with, including every transitive package, install the lock file instead, then
+the project without dependencies:
+
+```powershell
+python -m pip install -r requirements-lock.txt
+python -m pip install --no-deps -e .
+```
+
+The lock file was generated on Windows with Python 3.15.2; the continuous
+integration job installs from `pyproject.toml` and does not exercise it. Run
+the checks from the repository root:
 
 ```powershell
 ruff check .
