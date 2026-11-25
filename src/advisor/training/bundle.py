@@ -98,7 +98,7 @@ def export_bundle(
                 f"runs/{run_id}/{name}",
                 files,
             )
-        policy_hashes[run_id] = _digest(models_root / run_id / POLICY_FILE)
+        policy_hashes[run_id] = file_digest(models_root / run_id / POLICY_FILE)
 
     manifest = {
         "notice": summary["notice"],
@@ -120,10 +120,10 @@ def export_bundle(
         "ledger_trials_in_bundle": len(runs),
         "snapshot": {
             "file": snapshot_name,
-            "sha256": _digest(snapshot_path),
+            "sha256": file_digest(snapshot_path),
         },
         "lock_file_sha256": (
-            _digest(lock_path)
+            file_digest(lock_path)
             if lock_path is not None and lock_path.is_file()
             else None
         ),
@@ -243,10 +243,10 @@ def _copy(
     destination = output_dir / relative
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, destination)
-    files[relative] = _digest(destination)
+    files[relative] = file_digest(destination)
 
 
-def _digest(path: Path) -> str:
+def file_digest(path: Path) -> str:
     """SHA-256 of a file; text files have CRLF read as LF first."""
     content = path.read_bytes()
     if path.suffix in TEXT_SUFFIXES:

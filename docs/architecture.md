@@ -35,7 +35,7 @@ flowchart LR
 | `env/` | `CryptoAllocEnv`, the Gymnasium environment. |
 | `baselines/` | Buy-and-hold BTC and ETH, monthly equal-weight, cash and the random-policy draws, all run through the shared execution engine. |
 | `eval/` | `calculate_metrics`, the policy `rollout_policy` / `evaluate_policy`, `stats` (Sharpe standard error and bootstrap interval, PSR, DSR, Holm adjustment and the Ledoit-Wolf test) and `signal` (autocorrelation and rank IC). |
-| `training/` | `fold` (data slices), `model` (`build_ppo`), `callback`, `run` (`run_seed`, `run_seeds`, CLI), `references` (the baselines and the five slippage scenarios), `daily` (per-day validation CSV and the statistics computed from it), `null` (the random-policy null), `bundle` (exports a batch as a committable evidence bundle, refusing untraceable ones) and `summary`. |
+| `training/` | `fold` (data slices), `model` (`build_ppo`), `callback`, `run` (`run_seed`, `run_seeds`, CLI), `references` (the baselines and the five slippage scenarios), `daily` (per-day validation CSV and the statistics computed from it), `null` (the random-policy null), `bundle` (exports a batch as a committable evidence bundle, refusing untraceable ones), `curves` (reads a batch's TensorBoard learning curves into a CSV with provenance, and the median and quartile band across seeds) and `summary`. |
 | `ledger/` | Append-only, file-locked trial ledger with external backups. |
 | `crosscheck/` | A from-scratch PPO used only to cross-check SB3. Never a source of reported results. |
 | `analysis/` | `signal_check` (training-window-only autocorrelation, rank IC and a fixed momentum rule) and `slippage_calibration` (the half-spread measured from Binance trade files). Exploratory; feed no reported result. |
@@ -43,7 +43,7 @@ flowchart LR
 
 `scripts/` holds thin command-line entry points (`train_ppo`, `fetch_snapshot`,
 `sanity_env`, `shap_smoke`, `synthetic_learning_check`, `ppo_crosscheck`,
-`signal_check`, `calibrate_slippage`, `export_fold1`).
+`signal_check`, `calibrate_slippage`, `export_fold1`, `export_learning_curves`).
 Library code lives in `src/` so it is type-checked, measured by coverage and
 importable by tests.
 

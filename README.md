@@ -110,6 +110,13 @@ with the commit, experiment hash, snapshot and policy hashes and package
 versions. It refuses failed, mixed-commit or `+dirty` batches and never
 overwrites an existing bundle.
 
+The learning curves live in the git-ignored TensorBoard logs, so export them
+beside the bundle (once per batch, while the `runs\prototype` logs still exist):
+
+```powershell
+python scripts\export_learning_curves.py --summary reports\fold1\summary.json --output reports\fold1\learning_curves.csv
+```
+
 The fill-timing sensitivity uses `configs\proto_fill_delay1.yaml` (the same as
 `proto.yaml` but with every order filled a day later). Run it the same way,
 with its own bundle directory, for example

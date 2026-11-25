@@ -407,6 +407,24 @@ into a non-empty directory. The batch for a reported result must therefore be
 run from a clean, committed (and tagged) tree. `experiment_hash` is in each
 `metrics.json` and the bundle; the ledger header is unchanged.
 
+**Learning curves.** The curves a learning-curve figure needs (validation
+Sharpe every 5,000 steps, reward, entropy, turnover, action shares and so on)
+are written to TensorBoard event files, which are git-ignored.
+`python scripts\export_learning_curves.py --summary reports\fold1\summary.json
+--output reports\fold1\learning_curves.csv` reads them into one tidy CSV
+(`run_id, seed, tag, step, value`, about 11,600 rows for ten seeds; the
+machine-dependent `time/fps` is dropped) and writes
+`learning_curves.provenance.json` beside it, with the hash of every event file
+it came from, of the summary and of the CSV. Two checks tie the curves to the
+runs: each must end at the run's trained steps, and the final validation Sharpe
+must equal the recorded one to float32 precision (both held for all 20 runs).
+It never overwrites an existing file. `curve_quantiles` in
+`advisor.training.curves` gives the median and interquartile band across seeds
+at each step, which is what the report's figure shows (no seed singled out). The
+CSV is derived data, committed beside each bundle (`reports\fold1` and
+`reports\fold1_fill_delay1`) but not listed in its manifest, which was written
+at the clean commit the runs came from.
+
 ## Selection rules
 
 **Status: confirmed by the owner on 25/11/2026. A later change must be logged

@@ -52,7 +52,7 @@ warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
 # These dependencies publish no type information.
-module = ["ccxt", "ccxt.*", "pyarrow", "pyarrow.*"]
+module = ["ccxt", "ccxt.*", "pyarrow", "pyarrow.*", "tensorboard", "tensorboard.*"]
 ignore_missing_imports = true
 
 [tool.ruff]
