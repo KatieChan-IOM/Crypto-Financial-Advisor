@@ -14,6 +14,40 @@ from advisor.eval import PerformanceMetrics
 METRIC_FIELDS = tuple(field.name for field in fields(PerformanceMetrics))
 
 
+PERCENTILES = (5, 25, 50, 75, 95)
+
+
+@dataclass(frozen=True)
+class RandomPolicyNull:
+    """Where the policy falls among random policies on the same days.
+
+    draws uniformly random policies (seed seed) were run through the same
+    execution engine, fees and slippage; each draws a fresh action with
+    probability switch_probability every day (1.0 is a fresh uniform draw
+    daily, lower values hold the previous action in between). Each
+    *_percentiles mapping holds the
+    PERCENTILES of that quantity across the draws, keyed p05, p25, p50, p75
+    and p95 (Sharpe is annualised; turnover and total_costs are summed over
+    the validation days, as in PerformanceMetrics; the Sharpe mapping is
+    empty if no draw has one). policy_sharpe_rank and
+    policy_cumulative_return_rank are mid ranks: the share of random policies
+    the policy beats, ties counting half (the Sharpe one is None if the
+    policy's Sharpe is undefined). A rank near 0.5 means the policy is
+    indistinguishable from a coin flip on this slice; with about 92 days even
+    a high rank is weak evidence.
+    """
+
+    draws: int
+    seed: int
+    switch_probability: float
+    sharpe_percentiles: dict[str, float]
+    cumulative_return_percentiles: dict[str, float]
+    turnover_percentiles: dict[str, float]
+    total_costs_percentiles: dict[str, float]
+    policy_sharpe_rank: float | None
+    policy_cumulative_return_rank: float
+
+
 @dataclass(frozen=True)
 class StrategyStatistics:
     """Return and uncertainty of one strategy over the validation days.
@@ -71,8 +105,10 @@ class RunResult:
     (the overfitting check, None if either Sharpe is undefined).
     strategy_statistics maps the policy (named ppo) and each baseline to its
     StrategyStatistics, and paired_tests maps each baseline to the policy's
-    PairedSharpeTest against it. model_dir and tensorboard_dir are the
-    artefact paths.
+    PairedSharpeTest against it. random_nulls maps uniform and
+    matched_switching to the random-policy null that places the policy among
+    random policies (empty if not computed). model_dir and tensorboard_dir
+    are the artefact paths.
     """
 
     run_id: str
@@ -90,6 +126,7 @@ class RunResult:
         default_factory=dict
     )
     paired_tests: dict[str, PairedSharpeTest] = field(default_factory=dict)
+    random_nulls: dict[str, RandomPolicyNull] = field(default_factory=dict)
 
 
 def summarize_runs(
@@ -177,7 +214,70 @@ def print_summary(
             f"{diagnostics['train_minus_validation_sharpe']}"
         )
     print_statistics(runs)
+    print_random_null(runs)
     print(f"Run summary: {summary_path}")
+
+
+def _format_percentiles(values: dict[str, float]) -> str:
+    """Format a percentile mapping as 'p05=..., p50=..., p95=...'."""
+    if not values:
+        return "n/a"
+    return ", ".join(
+        f"{key}={format_metric(values[key])}"
+        for key in ("p05", "p50", "p95")
+        if key in values
+    )
+
+
+def print_random_null(runs: list[RunResult]) -> None:
+    """Print each random-policy null, then where each run's policy ranks.
+
+    The uniform null does not depend on the seed, so its distribution comes
+    from the first run; the matched-switching null trades about as often as
+    each policy, so every run's own distribution is printed. Nothing is
+    printed for runs without nulls.
+    """
+    for name in ("uniform", "matched_switching"):
+        rows = [
+            (run.seed, run.random_nulls[name])
+            for run in runs
+            if name in run.random_nulls
+        ]
+        if not rows:
+            continue
+        shared = name == "uniform"
+        for seed, null in rows[:1] if shared else rows:
+            label = (
+                "a fresh uniform action every day"
+                if shared
+                else "PPO seed "
+                f"{seed}'s switching rate, "
+                f"p={format_metric(null.switch_probability)}"
+            )
+            print(
+                f"Random-policy null, {name} ({null.draws} random policies, "
+                f"{label}; same days, fees and slippage):"
+            )
+            print(f"  Sharpe: {_format_percentiles(null.sharpe_percentiles)}")
+            print(
+                "  cumulative return: "
+                f"{_format_percentiles(null.cumulative_return_percentiles)}"
+            )
+            print(
+                f"  turnover: {_format_percentiles(null.turnover_percentiles)}"
+            )
+            print(
+                "  total costs: "
+                f"{_format_percentiles(null.total_costs_percentiles)}"
+            )
+        for seed, null in rows:
+            print(
+                f"  PPO seed {seed} beats "
+                f"{format_metric(null.policy_sharpe_rank)} of {name} random "
+                "policies on Sharpe and "
+                f"{format_metric(null.policy_cumulative_return_rank)} on "
+                "cumulative return"
+            )
 
 
 def print_statistics(runs: list[RunResult]) -> None:

@@ -152,9 +152,30 @@ differs from buying at the first fill and holding. The plot is written to
 execution engine used by the environment and the baselines.
 `advisor.baselines.buy_and_hold_btc` enters BTC at the first next open and
 holds; `monthly_equal_weight` enters 50/50 at the first next open and
-rebalances at the first UTC calendar-day open of each month. Both accept the
-same fee and slippage settings as the environment and return daily after-cost
-portfolio results.
+rebalances at the first UTC calendar-day open of each month. Two references
+complete the table: `buy_and_hold_eth` (the coin the policy did not hold) and
+`hold_cash` (zero return; no Sharpe ratio, so it is the floor for return and
+drawdown only). All accept the same fee and slippage settings as the
+environment and return daily after-cost portfolio results.
+
+**Random-policy null.** A policy that churns as much as a coin flip and earns
+no more has learned nothing. `random_policy_draws` runs many random policies
+through the same engine, costs and days; each draws one of the four
+allocations at random and, on every later day, a fresh one with a switching
+probability (otherwise it repeats the previous action). Every run reports two
+nulls of 1,000 draws (fixed seed) and the policy's mid rank in each (the share
+of random policies it beats, ties counting half):
+
+- `uniform`: a fresh draw every day. This null pays about 25% in costs over 92
+  days (turnover near 81), so beating it mostly shows that the policy trades
+  less, not that it knows anything.
+- `matched_switching`: the switching probability is set from the share of days
+  on which the policy changed action, so the null trades about as often. This
+  is the meaningful comparison. A rank near 0.5 means the policy is no better
+  than a coin flip trading at its own rate.
+
+Ranks are one path of about 92 days and are as weak as every other number on
+the slice.
 
 `advisor.eval.calculate_metrics` reports:
 

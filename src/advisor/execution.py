@@ -14,6 +14,16 @@ import numpy as np
 
 from advisor.costs import TradeCosts, compute_costs
 
+# Target [BTC, ETH] weights of each discrete action: cash, all BTC, all ETH,
+# half and half. Weights are never negative and sum to at most 1, so the
+# portfolio is never short or leveraged; cash is whatever is left over. Shared
+# by the environment and the random-policy baseline so both mean the same by
+# an action.
+ACTION_WEIGHTS = np.array(
+    [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.5, 0.5]],
+    dtype=float,
+)
+
 
 @dataclass(frozen=True)
 class ExecutionResult:

@@ -31,11 +31,11 @@ flowchart LR
 | `data/` | `fetch` (ccxt, retries, pagination), `validation` (`validate_ohlcv`), `window` (the test-block `DataWindow` guard), `snapshot` (frozen Parquet + manifest, hash-verified loading, `select_dates`). |
 | `features/` | `engineering` (the 12 features, 60-day warm-up) and `scaler` (`FoldScaler`, fitted on training rows only). |
 | `costs/` | The only cost model: Corwin–Schultz spread, slippage rates, `compute_costs`. |
-| `execution.py` | `execute_trade_step`: drift → fill → cost → intraday return. Shared by the environment and the baselines. |
+| `execution.py` | `ACTION_WEIGHTS` (what each action means) and `execute_trade_step`: drift → fill → cost → intraday return. Shared by the environment and the baselines. |
 | `env/` | `CryptoAllocEnv`, the Gymnasium environment. |
-| `baselines/` | Buy-and-hold BTC and monthly equal-weight, run through the shared execution engine. |
+| `baselines/` | Buy-and-hold BTC and ETH, monthly equal-weight, cash and the random-policy draws, all run through the shared execution engine. |
 | `eval/` | `calculate_metrics`, the policy `rollout_policy` / `evaluate_policy`, and `stats` (Sharpe standard error and bootstrap interval, PSR, DSR and the Ledoit-Wolf test). |
-| `training/` | `fold` (data slices), `model` (`build_ppo`), `callback`, `run` (`run_seed`, `run_seeds`, CLI), `daily` (per-day validation CSV) and `summary`. |
+| `training/` | `fold` (data slices), `model` (`build_ppo`), `callback`, `run` (`run_seed`, `run_seeds`, CLI), `daily` (per-day validation CSV and the statistics computed from it), `null` (the random-policy null) and `summary`. |
 | `ledger/` | Append-only, file-locked trial ledger with external backups. |
 | `crosscheck/` | A from-scratch PPO used only to cross-check SB3. Never a source of reported results. |
 | `synthetic.py` | Planted-signal and pure-noise markets for diagnostics. |

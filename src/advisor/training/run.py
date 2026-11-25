@@ -14,6 +14,7 @@ from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, replace
 from pathlib import Path
+from typing import TypedDict
 from uuid import uuid4
 
 import pandas as pd
@@ -23,8 +24,13 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv
 
 from advisor._validation import validate_seed
-from advisor.baselines import buy_and_hold_btc, monthly_equal_weight
-from advisor.config import ExperimentConfig, load_config
+from advisor.baselines import (
+    buy_and_hold_btc,
+    buy_and_hold_eth,
+    hold_cash,
+    monthly_equal_weight,
+)
+from advisor.config import ExperimentConfig, SlippageModel, load_config
 from advisor.env import ACTION_COUNT, CryptoAllocEnv
 from advisor.eval import (
     PerformanceMetrics,
@@ -44,6 +50,7 @@ from advisor.reproducibility import seed_everything
 from advisor.training.callback import PPOTrainingCallback
 from advisor.training.daily import (
     DAILY_FILE,
+    POLICY_STRATEGY,
     build_daily_paths,
     paired_sharpe_tests,
     strategy_statistics,
@@ -51,6 +58,10 @@ from advisor.training.daily import (
 )
 from advisor.training.fold import TrainingData, prepare_fold_data
 from advisor.training.model import build_ppo
+from advisor.training.null import (
+    matched_switch_probability,
+    random_policy_null,
+)
 from advisor.training.summary import (
     RunResult,
     print_summary,
@@ -144,34 +155,44 @@ def _build_environments(
         yield training_env, validation_env, training_check_env
 
 
+class _CostSettings(TypedDict):
+    """The fee and slippage keyword arguments the references take."""
+
+    fee_rate: float
+    slippage_model: SlippageModel
+    slippage_bps: float
+    slippage_window: int
+
+
 def baseline_frames(
     config: ExperimentConfig, data: TrainingData
 ) -> dict[str, pd.DataFrame]:
-    """Return the baselines' daily results on the policy's validation dates.
+    """Return the references' daily results on the policy's validation dates.
 
-    The frames are those of buy_and_hold_btc and monthly_equal_weight (named
-    buy_and_hold_btc and equal_weight_btc_eth), traded with the config's fee
-    and slippage model and decided on the same days as the policy, so the
-    comparison covers the same returns.
+    The frames are buy_and_hold_btc, equal_weight_btc_eth (monthly
+    rebalanced), buy_and_hold_eth and cash, traded with the config's fee and
+    slippage model and decided on the same days as the policy, so the
+    comparison covers the same returns. The last two are references rather
+    than competitors: the coin the policy did not hold, and doing nothing.
     """
     dates = pd.DatetimeIndex(data.validation_features.index)
+    settings: _CostSettings = {
+        "fee_rate": config.fee_rate,
+        "slippage_model": config.slippage_model,
+        "slippage_bps": config.slippage_bps,
+        "slippage_window": config.slippage_window,
+    }
     return {
         "buy_and_hold_btc": buy_and_hold_btc(
-            data.validation_market,
-            dates,
-            fee_rate=config.fee_rate,
-            slippage_model=config.slippage_model,
-            slippage_bps=config.slippage_bps,
-            slippage_window=config.slippage_window,
+            data.validation_market, dates, **settings
         ),
         "equal_weight_btc_eth": monthly_equal_weight(
-            data.validation_market,
-            dates,
-            fee_rate=config.fee_rate,
-            slippage_model=config.slippage_model,
-            slippage_bps=config.slippage_bps,
-            slippage_window=config.slippage_window,
+            data.validation_market, dates, **settings
         ),
+        "buy_and_hold_eth": buy_and_hold_eth(
+            data.validation_market, dates, **settings
+        ),
+        "cash": hold_cash(data.validation_market, dates, **settings),
     }
 
 
@@ -180,8 +201,8 @@ def evaluate_baselines(
 ) -> dict[str, PerformanceMetrics]:
     """Evaluate baselines on the policy's exact validation dates.
 
-    Returns metrics for buy_and_hold_btc and equal_weight_btc_eth (see
-    baseline_frames), so the comparison covers the same returns.
+    Returns metrics for every reference in baseline_frames, so the
+    comparison covers the same returns.
     """
     return {
         name: calculate_metrics(
@@ -319,6 +340,10 @@ def _execute_seed(
             baseline_frames(config, data),
         )
         write_daily_paths(daily_paths, model_dir / DAILY_FILE)
+        statistics = strategy_statistics(daily_paths)
+        policy_cumulative_return = statistics[
+            POLICY_STRATEGY
+        ].cumulative_return
         validation_days = len(data.validation_features) - 1
         diagnostics = _run_diagnostics(
             callback.diagnostics(),
@@ -347,8 +372,26 @@ def _execute_seed(
             diagnostics=diagnostics,
             model_dir=str(model_dir),
             tensorboard_dir=str(tensorboard_dir),
-            strategy_statistics=strategy_statistics(daily_paths),
+            strategy_statistics=statistics,
             paired_tests=paired_sharpe_tests(daily_paths),
+            random_nulls={
+                "uniform": random_policy_null(
+                    config,
+                    data,
+                    policy_metrics.sharpe,
+                    policy_cumulative_return,
+                    switch_probability=1.0,
+                ),
+                "matched_switching": random_policy_null(
+                    config,
+                    data,
+                    policy_metrics.sharpe,
+                    policy_cumulative_return,
+                    switch_probability=matched_switch_probability(
+                        validation_rollout.actions
+                    ),
+                ),
+            },
         )
         (model_dir / "metrics.json").write_text(
             f"{json.dumps(asdict(result), indent=2, allow_nan=False)}\n",

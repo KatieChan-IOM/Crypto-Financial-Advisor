@@ -120,6 +120,8 @@ def test_run_seeds_writes_one_trial_and_artefact_set_per_seed(
     assert set(summary["baselines"]) == {
         "buy_and_hold_btc",
         "equal_weight_btc_eth",
+        "buy_and_hold_eth",
+        "cash",
     }
     assert summary["baselines"] == summary["runs"][0]["baselines"]
     assert set(summary["median_iqr"]) == set(METRIC_FIELDS)

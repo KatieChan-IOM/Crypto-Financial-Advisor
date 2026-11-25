@@ -4,10 +4,24 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from advisor.baselines import buy_and_hold_btc, monthly_equal_weight
+from advisor.baselines import (
+    buy_and_hold_btc,
+    buy_and_hold_eth,
+    hold_cash,
+    monthly_equal_weight,
+    random_policy_draws,
+)
+from advisor.config import EnvSettings
 from advisor.costs import slippage_rates
 from advisor.data.validation import MARKET_SYMBOLS
-from tests.helpers import daily_index, market_frame, ohlc, random_market
+from advisor.env import CryptoAllocEnv
+from tests.helpers import (
+    daily_index,
+    market_frame,
+    ohlc,
+    random_market,
+    zero_features,
+)
 
 
 def _market(dates: pd.DatetimeIndex) -> pd.DataFrame:
@@ -79,6 +93,155 @@ def test_buy_and_hold_uses_the_configured_shared_slippage_model() -> None:
     assert results["total_costs"].iloc[1:].to_numpy() == pytest.approx(
         np.zeros(len(results) - 1), abs=1e-12
     )
+
+
+def test_buy_and_hold_eth_mirrors_btc_on_the_other_coin() -> None:
+    """Holding ETH enters once and then earns ETH's price ratio, less one fee.
+
+    In the test market ETH is flat, so after the single 0.1% entry fee the
+    equity is exactly 0.999 and no later day trades or earns anything.
+    """
+    dates = pd.date_range("2020-01-30", periods=10, freq="D", tz="UTC")
+
+    results = buy_and_hold_eth(_market(dates), dates, fee_rate=0.001)
+
+    assert float(np.prod(1 + results["portfolio_return"])) == pytest.approx(
+        0.999
+    )
+    assert results["turnover"].iloc[0] == pytest.approx(1.0)
+    assert results["turnover"].iloc[1:].to_numpy() == pytest.approx(0.0)
+    assert (results["btc_weight"] == 0).all()
+    assert results["eth_weight"].to_numpy() == pytest.approx(1.0)
+
+
+def test_hold_cash_never_trades_and_never_earns() -> None:
+    """Cash has zero return, turnover, cost and risky weight every day."""
+    dates = pd.date_range("2020-01-30", periods=10, freq="D", tz="UTC")
+
+    results = hold_cash(
+        _market(dates),
+        dates,
+        fee_rate=0.01,
+        slippage_model="fixed_bps",
+        slippage_bps=50.0,
+    )
+
+    assert len(results) == 9
+    for column in ("portfolio_return", "turnover", "total_costs"):
+        assert (results[column] == 0).all()
+    assert (results["cash_weight"] == 1).all()
+    assert (results[["btc_weight", "eth_weight"]] == 0).all().all()
+
+
+def _random_draws(**overrides):
+    """Run a few seeded random policies on a 30-day random market.
+
+    Slippage is a fixed 5 bps, so every trade pays a visible cost, and the
+    keyword arguments replace any default (draws, seed, switch_probability).
+    """
+    market = random_market(30, seed=2)
+    settings = {
+        "draws": 4,
+        "seed": 3,
+        "slippage_model": "fixed_bps",
+        "slippage_bps": 5.0,
+        **overrides,
+    }
+    return market, random_policy_draws(market, daily_index(30), **settings)
+
+
+def test_random_policy_draws_have_one_row_per_draw_and_step() -> None:
+    """Arrays are (draws, steps) with a trailing asset axis for weights.
+
+    Thirty decision days give 29 steps. Actions are the four allocation
+    indices, and the draws are seeded: the same seed repeats exactly and
+    another differs.
+    """
+    _, first = _random_draws()
+    _, again = _random_draws()
+    _, other = _random_draws(seed=4)
+
+    assert first.actions.shape == (4, 29)
+    assert first.daily_returns.shape == (4, 29)
+    assert first.turnover.shape == (4, 29)
+    assert first.costs.shape == (4, 29)
+    assert first.weights.shape == (4, 29, 2)
+    assert set(np.unique(first.actions)) <= {0, 1, 2, 3}
+    np.testing.assert_array_equal(first.actions, again.actions)
+    np.testing.assert_array_equal(first.daily_returns, again.daily_returns)
+    assert not np.array_equal(first.actions, other.actions)
+
+
+@pytest.mark.parametrize(
+    ("switch_probability", "expected_change_share"),
+    [(1.0, 0.75), (0.5, 0.375), (0.0, 0.0)],
+)
+def test_switch_probability_sets_how_often_a_random_policy_changes_action(
+    switch_probability: float, expected_change_share: float
+) -> None:
+    """A fresh uniform draw changes the action 3 times in 4.
+
+    So the share of days on which the action changes is p * 3 / 4 for a
+    switching probability p; with p = 0 every draw keeps its first action.
+    """
+    _, drawn = _random_draws(draws=400, switch_probability=switch_probability)
+
+    changed = np.mean(drawn.actions[:, 1:] != drawn.actions[:, :-1])
+
+    assert changed == pytest.approx(expected_change_share, abs=0.03)
+    if switch_probability == 0.0:
+        assert (drawn.actions == drawn.actions[:, :1]).all()
+
+
+def test_random_policies_match_the_environment_for_the_same_actions() -> None:
+    """Each draw earns what the environment pays for the same actions.
+
+    The random baseline and the trained policy must be priced by the same
+    engine: replaying a draw's actions in CryptoAllocEnv gives identical
+    returns, turnover, costs and weights, slippage included.
+    """
+    market, drawn = _random_draws(draws=3, switch_probability=0.6)
+    settings = EnvSettings(
+        slippage_model="fixed_bps", slippage_bps=5.0, episode_length=29
+    )
+    for draw in range(3):
+        env = CryptoAllocEnv(
+            zero_features(daily_index(30)),
+            market,
+            settings=settings,
+            random_start=False,
+        )
+        env.reset(seed=0)
+        for step, action in enumerate(drawn.actions[draw]):
+            _, _, _, _, info = env.step(np.int64(action))
+            assert info["portfolio_return"] == pytest.approx(
+                drawn.daily_returns[draw, step], abs=1e-15
+            )
+            assert info["turnover"] == pytest.approx(
+                drawn.turnover[draw, step], abs=1e-15
+            )
+            assert info["fee"] + info["slippage"] == pytest.approx(
+                drawn.costs[draw, step], abs=1e-15
+            )
+            np.testing.assert_allclose(
+                info["weights"], drawn.weights[draw, step], atol=1e-15
+            )
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"draws": 0}, "draws must be a positive integer"),
+        ({"draws": 2.0}, "draws must be a positive integer"),
+        ({"seed": -1}, "seed must be a non-negative integer"),
+        ({"switch_probability": 1.5}, "switch_probability must be between"),
+        ({"switch_probability": -0.1}, "switch_probability must be between"),
+    ],
+)
+def test_random_policy_draws_reject_invalid_settings(overrides, message):
+    """A bad draw count, seed or switching probability is refused."""
+    with pytest.raises(ValueError, match=message):
+        _random_draws(**overrides)
 
 
 def test_equal_weight_rebalances_only_on_month_changes() -> None:

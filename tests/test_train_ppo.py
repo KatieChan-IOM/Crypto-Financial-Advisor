@@ -44,6 +44,7 @@ from advisor.training.run import evaluate_baselines, run_seed
 from advisor.training.summary import (
     METRIC_FIELDS,
     PairedSharpeTest,
+    RandomPolicyNull,
     RunResult,
     StrategyStatistics,
     format_metric,
@@ -94,8 +95,19 @@ def test_fold_slices_preserve_validation_fill_timing():
         config.window.validation_end - pd.Timedelta(days=1)
     )
     baselines = evaluate_baselines(config, data)
-    assert set(baselines) == {"buy_and_hold_btc", "equal_weight_btc_eth"}
-    assert all(metrics.sharpe is not None for metrics in baselines.values())
+    assert set(baselines) == {
+        "buy_and_hold_btc",
+        "equal_weight_btc_eth",
+        "buy_and_hold_eth",
+        "cash",
+    }
+    # Cash never moves, so it is the one reference without a Sharpe ratio.
+    assert baselines["cash"].sharpe is None
+    assert all(
+        metrics.sharpe is not None
+        for name, metrics in baselines.items()
+        if name != "cash"
+    )
 
     validation_env = CryptoAllocEnv.from_config(
         config,
@@ -524,10 +536,24 @@ def test_seed_run_writes_metrics_and_ledger(
         (model_dir / "metrics.json").read_text(encoding="utf-8")
     )
     assert metrics["seed"] == config.seed
-    assert set(metrics["baselines"]) == {
+    references = {
         "buy_and_hold_btc",
         "equal_weight_btc_eth",
+        "buy_and_hold_eth",
+        "cash",
     }
+    assert set(metrics["baselines"]) == references
+    # Both random-policy nulls are saved with the policy's rank in each.
+    assert set(metrics["random_nulls"]) == {"uniform", "matched_switching"}
+    uniform = metrics["random_nulls"]["uniform"]
+    assert uniform["draws"] == 1000
+    assert uniform["switch_probability"] == 1.0
+    assert 0.0 <= uniform["policy_cumulative_return_rank"] <= 1.0
+    assert (
+        0.0
+        <= metrics["random_nulls"]["matched_switching"]["switch_probability"]
+        <= 1.0
+    )
     diagnostics = metrics["diagnostics"]
     # The validation shares cover the policy's seven decisions.
     assert sum(diagnostics["validation_action_frequencies"]) == (
@@ -540,11 +566,7 @@ def test_seed_run_writes_metrics_and_ledger(
     assert "train_minus_validation_sharpe" in diagnostics
     # The saved daily file reproduces the reported metrics of every strategy.
     daily = read_daily_paths(model_dir / DAILY_FILE)
-    assert set(daily["strategy"]) == {
-        POLICY_STRATEGY,
-        "buy_and_hold_btc",
-        "equal_weight_btc_eth",
-    }
+    assert set(daily["strategy"]) == {POLICY_STRATEGY, *references}
     expected = {POLICY_STRATEGY: result.policy, **result.baselines}
     for strategy, strategy_metrics in expected.items():
         rows = daily[daily["strategy"] == strategy]
@@ -888,6 +910,68 @@ def test_print_summary_lists_intervals_and_paired_tests(
         "SE=1.5000, p=0.5000"
     ) in lines
     assert sum("Ledoit-Wolf tests" in line for line in lines) == 1
+
+
+def test_print_summary_lists_the_random_policy_nulls(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+):
+    """Each null is described, then every policy's rank in it is printed.
+
+    The uniform null is printed once (it does not depend on the seed), the
+    matched-switching null once per seed with that seed's switching rate, and
+    an undefined Sharpe rank prints as n/a.
+    """
+
+    def null(switch_probability: float, sharpe_rank: float | None):
+        """Build a null with fixed percentiles and the given ranks."""
+        return RandomPolicyNull(
+            draws=1000,
+            seed=0,
+            switch_probability=switch_probability,
+            sharpe_percentiles={"p05": -2.0, "p50": -1.0, "p95": 1.0},
+            cumulative_return_percentiles={"p05": -0.4, "p95": 0.1},
+            turnover_percentiles={"p50": 80.0},
+            total_costs_percentiles={},
+            policy_sharpe_rank=sharpe_rank,
+            policy_cumulative_return_rank=0.75,
+        )
+
+    runs = [
+        replace(
+            _run_result(seed, 1.0),
+            diagnostics=_printable_diagnostics(),
+            random_nulls={
+                "uniform": null(1.0, 0.9),
+                "matched_switching": null(0.25, rank),
+            },
+        )
+        for seed, rank in ((7, 0.6), (8, None))
+    ]
+
+    print_summary(runs, summarize_runs(runs), tmp_path / "s.json")
+
+    lines = capsys.readouterr().out.splitlines()
+    uniform_headers = [line for line in lines if "null, uniform" in line]
+    assert uniform_headers == [
+        "Random-policy null, uniform (1000 random policies, a fresh uniform "
+        "action every day; same days, fees and slippage):"
+    ]
+    assert (
+        "Random-policy null, matched_switching (1000 random policies, PPO "
+        "seed 8's switching rate, p=0.2500; same days, fees and slippage):"
+    ) in lines
+    assert "  Sharpe: p05=-2.0000, p50=-1.0000, p95=1.0000" in lines
+    assert "  cumulative return: p05=-0.4000, p95=0.1000" in lines
+    assert "  turnover: p50=80.0000" in lines
+    assert "  total costs: n/a" in lines
+    assert (
+        "  PPO seed 7 beats 0.6000 of matched_switching random policies on "
+        "Sharpe and 0.7500 on cumulative return"
+    ) in lines
+    assert (
+        "  PPO seed 8 beats n/a of matched_switching random policies on "
+        "Sharpe and 0.7500 on cumulative return"
+    ) in lines
 
 
 def test_print_summary_without_runs_prints_only_undefined_summaries(

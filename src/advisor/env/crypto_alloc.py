@@ -12,17 +12,10 @@ from gymnasium import spaces
 from advisor.config import EnvSettings, ExperimentConfig, SlippageModel
 from advisor.costs import slippage_rates
 from advisor.data.validation import MARKET_SYMBOLS, validate_ohlcv
-from advisor.execution import execute_trade_step
+from advisor.execution import ACTION_WEIGHTS, execute_trade_step
 from advisor.features.engineering import feature_columns
 
-# Target [BTC, ETH] weights of each discrete action: cash, all BTC, all
-# ETH, half and half. Weights are never negative and sum to at most 1, so the
-# portfolio is never short or leveraged; cash is whatever is left over.
-_ACTION_WEIGHTS = np.array(
-    [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.5, 0.5]],
-    dtype=float,
-)
-ACTION_COUNT = len(_ACTION_WEIGHTS)
+ACTION_COUNT = len(ACTION_WEIGHTS)
 # Cash plus one weight per coin, appended to the scaled market features.
 HOLDING_COUNT = len(MARKET_SYMBOLS) + 1
 OBSERVATION_SIZE = len(feature_columns()) + HOLDING_COUNT
@@ -243,7 +236,7 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
             raise ValueError(f"invalid action: {action}")
 
         index = self._index
-        desired_weights = _ACTION_WEIGHTS[int(action)].copy()
+        desired_weights = ACTION_WEIGHTS[int(action)].copy()
         close_today = self._market["close"][index]
         open_tomorrow = self._market["open"][index + 1]
         close_tomorrow = self._market["close"][index + 1]
