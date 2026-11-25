@@ -12,10 +12,12 @@ whether its recommendations improve on simple baselines.
 
 The Phase 1–4 prototype is implemented: frozen data snapshots, features, the
 cost model, the trading environment, evaluation and baselines, the trial ledger
-and the three-seed fold-1 PPO pipeline, plus the optional SHAP smoke test and
-scratch-PPO cross-check. Fold-1 validation results are descriptive only (see
-[methods](docs/methods.md#training)). Later phases (walk-forward evaluation,
-reward ablation, the advisor interface) have not started.
+and the fold-1 PPO pipeline (10 seeds, statistics, null baselines and cost
+scenarios; the evidence is in [reports/fold1](reports/fold1)), plus the
+optional SHAP smoke test and scratch-PPO cross-check. Fold-1 validation results
+are descriptive only (see [methods](docs/methods.md#training)). Later phases
+(walk-forward evaluation, reward ablation, the advisor interface) have not
+started.
 
 ## Documentation
 
