@@ -34,10 +34,11 @@ flowchart LR
 | `execution.py` | `ACTION_WEIGHTS` (what each action means) and `execute_trade_step`: drift → fill → cost → intraday return. Shared by the environment and the baselines. |
 | `env/` | `CryptoAllocEnv`, the Gymnasium environment. |
 | `baselines/` | Buy-and-hold BTC and ETH, monthly equal-weight, cash and the random-policy draws, all run through the shared execution engine. |
-| `eval/` | `calculate_metrics`, the policy `rollout_policy` / `evaluate_policy`, and `stats` (Sharpe standard error and bootstrap interval, PSR, DSR and the Ledoit-Wolf test). |
+| `eval/` | `calculate_metrics`, the policy `rollout_policy` / `evaluate_policy`, `stats` (Sharpe standard error and bootstrap interval, PSR, DSR, Holm adjustment and the Ledoit-Wolf test) and `signal` (autocorrelation and rank IC). |
 | `training/` | `fold` (data slices), `model` (`build_ppo`), `callback`, `run` (`run_seed`, `run_seeds`, CLI), `daily` (per-day validation CSV and the statistics computed from it), `null` (the random-policy null) and `summary`. |
 | `ledger/` | Append-only, file-locked trial ledger with external backups. |
 | `crosscheck/` | A from-scratch PPO used only to cross-check SB3. Never a source of reported results. |
+| `analysis/` | `signal_check`: training-window-only autocorrelation, rank IC and a fixed momentum rule. Exploratory; feeds no reported result. |
 | `synthetic.py` | Planted-signal and pure-noise markets for diagnostics. |
 
 `scripts/` holds thin command-line entry points (`train_ppo`, `fetch_snapshot`,
@@ -54,7 +55,7 @@ A module may import only from its own layer or an earlier one:
 3. `features`, `execution`
 4. `env`, `baselines`, `eval`
 5. `ledger`, `synthetic`, `crosscheck`
-6. `training`
+6. `training`, `analysis`
 7. `scripts`
 
 `advisor.eval.rollout` imports the environment only for type annotations, so

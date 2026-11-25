@@ -50,7 +50,33 @@ Cut each training or validation interval explicitly with
 
 `notebooks/data_eda.ipynb` flags zero-volume and flat bars. They are kept in
 the data rather than dropped silently. Open it in VS Code with the project's
-`.venv` Python 3.15 kernel (`ipykernel` is in the development extras).
+`.venv` Python 3.15 kernel (`ipykernel` is in the development extras). It loads
+the snapshot the config pins, through the verifying loader.
+
+### Is there any signal to learn?
+
+`python scripts\signal_check.py` answers that on the training window only
+(nothing from validation or test feeds a statistic; a test rewrites every later
+day and checks the report does not move) and writes `reports\signal_check.json`:
+
+- the autocorrelation of each coin's daily log returns at lags 1 to 5, against
+  the 95% white-noise band;
+- the rank information coefficient (Spearman) of each of the 12 features with
+  the next day's log return, with a block-bootstrap interval and Holm-adjusted
+  p-values across the 12;
+- a fixed 60-day momentum rule (long each coin whose trailing 60-day return is
+  positive, cash otherwise) next to the buy-and-hold references, with and
+  without costs. The rule has no fitted parameter, so its training-window
+  result is not an overfit, but it is exploratory evidence about the data and
+  never a project result.
+
+Reading it on the frozen snapshot (577 next-day returns): daily returns are
+essentially uncorrelated with their own past (only one of ten lags leaves the
+band, by 0.001), no feature has a rank IC beyond 0.09 in size and none survives
+the Holm correction, and BTC and ETH returns correlate at 0.70. The momentum
+rule nevertheless earns +82% after the primary costs against +36% for
+buy-and-hold BTC, by sitting out the 2018 decline: what the data offers is slow
+trend filtering, not daily prediction.
 
 ## Features
 

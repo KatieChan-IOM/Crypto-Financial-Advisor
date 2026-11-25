@@ -266,14 +266,15 @@ def default_block_length(n_obs: int) -> int:
     return max(1, round(n_obs ** (1 / 3)))
 
 
-def _circular_block_indices(
+def circular_block_indices(
     n_obs: int, n_boot: int, block_length: int, rng: np.random.Generator
 ) -> np.ndarray:
     """Return an (n_obs, n_boot) array of circular-block-bootstrap indices.
 
     Each column concatenates blocks of block_length consecutive indices, each
     starting at a uniformly random position and wrapping past the end, cut to
-    n_obs rows.
+    n_obs rows. Shared by every bootstrap in the project, so they resample
+    in the same way.
     """
     n_blocks = -(-n_obs // block_length)
     starts = rng.integers(0, n_obs, size=(n_blocks, 1, n_boot))
@@ -282,10 +283,15 @@ def _circular_block_indices(
     return indices.reshape(n_blocks * block_length, n_boot)[:n_obs]
 
 
-def _validated_resampling(
+def resampling_generator(
     n_obs: int, block_length: int, n_boot: int, seed: int
 ) -> np.random.Generator:
-    """Check the resampling settings and return the seeded generator."""
+    """Check the resampling settings and return the seeded generator.
+
+    Raises:
+        ValueError: If block_length is not an int from 1 to n_obs, n_boot is
+            not a positive int or seed is not a non-negative int.
+    """
     if type(block_length) is not int or not 1 <= block_length <= n_obs:
         raise ValueError("block_length must be an integer from 1 to n_obs")
     if type(n_boot) is not int or n_boot < 1:
@@ -293,6 +299,36 @@ def _validated_resampling(
     if type(seed) is not int or seed < 0:
         raise ValueError("seed must be a non-negative integer")
     return np.random.default_rng(seed)
+
+
+def holm_adjust(p_values: np.ndarray) -> np.ndarray:
+    """Return Holm-Bonferroni adjusted p-values, in the input order.
+
+    With m tests, the k-th smallest p-value is multiplied by m - k + 1 (k
+    from 1), the running maximum keeps the adjusted values in the same order
+    as the raw ones, and they are capped at 1. Rejecting those below alpha
+    controls the family-wise error rate at alpha, as the Evaluation Plan
+    requires across the baselines.
+
+    Raises:
+        ValueError: If p_values is empty, not 1D, or has a value outside
+            [0, 1].
+    """
+    values = np.asarray(p_values, dtype=float)
+    if values.ndim != 1 or values.size == 0:
+        raise ValueError("p_values must be a non-empty 1D array")
+    if (
+        not np.isfinite(values).all()
+        or (values < 0).any()
+        or (values > 1).any()
+    ):
+        raise ValueError("p_values must be between 0 and 1")
+    order = np.argsort(values, kind="stable")
+    scaled = values[order] * (values.size - np.arange(values.size))
+    adjusted = np.minimum(1.0, np.maximum.accumulate(scaled))
+    result = np.empty_like(adjusted)
+    result[order] = adjusted
+    return result
 
 
 def bootstrap_sharpe_interval(
@@ -307,7 +343,7 @@ def bootstrap_sharpe_interval(
     """Return a percentile interval for the annualised Sharpe ratio.
 
     The returns are resampled with a circular block bootstrap (see
-    _circular_block_indices) and the central confidence share of the
+    circular_block_indices) and the central confidence share of the
     resampled Sharpe ratios is returned as (low, high). Resamples without
     variation are ignored.
 
@@ -321,9 +357,9 @@ def bootstrap_sharpe_interval(
         raise ValueError("confidence must be between 0 and 1")
     if not has_variation(values):
         raise ValueError("returns must vary for a Sharpe ratio to exist")
-    rng = _validated_resampling(values.size, block_length, n_boot, seed)
+    rng = resampling_generator(values.size, block_length, n_boot, seed)
     resampled = values[
-        _circular_block_indices(values.size, n_boot, block_length, rng)
+        circular_block_indices(values.size, n_boot, block_length, rng)
     ]
     spread = resampled.std(axis=0, ddof=1)
     noise = 8 * np.finfo(float).eps * np.abs(resampled).max(axis=0)
@@ -435,7 +471,7 @@ def sharpe_difference_test(
     for values in (first, second):
         if not has_variation(values):
             raise ValueError("returns must vary for a Sharpe ratio to exist")
-    rng = _validated_resampling(first.size, block_length, n_boot, seed)
+    rng = resampling_generator(first.size, block_length, n_boot, seed)
 
     x, y = first[:, None], second[:, None]
     observed = float(_sharpe_difference(x, y)[0])
@@ -457,7 +493,7 @@ def sharpe_difference_test(
         raise ValueError("the Sharpe difference has no standard error")
     statistic = observed / standard_error
 
-    indices = _circular_block_indices(first.size, n_boot, block_length, rng)
+    indices = circular_block_indices(first.size, n_boot, block_length, rng)
     resampled_x, resampled_y = first[indices], second[indices]
     resampled_error = _difference_standard_error(
         resampled_x, resampled_y, block_length

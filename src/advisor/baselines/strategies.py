@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TypedDict
 
 import numpy as np
 import pandas as pd
@@ -23,6 +24,19 @@ from advisor.execution import (
     ExecutionResult,
     execute_trade_step,
 )
+
+
+class CostSettings(TypedDict):
+    """The fee and slippage keyword arguments every reference strategy takes.
+
+    A run builds one from its config and passes it as keyword arguments, so
+    every reference pays the same costs as the policy.
+    """
+
+    fee_rate: float
+    slippage_model: SlippageModel
+    slippage_bps: float
+    slippage_window: int
 
 
 def buy_and_hold_btc(
@@ -135,6 +149,54 @@ def hold_cash(
         market,
         dates,
         target_for_step=lambda _i, _dates: np.zeros(2),
+        fee_rate=fee_rate,
+        slippage_model=slippage_model,
+        slippage_bps=slippage_bps,
+        slippage_window=slippage_window,
+    )
+
+
+def scheduled_allocation(
+    market: pd.DataFrame,
+    dates: pd.DatetimeIndex,
+    targets: np.ndarray,
+    *,
+    fee_rate: float = 0.001,
+    slippage_model: SlippageModel = "none",
+    slippage_bps: float = 5.0,
+    slippage_window: int = 30,
+) -> pd.DataFrame:
+    """Return the results of following a fixed schedule of target weights.
+
+    targets has one row per decision day (all dates but the last) with the
+    target [BTC, ETH] weights chosen at that day's close and filled at the
+    next open, through the shared engine and costs. A row of NaN holds the
+    current portfolio, which still drifts with prices. This is how a rule
+    computed from the data, such as momentum, is run: build the weights from
+    information up to each close, then pass them in.
+
+    Raises:
+        ValueError: If targets does not have one row of two weights per
+            decision day, or a row is neither all NaN nor a long-or-cash
+            weight vector (non-negative and summing to at most 1).
+    """
+    weights = np.asarray(targets, dtype=float)
+    if weights.shape != (len(dates) - 1, 2):
+        raise ValueError(
+            "targets must have one row of two weights per decision day"
+        )
+    holds = np.isnan(weights).all(axis=1)
+    half_missing = np.isnan(weights).any(axis=1) & ~holds
+    # NaN compares false, so held rows are never flagged here.
+    not_long_or_cash = (weights < 0).any(axis=1) | (
+        weights.sum(axis=1) > 1 + 1e-9
+    )
+    if (half_missing | not_long_or_cash).any():
+        raise ValueError("each target row must be NaN or long-or-cash")
+    return _simulate(
+        market,
+        dates,
+        target_for_step=lambda i, _dates: None if holds[i] else weights[i],
         fee_rate=fee_rate,
         slippage_model=slippage_model,
         slippage_bps=slippage_bps,

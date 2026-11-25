@@ -32,6 +32,7 @@ LAYERS = {
     "synthetic": 5,
     "crosscheck": 5,
     "training": 6,
+    "analysis": 6,
 }
 MODULES = sorted(
     path

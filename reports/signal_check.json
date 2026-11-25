@@ -1,0 +1,228 @@
+{
+  "window_start": "2017-10-16",
+  "window_end": "2019-05-16",
+  "n_returns": 577,
+  "return_correlation": 0.6952972259282727,
+  "autocorrelations": [
+    {
+      "coin": "btc",
+      "lag": 1,
+      "autocorrelation": 0.014322396580014995,
+      "band": 0.08159586763587541
+    },
+    {
+      "coin": "btc",
+      "lag": 2,
+      "autocorrelation": 0.06806679213068827,
+      "band": 0.08159586763587541
+    },
+    {
+      "coin": "btc",
+      "lag": 3,
+      "autocorrelation": 0.05213031985830742,
+      "band": 0.08159586763587541
+    },
+    {
+      "coin": "btc",
+      "lag": 4,
+      "autocorrelation": -0.06385990975639781,
+      "band": 0.08159586763587541
+    },
+    {
+      "coin": "btc",
+      "lag": 5,
+      "autocorrelation": 0.06800445536411548,
+      "band": 0.08159586763587541
+    },
+    {
+      "coin": "eth",
+      "lag": 1,
+      "autocorrelation": -0.0007546783253665542,
+      "band": 0.08159586763587541
+    },
+    {
+      "coin": "eth",
+      "lag": 2,
+      "autocorrelation": 0.07264778960255555,
+      "band": 0.08159586763587541
+    },
+    {
+      "coin": "eth",
+      "lag": 3,
+      "autocorrelation": 0.0702895974048638,
+      "band": 0.08159586763587541
+    },
+    {
+      "coin": "eth",
+      "lag": 4,
+      "autocorrelation": -0.05119340456437995,
+      "band": 0.08159586763587541
+    },
+    {
+      "coin": "eth",
+      "lag": 5,
+      "autocorrelation": 0.08330663563469388,
+      "band": 0.08159586763587541
+    }
+  ],
+  "feature_signals": [
+    {
+      "feature": "btc_ret_1d",
+      "ic": -0.034949833486254134,
+      "standard_error": 0.047820563878451385,
+      "ci_low": -0.1340627118699024,
+      "ci_high": 0.06630991795904241,
+      "p_value": 0.46486855170070673,
+      "p_holm": 1.0
+    },
+    {
+      "feature": "btc_ret_5d",
+      "ic": 0.030020386939565304,
+      "standard_error": 0.04440339175375046,
+      "ci_low": -0.06401878267881606,
+      "ci_high": 0.11316430182923881,
+      "p_value": 0.498987825966009,
+      "p_holm": 1.0
+    },
+    {
+      "feature": "btc_ret_20d",
+      "ic": 0.06380257526601221,
+      "standard_error": 0.04503307214585991,
+      "ci_low": -0.025079094185178646,
+      "ci_high": 0.144351895031807,
+      "p_value": 0.15654323686432425,
+      "p_holm": 1.0
+    },
+    {
+      "feature": "btc_ret_60d",
+      "ic": 0.061899248689179,
+      "standard_error": 0.046789182006162604,
+      "ci_low": -0.028958671425259475,
+      "ci_high": 0.15510747130178068,
+      "p_value": 0.1858555575160672,
+      "p_holm": 1.0
+    },
+    {
+      "feature": "btc_vol_20d",
+      "ic": 0.007214263011759901,
+      "standard_error": 0.03884113758267202,
+      "ci_low": -0.06523294887411982,
+      "ci_high": 0.08908592389248357,
+      "p_value": 0.8526504734510236,
+      "p_holm": 1.0
+    },
+    {
+      "feature": "btc_volume_change",
+      "ic": 0.057381026628206586,
+      "standard_error": 0.04150661444851391,
+      "ci_low": -0.02325196299872237,
+      "ci_high": 0.13879186612478972,
+      "p_value": 0.16683203885168885,
+      "p_holm": 1.0
+    },
+    {
+      "feature": "eth_ret_1d",
+      "ic": -0.07682539194697147,
+      "standard_error": 0.04149782045881809,
+      "ci_low": -0.16191084037408404,
+      "ci_high": 0.004757200172223712,
+      "p_value": 0.06412475362578762,
+      "p_holm": 0.697102249302382
+    },
+    {
+      "feature": "eth_ret_5d",
+      "ic": 0.0441922958907286,
+      "standard_error": 0.04522138287500299,
+      "ci_low": -0.053514851572529894,
+      "ci_high": 0.12413331812690329,
+      "p_value": 0.32844868920243586,
+      "p_holm": 1.0
+    },
+    {
+      "feature": "eth_ret_20d",
+      "ic": 0.08922084610171929,
+      "standard_error": 0.04034577011277071,
+      "ci_low": 0.008410657530490187,
+      "ci_high": 0.16724752905417542,
+      "p_value": 0.0270077896047769,
+      "p_holm": 0.3240934752573228
+    },
+    {
+      "feature": "eth_ret_60d",
+      "ic": 0.06784854195526717,
+      "standard_error": 0.04605951789919423,
+      "ci_low": -0.024573573159664037,
+      "ci_high": 0.15519245502056994,
+      "p_value": 0.1407342226682875,
+      "p_holm": 1.0
+    },
+    {
+      "feature": "eth_vol_20d",
+      "ic": 0.04115499421299769,
+      "standard_error": 0.042179536508258994,
+      "ci_low": -0.036752327875095026,
+      "ci_high": 0.1201151454263047,
+      "p_value": 0.3292082111797585,
+      "p_holm": 1.0
+    },
+    {
+      "feature": "eth_volume_change",
+      "ic": 0.0707746512306625,
+      "standard_error": 0.03812126962136818,
+      "ci_low": -0.0024056909472078866,
+      "ci_high": 0.14274844818683627,
+      "p_value": 0.063372931754762,
+      "p_holm": 0.697102249302382
+    }
+  ],
+  "references": [
+    {
+      "strategy": "momentum_60d",
+      "cumulative_return": 0.8212027856809425,
+      "sharpe": 0.9000072898269994,
+      "turnover": 63.04321334659194,
+      "total_costs": 0.26539804906913417,
+      "time_in_market": 0.5667244367417678
+    },
+    {
+      "strategy": "momentum_60d_no_costs",
+      "cumulative_return": 1.376362210079444,
+      "sharpe": 1.1464158199388683,
+      "turnover": 63.04321334659194,
+      "total_costs": 0.0,
+      "time_in_market": 0.5667244367417678
+    },
+    {
+      "strategy": "buy_and_hold_btc",
+      "cumulative_return": 0.3638371151401593,
+      "sharpe": 0.6524927809459405,
+      "turnover": 1.0,
+      "total_costs": 0.0013841088441984865,
+      "time_in_market": 1.0
+    },
+    {
+      "strategy": "buy_and_hold_eth",
+      "cumulative_return": -0.21546615010434456,
+      "sharpe": 0.38486144248583665,
+      "turnover": 1.0,
+      "total_costs": 0.004881529581738237,
+      "time_in_market": 1.0
+    },
+    {
+      "strategy": "equal_weight_btc_eth",
+      "cumulative_return": 0.1941527380125353,
+      "sharpe": 0.5686426910813014,
+      "turnover": 2.8974356545296436,
+      "total_costs": 0.010638940588373832,
+      "time_in_market": 1.0
+    },
+    {
+      "strategy": "cash",
+      "cumulative_return": 0.0,
+      "sharpe": null,
+      "turnover": 0.0,
+      "total_costs": 0.0,
+      "time_in_market": 0.0
+    }
+  ]
+}

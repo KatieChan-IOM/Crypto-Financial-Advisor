@@ -14,7 +14,6 @@ from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, replace
 from pathlib import Path
-from typing import TypedDict
 from uuid import uuid4
 
 import pandas as pd
@@ -25,12 +24,13 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 from advisor._validation import validate_seed
 from advisor.baselines import (
+    CostSettings,
     buy_and_hold_btc,
     buy_and_hold_eth,
     hold_cash,
     monthly_equal_weight,
 )
-from advisor.config import ExperimentConfig, SlippageModel, load_config
+from advisor.config import ExperimentConfig, load_config
 from advisor.env import ACTION_COUNT, CryptoAllocEnv
 from advisor.eval import (
     PerformanceMetrics,
@@ -155,15 +155,6 @@ def _build_environments(
         yield training_env, validation_env, training_check_env
 
 
-class _CostSettings(TypedDict):
-    """The fee and slippage keyword arguments the references take."""
-
-    fee_rate: float
-    slippage_model: SlippageModel
-    slippage_bps: float
-    slippage_window: int
-
-
 def baseline_frames(
     config: ExperimentConfig, data: TrainingData
 ) -> dict[str, pd.DataFrame]:
@@ -176,7 +167,7 @@ def baseline_frames(
     than competitors: the coin the policy did not hold, and doing nothing.
     """
     dates = pd.DatetimeIndex(data.validation_features.index)
-    settings: _CostSettings = {
+    settings: CostSettings = {
         "fee_rate": config.fee_rate,
         "slippage_model": config.slippage_model,
         "slippage_bps": config.slippage_bps,

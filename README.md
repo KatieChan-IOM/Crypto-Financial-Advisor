@@ -84,6 +84,7 @@ Other useful commands:
 
 ```powershell
 python scripts\sanity_env.py
+python scripts\signal_check.py
 python scripts\synthetic_learning_check.py --timesteps 10000 --seeds 11 12 13
 python scripts\ppo_crosscheck.py --output reports\ppo_crosscheck.json
 python scripts\shap_smoke.py --config configs\proto.yaml --model models\prototype\<run-id>\final_policy.zip
@@ -97,7 +98,7 @@ the optional correctness cross-check.
 ## Structure
 
 - `src/advisor/`: data, features, costs, environment, training, evaluation,
-  baselines, ledger and optional PPO cross-check
+  baselines, ledger, exploratory analysis and optional PPO cross-check
 - `tests/`: automated tests
 - `configs/`: typed experiment configuration inputs
 - `scripts/`: runnable experiment commands

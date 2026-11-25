@@ -10,6 +10,7 @@ from advisor.baselines import (
     hold_cash,
     monthly_equal_weight,
     random_policy_draws,
+    scheduled_allocation,
 )
 from advisor.config import EnvSettings
 from advisor.costs import slippage_rates
@@ -242,6 +243,62 @@ def test_random_policy_draws_reject_invalid_settings(overrides, message):
     """A bad draw count, seed or switching probability is refused."""
     with pytest.raises(ValueError, match=message):
         _random_draws(**overrides)
+
+
+def test_a_constant_schedule_matches_buy_and_hold_exactly() -> None:
+    """Scheduling 100% BTC every day is the buy-and-hold baseline.
+
+    The schedule runs through the same engine, so every return, turnover and
+    cost equals buy_and_hold_btc's, slippage included.
+    """
+    market = random_market(40, seed=5)
+    dates = daily_index(40)
+    schedule = np.tile([1.0, 0.0], (39, 1))
+    settings = {"slippage_model": "fixed_bps", "slippage_bps": 5.0}
+
+    scheduled = scheduled_allocation(market, dates, schedule, **settings)
+    held = buy_and_hold_btc(market, dates, **settings)
+
+    pd.testing.assert_frame_equal(scheduled, held)
+
+
+def test_nan_rows_hold_the_portfolio_and_let_it_drift() -> None:
+    """A NaN row trades nothing; the previous position keeps drifting.
+
+    Enter 50/50 on day one, then hold: later days have zero turnover and
+    the BTC weight moves with prices (BTC grows, ETH is flat) instead of
+    being reset to 0.5.
+    """
+    dates = pd.date_range("2020-01-30", periods=8, freq="D", tz="UTC")
+    schedule = np.full((7, 2), np.nan)
+    schedule[0] = [0.5, 0.5]
+
+    results = scheduled_allocation(_market(dates), dates, schedule)
+
+    assert results["turnover"].iloc[0] == pytest.approx(1.0)
+    assert (results["turnover"].iloc[1:] == 0).all()
+    assert (results["btc_weight"].diff().iloc[2:] > 0).all()
+    assert results["btc_weight"].iloc[-1] > 0.5
+
+
+@pytest.mark.parametrize(
+    ("schedule", "message"),
+    [
+        (np.zeros((5, 2)), "one row of two weights per decision day"),
+        (np.zeros((6, 3)), "one row of two weights per decision day"),
+        (np.tile([-0.1, 0.5], (6, 1)), "NaN or long-or-cash"),
+        (np.tile([0.7, 0.7], (6, 1)), "NaN or long-or-cash"),
+        (np.tile([np.nan, 0.5], (6, 1)), "NaN or long-or-cash"),
+    ],
+)
+def test_scheduled_weights_must_be_one_long_or_cash_row_per_decision_day(
+    schedule, message
+) -> None:
+    """Wrong shapes, short or leveraged weights and half-NaN rows raise."""
+    dates = pd.date_range("2020-01-30", periods=7, freq="D", tz="UTC")
+
+    with pytest.raises(ValueError, match=message):
+        scheduled_allocation(_market(dates), dates, schedule)
 
 
 def test_equal_weight_rebalances_only_on_month_changes() -> None:

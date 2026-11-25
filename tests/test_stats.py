@@ -17,14 +17,15 @@ from advisor.eval import stats as stats_module
 from advisor.eval.stats import (
     EULER_GAMMA,
     SharpeDifferenceTest,
-    _circular_block_indices,
     _difference_standard_error,
     bootstrap_sharpe_interval,
+    circular_block_indices,
     cumulative_return,
     default_block_length,
     deflated_sharpe_ratio,
     expected_max_sharpe,
     has_variation,
+    holm_adjust,
     probabilistic_sharpe_ratio,
     sharpe_difference_test,
     sharpe_ratio,
@@ -117,6 +118,30 @@ def test_standard_error_is_about_two_for_a_92_day_slice():
     returns = _normal(0.0, 0.02, 92, seed=1)
 
     assert sharpe_standard_error(returns) == pytest.approx(2.0, abs=0.15)
+
+
+def test_holm_adjustment_matches_a_hand_worked_example():
+    """Holm multiplies the k-th smallest p by m - k + 1 and keeps the order.
+
+    For p = 0.01, 0.04, 0.03, 0.005 (m = 4): sorted 0.005, 0.01, 0.03, 0.04
+    become 0.02, 0.03, 0.06, 0.04; the running maximum lifts the last to
+    0.06. Results are returned in the input order, capped at 1.
+    """
+    adjusted = holm_adjust(np.array([0.01, 0.04, 0.03, 0.005]))
+
+    np.testing.assert_allclose(adjusted, [0.03, 0.06, 0.06, 0.02])
+    np.testing.assert_allclose(holm_adjust(np.array([0.6, 0.7])), [1.0, 1.0])
+    np.testing.assert_allclose(holm_adjust(np.array([0.2])), [0.2])
+
+
+@pytest.mark.parametrize(
+    "p_values",
+    [np.array([]), np.array([[0.1]]), np.array([-0.1]), np.array([1.1])],
+)
+def test_holm_adjustment_rejects_invalid_p_values(p_values):
+    """Empty, 2D or out-of-range p-values are refused."""
+    with pytest.raises(ValueError, match="p_values"):
+        holm_adjust(p_values)
 
 
 def test_a_non_positive_variance_factor_is_refused(monkeypatch):
@@ -247,7 +272,7 @@ def test_circular_blocks_are_consecutive_and_wrap():
     """
     rng = np.random.default_rng(0)
 
-    indices = _circular_block_indices(10, 50, 4, rng)
+    indices = circular_block_indices(10, 50, 4, rng)
 
     assert indices.shape == (10, 50)
     assert indices.min() >= 0
