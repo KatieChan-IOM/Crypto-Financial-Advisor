@@ -42,6 +42,11 @@ from advisor.ledger.trial import (
 )
 from advisor.reproducibility import seed_everything
 from advisor.training.callback import PPOTrainingCallback
+from advisor.training.daily import (
+    DAILY_FILE,
+    build_daily_paths,
+    write_daily_paths,
+)
 from advisor.training.fold import TrainingData, prepare_fold_data
 from advisor.training.model import build_ppo
 from advisor.training.summary import (
@@ -137,17 +142,18 @@ def _build_environments(
         yield training_env, validation_env, training_check_env
 
 
-def evaluate_baselines(
+def baseline_frames(
     config: ExperimentConfig, data: TrainingData
-) -> dict[str, PerformanceMetrics]:
-    """Evaluate baselines on the policy's exact validation dates.
+) -> dict[str, pd.DataFrame]:
+    """Return the baselines' daily results on the policy's validation dates.
 
-    Returns metrics for buy_and_hold_btc and equal_weight_btc_eth,
-    traded with the config's fee and slippage model and decided on the same
-    days as the policy, so the comparison covers the same returns.
+    The frames are those of buy_and_hold_btc and monthly_equal_weight (named
+    buy_and_hold_btc and equal_weight_btc_eth), traded with the config's fee
+    and slippage model and decided on the same days as the policy, so the
+    comparison covers the same returns.
     """
     dates = pd.DatetimeIndex(data.validation_features.index)
-    results = {
+    return {
         "buy_and_hold_btc": buy_and_hold_btc(
             data.validation_market,
             dates,
@@ -165,6 +171,16 @@ def evaluate_baselines(
             slippage_window=config.slippage_window,
         ),
     }
+
+
+def evaluate_baselines(
+    config: ExperimentConfig, data: TrainingData
+) -> dict[str, PerformanceMetrics]:
+    """Evaluate baselines on the policy's exact validation dates.
+
+    Returns metrics for buy_and_hold_btc and equal_weight_btc_eth (see
+    baseline_frames), so the comparison covers the same returns.
+    """
     return {
         name: calculate_metrics(
             frame["portfolio_return"].to_numpy(dtype=float),
@@ -172,7 +188,7 @@ def evaluate_baselines(
             frame["total_costs"].to_numpy(dtype=float),
             frame[["btc_weight", "eth_weight"]].to_numpy(dtype=float),
         )
-        for name, frame in results.items()
+        for name, frame in baseline_frames(config, data).items()
     }
 
 
@@ -295,6 +311,14 @@ def _execute_seed(
             rollout_policy(model, training_check_env)
         ).sharpe
         baseline_metrics = evaluate_baselines(config, data)
+        write_daily_paths(
+            build_daily_paths(
+                pd.DatetimeIndex(data.validation_features.index[1:]),
+                validation_rollout,
+                baseline_frames(config, data),
+            ),
+            model_dir / DAILY_FILE,
+        )
         validation_days = len(data.validation_features) - 1
         diagnostics = _run_diagnostics(
             callback.diagnostics(),

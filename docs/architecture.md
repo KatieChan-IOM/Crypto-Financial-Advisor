@@ -35,7 +35,7 @@ flowchart LR
 | `env/` | `CryptoAllocEnv`, the Gymnasium environment. |
 | `baselines/` | Buy-and-hold BTC and monthly equal-weight, run through the shared execution engine. |
 | `eval/` | `calculate_metrics` and the policy `rollout_policy` / `evaluate_policy`. |
-| `training/` | `fold` (data slices), `model` (`build_ppo`), `callback`, `run` (`run_seed`, `run_seeds`, CLI) and `summary`. |
+| `training/` | `fold` (data slices), `model` (`build_ppo`), `callback`, `run` (`run_seed`, `run_seeds`, CLI), `daily` (per-day validation CSV) and `summary`. |
 | `ledger/` | Append-only, file-locked trial ledger with external backups. |
 | `crosscheck/` | A from-scratch PPO used only to cross-check SB3. Never a source of reported results. |
 | `synthetic.py` | Planted-signal and pure-noise markets for diagnostics. |

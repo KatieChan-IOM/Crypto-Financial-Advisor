@@ -28,12 +28,17 @@ from tensorboard.backend.event_processing.event_accumulator import (
 
 from advisor.config import EnvSettings, load_config
 from advisor.env import CryptoAllocEnv
-from advisor.eval import PerformanceMetrics
+from advisor.eval import PerformanceMetrics, calculate_metrics
 from advisor.features import FoldScaler
 from advisor.ledger import METRIC_FIELDS as LEDGER_METRIC_FIELDS
 from advisor.ledger.trial import TrialLedger
 from advisor.training import run as train_ppo
 from advisor.training.callback import PPOTrainingCallback
+from advisor.training.daily import (
+    DAILY_FILE,
+    POLICY_STRATEGY,
+    read_daily_paths,
+)
 from advisor.training.fold import TrainingData, prepare_fold_data
 from advisor.training.run import evaluate_baselines, run_seed
 from advisor.training.summary import (
@@ -531,6 +536,26 @@ def test_seed_run_writes_metrics_and_ledger(
     )
     assert diagnostics["final_policy_entropy"] > 0
     assert "train_minus_validation_sharpe" in diagnostics
+    # The saved daily file reproduces the reported metrics of every strategy.
+    daily = read_daily_paths(model_dir / DAILY_FILE)
+    assert set(daily["strategy"]) == {
+        POLICY_STRATEGY,
+        "buy_and_hold_btc",
+        "equal_weight_btc_eth",
+    }
+    expected = {POLICY_STRATEGY: result.policy, **result.baselines}
+    for strategy, metrics in expected.items():
+        rows = daily[daily["strategy"] == strategy]
+        assert len(rows) == 7
+        assert (
+            calculate_metrics(
+                rows["portfolio_return"].to_numpy(),
+                rows["turnover"].to_numpy(),
+                rows["costs"].to_numpy(),
+                rows[["btc_weight", "eth_weight"]].to_numpy(),
+            )
+            == metrics
+        )
 
     with ledger_path.open(newline="", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))

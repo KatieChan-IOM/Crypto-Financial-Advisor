@@ -199,7 +199,12 @@ By default this runs three seeds beginning with the configured seed; pass
 `--seeds 7 11 13` for three to five explicit ones. Each run evaluates the
 deterministic policy and both baselines on the same validation returns and then
 appends its result, or its failure, to `ledger.csv`. The config, scaler,
-checkpoints and per-run metrics are saved under `models\prototype`;
+checkpoints and per-run metrics are saved under `models\prototype`, together
+with `validation_daily.csv`: one row per strategy (the policy and each
+baseline) and validation day, with the net return, turnover, costs, weights
+and, for the policy, the action. It is what equity curves, confidence
+intervals, paired tests and the deflated Sharpe ratio are computed from, and
+its returns reproduce the reported metrics exactly. 
 TensorBoard logs are written to `runs\prototype` (open them with
 `tensorboard --logdir runs\prototype`). The command prints the per-seed metrics
 and the PPO median and interquartile range.
