@@ -24,6 +24,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+explain = [
+    "shap==0.54.1",
+]
 dev = [
     "ipykernel==7.4.0",
     "mypy==2.4.1",
@@ -39,6 +42,9 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Tests import `scripts.*`; plain `pytest` (unlike `python -m pytest`) does not
+# put the repository root on sys.path.
+pythonpath = ["."]
 
 [tool.mypy]
 files = ["src"]
@@ -46,7 +52,7 @@ warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
 # These dependencies publish no type information.
-module = ["ccxt", "ccxt.*", "pyarrow", "pyarrow.*"]
+module = ["ccxt", "ccxt.*", "pyarrow", "pyarrow.*", "tensorboard", "tensorboard.*"]
 ignore_missing_imports = true
 
 [tool.ruff]
@@ -54,4 +60,4 @@ line-length = 79
 target-version = "py315"
 
 [tool.ruff.lint]
-select = ["E", "E501", "F", "I", "N", "W"]
+select = ["B", "C4", "E", "E501", "F", "I", "N", "SIM", "UP", "W"]

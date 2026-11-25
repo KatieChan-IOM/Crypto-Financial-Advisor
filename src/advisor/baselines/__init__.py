@@ -1,5 +1,23 @@
-"""Non-learning portfolio baselines."""
+"""Non-learning reference strategies: holds, monthly 50/50 and random."""
 
-from advisor.baselines.strategies import buy_and_hold_btc, monthly_equal_weight
+from advisor.baselines.strategies import (
+    ExecutionSettings,
+    RandomPolicyDraws,
+    buy_and_hold_btc,
+    buy_and_hold_eth,
+    hold_cash,
+    monthly_equal_weight,
+    random_policy_draws,
+    scheduled_allocation,
+)
 
-__all__ = ["buy_and_hold_btc", "monthly_equal_weight"]
+__all__ = [
+    "ExecutionSettings",
+    "RandomPolicyDraws",
+    "buy_and_hold_btc",
+    "buy_and_hold_eth",
+    "hold_cash",
+    "monthly_equal_weight",
+    "random_policy_draws",
+    "scheduled_allocation",
+]

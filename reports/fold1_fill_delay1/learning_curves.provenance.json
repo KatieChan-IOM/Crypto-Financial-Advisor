@@ -1,0 +1,111 @@
+{
+  "note": "Derived from the TensorBoard event files of these runs, which are git-ignored; regenerate with scripts/export_learning_curves.py",
+  "summary_sha256": "e188c6c42aee836376679a85e3381cca829a43cc2babd44d1541caea95c695d7",
+  "sources": [
+    {
+      "run_id": "b292aa36b3f34dbab98e8dba60276087",
+      "seed": 7,
+      "event_file": "events.out.tfevents.1795598387.DESKTOP-DMF1O76.13908.0",
+      "event_file_bytes": 74219,
+      "event_file_sha256": "bc61a01d476969e133813728822ad39393354878300a615b353e486e62f8fa02"
+    },
+    {
+      "run_id": "9a0210f4d6fc448dbc6c61bc97496056",
+      "seed": 8,
+      "event_file": "events.out.tfevents.1795598448.DESKTOP-DMF1O76.13908.1",
+      "event_file_bytes": 74219,
+      "event_file_sha256": "3aa108aef2ec458cdb2996f297ff08f80565e4b4887094fb078b74be587705dc"
+    },
+    {
+      "run_id": "82d64e19dd9643fc9bcdad2c3c20fcd7",
+      "seed": 9,
+      "event_file": "events.out.tfevents.1795598506.DESKTOP-DMF1O76.13908.2",
+      "event_file_bytes": 74219,
+      "event_file_sha256": "dc0c1f7a84025aaa414307cb047a4e942f25cc44f8037ea79f81cd71543b17d0"
+    },
+    {
+      "run_id": "e8a092396ee8404587b7204d149542e1",
+      "seed": 10,
+      "event_file": "events.out.tfevents.1795598563.DESKTOP-DMF1O76.13908.3",
+      "event_file_bytes": 74219,
+      "event_file_sha256": "edac48fc19fc8d202c6cf92151817f51b2909b1a5b522d1f2cfa95c8a3503631"
+    },
+    {
+      "run_id": "dd07599005b042f68dbdb9f6c7c405c2",
+      "seed": 11,
+      "event_file": "events.out.tfevents.1795598620.DESKTOP-DMF1O76.13908.4",
+      "event_file_bytes": 74219,
+      "event_file_sha256": "164cbdc50d97467353fa84804d07326b8b582e0c0e34b2e0807f20f2c12f4c51"
+    },
+    {
+      "run_id": "1e5d712827464ccbba94d4bed576d965",
+      "seed": 12,
+      "event_file": "events.out.tfevents.1795598686.DESKTOP-DMF1O76.13908.5",
+      "event_file_bytes": 74219,
+      "event_file_sha256": "6c9240f65392da97ce1ead10f388d2fca4f86ab579abb13bfe47ed239a768a22"
+    },
+    {
+      "run_id": "781df47a648a4f55b5c5da29c19272ff",
+      "seed": 13,
+      "event_file": "events.out.tfevents.1795598743.DESKTOP-DMF1O76.13908.6",
+      "event_file_bytes": 74219,
+      "event_file_sha256": "fd94fe9ddd13619cd3bb9abec0bf4831ef54dc9dff3852c9c1c1163f2fec81be"
+    },
+    {
+      "run_id": "b7b216452b4e4d66a05a82c7fdd31da2",
+      "seed": 14,
+      "event_file": "events.out.tfevents.1795598805.DESKTOP-DMF1O76.13908.7",
+      "event_file_bytes": 74219,
+      "event_file_sha256": "a8a44f950da7a2a917b2944bc271d65c648eab63cc266e0ddf4d184690aa59d5"
+    },
+    {
+      "run_id": "2756464960b845a6bf0d0740d78e9ad4",
+      "seed": 15,
+      "event_file": "events.out.tfevents.1795598868.DESKTOP-DMF1O76.13908.8",
+      "event_file_bytes": 74219,
+      "event_file_sha256": "ae413abc16060a6232878c2b6068249943f35b2c15f347def7a854c20c03151b"
+    },
+    {
+      "run_id": "394523a752be4abd9805ec4f690cdc25",
+      "seed": 16,
+      "event_file": "events.out.tfevents.1795598922.DESKTOP-DMF1O76.13908.9",
+      "event_file_bytes": 74219,
+      "event_file_sha256": "c78a7f3839df85906634405b8857856fa651826ef9a02f58ca21077815e422be"
+    }
+  ],
+  "excluded_tags": [
+    "time/fps"
+  ],
+  "tags": [
+    "actions/frequency_0",
+    "actions/frequency_1",
+    "actions/frequency_2",
+    "actions/frequency_3",
+    "actions/rollout_frequency_0",
+    "actions/rollout_frequency_1",
+    "actions/rollout_frequency_2",
+    "actions/rollout_frequency_3",
+    "checkpoints/trained_timesteps_25000",
+    "checkpoints/trained_timesteps_50000",
+    "rollout/ep_len_mean",
+    "rollout/ep_rew_mean",
+    "train/approx_kl",
+    "train/clip_fraction",
+    "train/clip_range",
+    "train/entropy_loss",
+    "train/explained_variance",
+    "train/learning_rate",
+    "train/loss",
+    "train/policy_gradient_loss",
+    "train/value_loss",
+    "training/mean_cost_bps_per_day",
+    "training/mean_turnover_per_day",
+    "training/rollout_cost_bps_per_day",
+    "training/rollout_turnover_per_day",
+    "validation/eval_timesteps",
+    "validation/sharpe",
+    "validation/sharpe_defined"
+  ],
+  "rows": 11590,
+  "csv_sha256": "35636c9e96481870ebe2b8b5a03877a926fe005d06c5312055e7dd9741e765b2"
+}

@@ -1,0 +1,142 @@
+{
+  "notice": "Fold-1 validation is descriptive only (92 days; Sharpe standard error about 2). Do not rank runs or select checkpoints by it.",
+  "created_utc": "2026-11-25T08:42:01.316428+00:00",
+  "git_commit": "a8580238cdb77ba6b41557a8940c2b47d6efdb8d",
+  "clean_commit": true,
+  "experiment_hash": "920e76aa182cdb44b511afce5dbd3f9f43454ccfa499d8fcf764455e518cf93d",
+  "seeds": [
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16
+  ],
+  "runs": [
+    {
+      "run_id": "ccf04c8c434c4d67bc8a5ae85428540f",
+      "seed": 7,
+      "config_hash": "63fd4f99723d6c4f535d36b1130eafd508a7ed3eb97a43ec780986f630ae06ef",
+      "final_policy_sha256": "f6e4cc87bfc282ea0adda0bd895472f7b3ac651fec4927f09b829bc51c565795"
+    },
+    {
+      "run_id": "2112308a544b464c88227a63f592e300",
+      "seed": 8,
+      "config_hash": "b2b2e49593d454bec388e6ebc1db1f1943d7b0b5981405cb64dc62658c26fa57",
+      "final_policy_sha256": "64179124d509f2ac3a5fa83f6b7259f0ff8291a5d31323ca519c9265b9d1317d"
+    },
+    {
+      "run_id": "4c2e34e9d2c34e439f31c0f9db4c8b41",
+      "seed": 9,
+      "config_hash": "6ece23969eda11f4537a2bc3c7768d22a864b34ae07a73527233211e9a23b34f",
+      "final_policy_sha256": "24299c0ee263dec62ccdbdf6fa54aafe4d98c6417e26bc446752db460517aaf3"
+    },
+    {
+      "run_id": "3bbd9c8e61424818b4ead243a9b13424",
+      "seed": 10,
+      "config_hash": "6a83cdd8233873d352b34a0eee0a274d88837a89e12b6f986ee22ca36d9752cb",
+      "final_policy_sha256": "63f5b10d46b0aed49e1221445da5f9e6fd59cebe2b5171fa649723634e1fe294"
+    },
+    {
+      "run_id": "51f8808ad985473580583a1267560b9e",
+      "seed": 11,
+      "config_hash": "4b75535e02b3452c60a9e8a3c8437cf3a7e8439c0d828b3029b5019b5415dd66",
+      "final_policy_sha256": "507563bb823634d67267b13155db7d4c2657db56a6b377017bf991f3e0ac649e"
+    },
+    {
+      "run_id": "cf439f9cd6264a24996d900fe2aab9a6",
+      "seed": 12,
+      "config_hash": "b509fe5b94a9f08f2ca0944957baca237a1904d8c8e2a1509a85f7e9c78be0ab",
+      "final_policy_sha256": "cbedf3a7f8e9c2ccde2e9546cb742beab12f623597f46bb9f715330646ab1437"
+    },
+    {
+      "run_id": "adbcf8da846b45f8b8e4c6294cbe0ad2",
+      "seed": 13,
+      "config_hash": "768c1399fd89bb0a142641cb47c15c4758acb363bdfbed5aaf2e01877d60d7fc",
+      "final_policy_sha256": "739e63843c5ad7f601d036e8d802d904bd12272bd880069cec3556abce70039d"
+    },
+    {
+      "run_id": "388a9d68c6b6468d81577647caf0e195",
+      "seed": 14,
+      "config_hash": "22f50714f3d4171891c974493710f6c9279b52f0503cf3bb7262a0669a09bd13",
+      "final_policy_sha256": "0ffb36b2cdd756c103a310917f047653f59c46605bdcfd81a5423e40c9993239"
+    },
+    {
+      "run_id": "8696749d601e49de9353eeabad4ed790",
+      "seed": 15,
+      "config_hash": "382edecfa46ab075d6dd930c94fda49e530eef5d72ca5072a619f1f54bc68493",
+      "final_policy_sha256": "4e5afb8e6a4f99a42b17db8e2ab3ffa4a308092e8ad2c10d984e89d0ad973bd2"
+    },
+    {
+      "run_id": "d231215b2b8a4af9b831215b537e5e01",
+      "seed": 16,
+      "config_hash": "675c9fb417d87fd0833e839b4fdae34b35d25b2df28ca60f8275fc93ea8e7210",
+      "final_policy_sha256": "164cc6ba55ede8d1397c884a191b11985cae38d94e2377302c5ad70c279792b3"
+    }
+  ],
+  "ledger_trials_total": 13,
+  "ledger_trials_in_bundle": 10,
+  "snapshot": {
+    "file": "binance_1d_20261113_2.parquet",
+    "sha256": "9af74955739a96e8c8d80d54b46155741415522b9d7384a08436a5062807a9d3"
+  },
+  "lock_file_sha256": "6dcd721992d179ea3d9073438dae1dc2f6cf1f4866bfd806a80af918f563fffa",
+  "environment": {
+    "python": "3.15.2",
+    "gymnasium": "1.4.0",
+    "numpy": "2.5.4",
+    "pandas": "3.1.1",
+    "scipy": "1.18.1",
+    "stable-baselines3": "2.9.2",
+    "torch": "2.15.0+cpu"
+  },
+  "hash_note": "SHA-256 of each file; line endings in text files are normalised to LF first, so a checkout on another platform gives the same hashes.",
+  "files": {
+    "summary.json": "c0eba0d5748975e020835c57d88f321bc1e96b3fc0b6848a3f7ee5661b860a1a",
+    "ledger.csv": "c7de03bf54ae161f2251b92285e9bacb25ff956a5b0d8f6b8369901a33a2fd4e",
+    "runs/ccf04c8c434c4d67bc8a5ae85428540f/metrics.json": "c6f736d81612f1bf55b947696508c7eb7629407aae31b01decb672a36d3b2651",
+    "runs/ccf04c8c434c4d67bc8a5ae85428540f/validation_daily.csv": "e012d32823666165a7475a918b7642aa5df76801e6b2a5072a3a4589f2804dac",
+    "runs/ccf04c8c434c4d67bc8a5ae85428540f/config.yaml": "f6e2c6dc57fb1192d6fd48a7fec2383fcc5c214dd00f42770322bd41012d2393",
+    "runs/ccf04c8c434c4d67bc8a5ae85428540f/scaler.json": "6dc247853b72c63431a9c915806e16e7315f9c317ed35128af32e08b3f9f899f",
+    "runs/2112308a544b464c88227a63f592e300/metrics.json": "20c8c3467408771c3eb4e8a1640f1854d4a69bb55e3b68920c2f6a0316abe9b3",
+    "runs/2112308a544b464c88227a63f592e300/validation_daily.csv": "f0d6d33007782d1cd37033ef70cdb01fa85faa3a264678ecfab577f7d8b706ef",
+    "runs/2112308a544b464c88227a63f592e300/config.yaml": "caeb74babed5af46470fe6ae15327dcb0e5c2e370055247acd3ab4a12d1a9035",
+    "runs/2112308a544b464c88227a63f592e300/scaler.json": "6dc247853b72c63431a9c915806e16e7315f9c317ed35128af32e08b3f9f899f",
+    "runs/4c2e34e9d2c34e439f31c0f9db4c8b41/metrics.json": "10ff0f245e045eb5c915ecd1053438e6d527275b0cb2d1d33b28433cdf20446d",
+    "runs/4c2e34e9d2c34e439f31c0f9db4c8b41/validation_daily.csv": "b74a7e607de8c0d1349ae4818f12ac8dabdb764211951ddd9f9623b4606acb11",
+    "runs/4c2e34e9d2c34e439f31c0f9db4c8b41/config.yaml": "22e0d015735a1b3241e82193e90f8dae47c127a4f264c95c0322af935b918654",
+    "runs/4c2e34e9d2c34e439f31c0f9db4c8b41/scaler.json": "6dc247853b72c63431a9c915806e16e7315f9c317ed35128af32e08b3f9f899f",
+    "runs/3bbd9c8e61424818b4ead243a9b13424/metrics.json": "add30dad8a0714df55adc063b4a3fea65cde38b14bb64cca74ffc84914a838d8",
+    "runs/3bbd9c8e61424818b4ead243a9b13424/validation_daily.csv": "dd7671fe02015f56334097150ed3e6b5ac64d50a949615ec0410813bde3f3fa0",
+    "runs/3bbd9c8e61424818b4ead243a9b13424/config.yaml": "449367ae017f717a74a56c93375b3ed8131f2208e35289532fc958a51fd81132",
+    "runs/3bbd9c8e61424818b4ead243a9b13424/scaler.json": "6dc247853b72c63431a9c915806e16e7315f9c317ed35128af32e08b3f9f899f",
+    "runs/51f8808ad985473580583a1267560b9e/metrics.json": "bd5ed8e0e0feb09605d4c3da2ed83028c60c5bd137ae608d2ede75b3654bd653",
+    "runs/51f8808ad985473580583a1267560b9e/validation_daily.csv": "932ff27bb63fbf28f34f15d2a8e2a6a150b5463d9f3cbd785557c9eed7c9ab19",
+    "runs/51f8808ad985473580583a1267560b9e/config.yaml": "ea991c2ee4724b91d19fa0bb1a8ed79d05f4cb607c8c625b84ada9b7ba1d477f",
+    "runs/51f8808ad985473580583a1267560b9e/scaler.json": "6dc247853b72c63431a9c915806e16e7315f9c317ed35128af32e08b3f9f899f",
+    "runs/cf439f9cd6264a24996d900fe2aab9a6/metrics.json": "3204e4b2c30d4237675a32ff9318a8a8bccc3ca6f35b963576c74259a66847a8",
+    "runs/cf439f9cd6264a24996d900fe2aab9a6/validation_daily.csv": "5e1d496177704887443646aa492d45ade67ca69719c1f27b25f6c0c4d500737c",
+    "runs/cf439f9cd6264a24996d900fe2aab9a6/config.yaml": "ea1fd3831a3c6f3419bd1f30fd849b52948a02f2d5bd62c0e1dd834cf51d76e0",
+    "runs/cf439f9cd6264a24996d900fe2aab9a6/scaler.json": "6dc247853b72c63431a9c915806e16e7315f9c317ed35128af32e08b3f9f899f",
+    "runs/adbcf8da846b45f8b8e4c6294cbe0ad2/metrics.json": "9bf0357f9ba85cc918c96abcf917931f4efc00e1ce7eb36364c1e0d233585ac5",
+    "runs/adbcf8da846b45f8b8e4c6294cbe0ad2/validation_daily.csv": "6bd0eaa8d3d99ed34315fdf49458f5e611886716c65138b949c49ab46b07f0c3",
+    "runs/adbcf8da846b45f8b8e4c6294cbe0ad2/config.yaml": "75eb6999b2457c66c1d4960ca8a6263c9d811747ac2b72772e937edaec4ee3e4",
+    "runs/adbcf8da846b45f8b8e4c6294cbe0ad2/scaler.json": "6dc247853b72c63431a9c915806e16e7315f9c317ed35128af32e08b3f9f899f",
+    "runs/388a9d68c6b6468d81577647caf0e195/metrics.json": "6da9cc85892cf1304f9e4e6edc6a06f2187bd76d981c0b18a20c732551315d07",
+    "runs/388a9d68c6b6468d81577647caf0e195/validation_daily.csv": "52c97f4e0e20a5548245ccf89e0c1f701233982357cff80c45f5d749bb0ccfa8",
+    "runs/388a9d68c6b6468d81577647caf0e195/config.yaml": "416361e0b6010d768986fb3bc212326d5b5cd222115718b52a154eb704d2d5b7",
+    "runs/388a9d68c6b6468d81577647caf0e195/scaler.json": "6dc247853b72c63431a9c915806e16e7315f9c317ed35128af32e08b3f9f899f",
+    "runs/8696749d601e49de9353eeabad4ed790/metrics.json": "93f5113aa0de627406d0a8299fe0cea8452e5a89fe9dec75829b8d983f41195e",
+    "runs/8696749d601e49de9353eeabad4ed790/validation_daily.csv": "2664c7ad636ab0c52546e516f8de77a677c85b5a43cee710a09d848324a7e2b6",
+    "runs/8696749d601e49de9353eeabad4ed790/config.yaml": "b79cf245f54e38cbd5ba0cfeb46c5e2b9dd6b053499718426bc5160a8a6e43a4",
+    "runs/8696749d601e49de9353eeabad4ed790/scaler.json": "6dc247853b72c63431a9c915806e16e7315f9c317ed35128af32e08b3f9f899f",
+    "runs/d231215b2b8a4af9b831215b537e5e01/metrics.json": "5446e5dd3029079b95dce9113ab06137875e5911446297350c43afbf760d0566",
+    "runs/d231215b2b8a4af9b831215b537e5e01/validation_daily.csv": "62d8aac07409dd54ade82464ad93abc62524e25dab96938a2eeb53a4bd9cb9aa",
+    "runs/d231215b2b8a4af9b831215b537e5e01/config.yaml": "1f2451eec45782074cd4c03afbad57ea200cb8a53fca11e12e70ba7b03a702db",
+    "runs/d231215b2b8a4af9b831215b537e5e01/scaler.json": "6dc247853b72c63431a9c915806e16e7315f9c317ed35128af32e08b3f9f899f"
+  }
+}

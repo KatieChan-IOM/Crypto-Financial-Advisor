@@ -2,15 +2,20 @@ phase: prototype
 seed: 7
 snapshot_file: binance_1d_20261113_2.parquet # frozen data this run reads
 fee_rate: 0.001
-slippage_model: corwin_schultz # none | fixed_bps | corwin_schultz
-slippage_bps: 5 # half-spread used when slippage_model is fixed_bps
-slippage_window: 30 # trailing days averaged for corwin_schultz (1 = daily stress case)
+slippage_model: fixed_bps # none | fixed_bps | corwin_schultz
+slippage_bps: 3 # half-spread in bp for fixed_bps; measured 1.9 (BTC) and 2.6 (ETH) on 12 training days, see reports/slippage_calibration.json
+slippage_window: 30 # trailing days averaged by the corwin_schultz stress scenarios (1 = daily-floored)
+fill_delay: 0 # extra days from decision to fill: 0 = next open (primary), 1 = open of t+2 (sensitivity)
 reward: differential_sharpe
 dsr_eta: 0.01 # averaging rate of the reward's running mean and variance
+dsr_burn_in: 20 # returns before the differential Sharpe reward switches on
+dsr_variance_floor: 1.0e-8 # reward is off below this variance of returns
 vol_penalty: 0.01 # weight on volatility in volatility_penalized_return; placeholder until task 10
 episode_length: 180 # trading days per training episode
+episode_sampling: uniform_coverage # full_length | uniform_coverage (equal chance for every training day; shorter episodes at the edges)
 device: cpu
 total_timesteps: 50000
+checkpoint_milestones: [25000, 50000] # predeclared checkpoints to save and report
 window:
   data_start: "2017-08-17"
   train_start: "2017-10-16"
@@ -26,3 +31,5 @@ ppo:
   gamma: 0.99
   clip_range: 0.2
   ent_coef: 0.01
+  n_envs: 4 # parallel environments; rollout size is n_envs * n_steps
+  net_arch: [64, 64] # hidden layer sizes of the policy and value networks

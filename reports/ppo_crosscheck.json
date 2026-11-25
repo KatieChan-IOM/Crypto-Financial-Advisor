@@ -1,0 +1,202 @@
+{
+  "notice": "Synthetic PPO correctness cross-check only. SB3 remains the only source of reported results.",
+  "requested_timesteps": 10000,
+  "actual_timesteps_per_run": 10240,
+  "seeds": [
+    7,
+    8,
+    9
+  ],
+  "oos_segments_per_seed": 3,
+  "agreement_criterion": {
+    "planted_signal": "Both median OOS Sharpes > 0 and differ by no more than 0.5.",
+    "pure_noise": "Each absolute median OOS Sharpe <= 0.5; median train-minus-OOS Sharpe gaps differ by no more than 0.5."
+  },
+  "runs": [
+    {
+      "scenario": "planted_signal",
+      "seed": 7,
+      "sb3": {
+        "trained_timesteps": 10240,
+        "in_sample_sharpe": 0.9715651283209831,
+        "oos_sharpes": [
+          -0.450319083444344,
+          -2.0830260176493773,
+          0.013839373415667617
+        ],
+        "median_oos_sharpe": -0.450319083444344,
+        "median_train_minus_oos_gap": 1.421884211765327
+      },
+      "scratch": {
+        "trained_timesteps": 10240,
+        "in_sample_sharpe": 0.9715651283209831,
+        "oos_sharpes": [
+          -0.450319083444344,
+          -2.0830260176493773,
+          0.013839373415667617
+        ],
+        "median_oos_sharpe": -0.450319083444344,
+        "median_train_minus_oos_gap": 1.421884211765327
+      }
+    },
+    {
+      "scenario": "planted_signal",
+      "seed": 8,
+      "sb3": {
+        "trained_timesteps": 10240,
+        "in_sample_sharpe": 1.4387910748872752,
+        "oos_sharpes": [
+          0.32109593099268546,
+          1.6740452312349128,
+          2.291490158170001
+        ],
+        "median_oos_sharpe": 1.6740452312349128,
+        "median_train_minus_oos_gap": -0.23525415634763758
+      },
+      "scratch": {
+        "trained_timesteps": 10240,
+        "in_sample_sharpe": 1.4387910748872752,
+        "oos_sharpes": [
+          0.32109593099268546,
+          1.6740452312349128,
+          2.291490158170001
+        ],
+        "median_oos_sharpe": 1.6740452312349128,
+        "median_train_minus_oos_gap": -0.23525415634763758
+      }
+    },
+    {
+      "scenario": "planted_signal",
+      "seed": 9,
+      "sb3": {
+        "trained_timesteps": 10240,
+        "in_sample_sharpe": 1.7456913497214286,
+        "oos_sharpes": [
+          1.709299909243653,
+          2.0884877226405085,
+          1.219085143757869
+        ],
+        "median_oos_sharpe": 1.709299909243653,
+        "median_train_minus_oos_gap": 0.03639144047777565
+      },
+      "scratch": {
+        "trained_timesteps": 10240,
+        "in_sample_sharpe": 1.7456913497214286,
+        "oos_sharpes": [
+          1.709299909243653,
+          2.0884877226405085,
+          1.219085143757869
+        ],
+        "median_oos_sharpe": 1.709299909243653,
+        "median_train_minus_oos_gap": 0.03639144047777565
+      }
+    },
+    {
+      "scenario": "pure_noise",
+      "seed": 7,
+      "sb3": {
+        "trained_timesteps": 10240,
+        "in_sample_sharpe": -0.16093904034798612,
+        "oos_sharpes": [
+          -1.1612314547945202,
+          -2.7616780899792777,
+          -1.5905837401948457
+        ],
+        "median_oos_sharpe": -1.5905837401948457,
+        "median_train_minus_oos_gap": 1.4296446998468597
+      },
+      "scratch": {
+        "trained_timesteps": 10240,
+        "in_sample_sharpe": -0.16093904034798612,
+        "oos_sharpes": [
+          -1.1612314547945202,
+          -2.7616780899792777,
+          -1.5905837401948457
+        ],
+        "median_oos_sharpe": -1.5905837401948457,
+        "median_train_minus_oos_gap": 1.4296446998468597
+      }
+    },
+    {
+      "scenario": "pure_noise",
+      "seed": 8,
+      "sb3": {
+        "trained_timesteps": 10240,
+        "in_sample_sharpe": -0.013144027601150838,
+        "oos_sharpes": [
+          -0.7806395369973788,
+          0.3371044075511215,
+          1.0695573089266752
+        ],
+        "median_oos_sharpe": 0.3371044075511215,
+        "median_train_minus_oos_gap": -0.35024843515227233
+      },
+      "scratch": {
+        "trained_timesteps": 10240,
+        "in_sample_sharpe": -0.013144027601150838,
+        "oos_sharpes": [
+          -0.7806395369973788,
+          0.3371044075511215,
+          1.0695573089266752
+        ],
+        "median_oos_sharpe": 0.3371044075511215,
+        "median_train_minus_oos_gap": -0.35024843515227233
+      }
+    },
+    {
+      "scenario": "pure_noise",
+      "seed": 9,
+      "sb3": {
+        "trained_timesteps": 10240,
+        "in_sample_sharpe": -0.04874463398458495,
+        "oos_sharpes": [
+          -2.0936517778399875,
+          -1.9472588273282945,
+          -2.1201087298963905
+        ],
+        "median_oos_sharpe": -2.0936517778399875,
+        "median_train_minus_oos_gap": 2.0449071438554025
+      },
+      "scratch": {
+        "trained_timesteps": 10240,
+        "in_sample_sharpe": -0.04874463398458495,
+        "oos_sharpes": [
+          -2.0936517778399875,
+          -1.9472588273282945,
+          -2.1201087298963905
+        ],
+        "median_oos_sharpe": -2.0936517778399875,
+        "median_train_minus_oos_gap": 2.0449071438554025
+      }
+    }
+  ],
+  "summary": {
+    "planted_signal": {
+      "sb3": {
+        "median_oos_sharpe": 1.6740452312349128,
+        "median_train_minus_oos_gap": 0.03639144047777565
+      },
+      "scratch": {
+        "median_oos_sharpe": 1.6740452312349128,
+        "median_train_minus_oos_gap": 0.03639144047777565
+      }
+    },
+    "pure_noise": {
+      "sb3": {
+        "median_oos_sharpe": -1.5905837401948457,
+        "median_train_minus_oos_gap": 1.4296446998468597
+      },
+      "scratch": {
+        "median_oos_sharpe": -1.5905837401948457,
+        "median_train_minus_oos_gap": 1.4296446998468597
+      }
+    }
+  },
+  "agreement": {
+    "planted_signal": true,
+    "pure_noise": false,
+    "overall": false
+  },
+  "implementation_matches_sb3": true,
+  "elapsed_seconds": 113.042
+}
