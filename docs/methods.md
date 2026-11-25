@@ -332,8 +332,9 @@ the validation metrics.
 python scripts\train_ppo.py --config configs\proto.yaml
 ```
 
-By default this runs three seeds beginning with the configured seed; pass
-`--seeds 7 11 13` for three to five explicit ones. Each run evaluates the
+By default this runs three seeds beginning with the configured seed (a smoke
+run); pass `--seeds 7 11 13` for three to twenty explicit ones. Results on
+project data use at least 10 seeds (see Selection rules). Each run evaluates the
 deterministic policy and both baselines on the same validation returns and then
 appends its result, or its failure, to `ledger.csv`. The config, scaler,
 checkpoints and per-run metrics are saved under `models\prototype`, together
@@ -377,6 +378,22 @@ in-sample Sharpe is never reported or used to choose anything.
 **Validation is descriptive only.** With about 92 days the Sharpe standard
 error is roughly 2, so never rank seeds, claim a baseline win or select a
 checkpoint from fold-1 validation. Never report or select on in-sample results.
+
+**Evidence bundle.** The model directories, ledger and summary are
+git-ignored, so `python scripts\export_fold1.py --summary
+models\prototype\summary_<id>.json` copies a batch's evidence to
+`reports\fold1`: the summary, the full ledger (older trials included, since
+they all count), and per run the metrics, `validation_daily.csv`, config and
+scaler. `manifest.json` records the commit, the experiment hash, the frozen
+snapshot's hash, the hash of each policy file (the weights are hashed, not
+copied), the lock file's hash, the package versions and a SHA-256 for every
+copied file (line endings read as LF, so a checkout on another platform
+verifies). Export refuses a batch with failed seeds, runs missing from the
+ledger or sharing no experiment hash, runs from more than one commit, or runs
+from uncommitted code (`+dirty`, unless `--allow-dirty`), and never writes
+into a non-empty directory. The batch for a reported result must therefore be
+run from a clean, committed (and tagged) tree. `experiment_hash` is in each
+`metrics.json` and the bundle; the ledger header is unchanged.
 
 ## Selection rules
 

@@ -72,6 +72,11 @@ from advisor.training.summary import (
 ROOT = Path(__file__).resolve().parents[3]
 VALIDATION_FREQUENCY = 5_000  # environment steps between validations
 DEFAULT_SEED_COUNT = 3
+# Three seeds are enough for a smoke run; the selection rules in
+# docs/methods.md call for at least 10 on project data. The upper bound only
+# guards against a mistyped command, since every seed is a counted trial.
+MIN_SEEDS = 3
+MAX_SEEDS = 20
 
 
 class _RunProgress:
@@ -301,6 +306,7 @@ def _execute_seed(
             run_id=run_id,
             seed=config.seed,
             config_hash=config.config_hash,
+            experiment_hash=config.experiment_hash,
             trained_timesteps=progress.trained_timesteps,
             checkpoint=checkpoint,
             validation_days=validation_days,
@@ -536,7 +542,10 @@ def main() -> None:
         "--seeds",
         type=int,
         nargs="+",
-        help="3 to 5 seeds; by default the config seed and the next two",
+        help=(
+            f"{MIN_SEEDS} to {MAX_SEEDS} seeds; by default the config seed "
+            "and the next two"
+        ),
     )
     args = parser.parse_args()
     config_path = args.config
@@ -552,8 +561,8 @@ def main() -> None:
             for offset in range(DEFAULT_SEED_COUNT)
         ]
     )
-    if not 3 <= len(seeds) <= 5:
-        parser.error("--seeds must contain 3 to 5 values")
+    if not MIN_SEEDS <= len(seeds) <= MAX_SEEDS:
+        parser.error(f"--seeds must contain {MIN_SEEDS} to {MAX_SEEDS} values")
     if len(set(seeds)) != len(seeds):
         parser.error("--seeds must be unique")
     try:

@@ -101,10 +101,13 @@ class RunResult:
     """Outcome of one successful seed run, as written to metrics.json.
 
     run_id is the 32-character hex UUID that also names the artefact
-    directories and the ledger row. trained_timesteps counts the steps
-    actually trained, a whole number of rollouts and so possibly above the
-    configured total. checkpoint is the requested milestone of the last
-    checkpoint saved (the trained steps if the config has no milestones).
+    directories and the ledger row. config_hash identifies the run and
+    experiment_hash is the same hash without the seed, which groups the seeds
+    of one experiment (the ledger has no column for it). trained_timesteps
+    counts the steps actually trained, a whole number of rollouts and so
+    possibly above the configured total. checkpoint is the requested
+    milestone of the last checkpoint saved (the trained steps if the config
+    has no milestones).
     validation_days is the number of validation steps, one fewer than the
     validation feature rows. policy holds the final policy's validation
     metrics and baselines the baselines' metrics on the same dates; both
@@ -129,6 +132,7 @@ class RunResult:
     run_id: str
     seed: int
     config_hash: str
+    experiment_hash: str
     trained_timesteps: int
     checkpoint: int
     validation_days: int

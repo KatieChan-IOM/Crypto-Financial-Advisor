@@ -21,6 +21,7 @@ import yaml
 from advisor.config import load_config
 from advisor.ledger import METRIC_FIELDS
 from advisor.training import run as training_run
+from advisor.training.bundle import export_bundle
 from tests.test_train_ppo import CONFIG_PATH, _synthetic_training_data
 
 FAKE_COMMIT = "abc123"
@@ -147,7 +148,43 @@ def test_run_seeds_writes_one_trial_and_artefact_set_per_seed(
         assert saved.seed == run["seed"]
         # The copy next to the model reproduces the hash that was recorded.
         assert saved.config_hash == run["config_hash"]
+        assert saved.experiment_hash == run["experiment_hash"]
         assert (sandbox / "runs" / "prototype" / run["run_id"]).is_dir()
+
+
+def test_a_real_batch_exports_as_an_evidence_bundle(sandbox: Path):
+    """What run_seeds writes is what export_bundle needs.
+
+    This guards the contract between the two: a field renamed or a file
+    dropped in a run would otherwise only surface when a real batch is
+    exported.
+    """
+    config_path = _write_config(sandbox / "config.yaml")
+    summary_path = training_run.run_seeds(config_path, [7, 8])
+    snapshots = sandbox / "data" / "snapshots"
+    snapshots.mkdir(parents=True)
+    snapshot_name = load_config(config_path).snapshot_file
+    (snapshots / snapshot_name).write_bytes(b"frozen snapshot")
+
+    manifest_path = export_bundle(
+        summary_path,
+        ledger_path=sandbox / "ledger.csv",
+        models_root=sandbox / "models" / "prototype",
+        snapshot_dir=snapshots,
+        output_dir=sandbox / "bundle",
+    )
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    assert manifest["git_commit"] == FAKE_COMMIT
+    assert manifest["experiment_hash"] == (
+        load_config(config_path).experiment_hash
+    )
+    assert manifest["seeds"] == [7, 8]
+    assert manifest["snapshot"]["file"] == snapshot_name
+    for run in manifest["runs"]:
+        run_dir = sandbox / "bundle" / "runs" / run["run_id"]
+        assert (run_dir / "validation_daily.csv").is_file()
+        assert (run_dir / "metrics.json").is_file()
 
 
 def test_failing_seed_is_summarised_then_reported_without_stopping_others(
@@ -339,11 +376,34 @@ def test_main_keeps_explicit_seeds_in_order(
     assert recorded_runs == [(config_path, [5, 3, 9, 4])]
 
 
+def test_main_accepts_ten_seeds_for_the_final_run(
+    sandbox: Path,
+    recorded_runs: list[tuple[Path, list[int]]],
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """The selection rules need at least 10 seeds, so 10 must be allowed."""
+    config_path = _write_config(sandbox / "config.yaml")
+    seeds = list(range(7, 17))
+
+    _run_main(
+        monkeypatch,
+        "--config",
+        str(config_path),
+        "--seeds",
+        *[str(seed) for seed in seeds],
+    )
+
+    assert recorded_runs == [(config_path, seeds)]
+
+
 @pytest.mark.parametrize(
     ("seeds", "message"),
     [
-        (["1", "2"], "--seeds must contain 3 to 5 values"),
-        (["1", "2", "3", "4", "5", "6"], "--seeds must contain 3 to 5 values"),
+        (["1", "2"], "--seeds must contain 3 to 20 values"),
+        (
+            [str(seed) for seed in range(1, 22)],
+            "--seeds must contain 3 to 20 values",
+        ),
         (["1", "1", "2"], "--seeds must be unique"),
         (["1", "2", "-1"], "seed must be between 0 and 4294967295"),
         (["1", "2", "4294967296"], "seed must be between 0 and 4294967295"),

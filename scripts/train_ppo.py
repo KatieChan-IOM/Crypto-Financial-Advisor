@@ -1,7 +1,8 @@
 """Train the fold-1 PPO prototype from a frozen snapshot.
 
 Run python scripts/train_ppo.py --config configs/proto.yaml from a source
-checkout (an editable install); add --seeds for 3 to 5 explicit seeds.
+checkout (an editable install); add --seeds for 3 to 20 explicit seeds (use at
+least 10 for results on project data).
 Each seed is a trial in ledger.csv, whatever its outcome.
 """
 

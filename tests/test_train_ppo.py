@@ -1140,6 +1140,7 @@ def _run_result(seed: int, sharpe: float | None) -> RunResult:
         run_id=f"run-{seed}",
         seed=seed,
         config_hash="a" * 64,
+        experiment_hash="b" * 64,
         trained_timesteps=50_176,
         checkpoint=50_000,
         validation_days=92,

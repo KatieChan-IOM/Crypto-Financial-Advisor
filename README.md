@@ -83,13 +83,29 @@ Run the fold-1 PPO prototype from the frozen snapshot:
 python scripts\train_ppo.py --config configs\proto.yaml
 ```
 
-By default, three seeds are run. Select three to five explicit seeds with
-`--seeds 7 11 13`. Model, scaler, config and metric artefacts are written under
-`models\prototype`; TensorBoard logs are written under `runs\prototype`, and
-trial results are appended to the ignored `ledger.csv`.
+By default, three seeds are run (a smoke run). Select explicit seeds, three to
+twenty, with `--seeds 7 11 13`; results on project data use at least 10, for
+example `--seeds 7 8 9 10 11 12 13 14 15 16`. Model, scaler, config and metric
+artefacts are written under `models\prototype`; TensorBoard logs are written
+under `runs\prototype`, and trial results are appended to the ignored
+`ledger.csv`.
 Before each later ledger append, the previous CSV is backed up outside the
 repository under `%LOCALAPPDATA%\Crypto-Financial-Advisor\ledger-backups`
 (or the platform's user data directory).
+
+Those folders and the ledger are git-ignored, so to keep the evidence behind a
+batch, export it from a clean commit (the ledger records the commit, and a
+`+dirty` suffix means uncommitted code):
+
+```powershell
+python scripts\export_fold1.py --summary models\prototype\summary_<id>.json
+```
+
+This writes `reports\fold1` (committed): the summary, the full ledger, each
+run's metrics, per-day validation returns, config and scaler, and a manifest
+with the commit, experiment hash, snapshot and policy hashes and package
+versions. It refuses failed, mixed-commit or `+dirty` batches and never
+overwrites an existing bundle.
 
 Other useful commands:
 
