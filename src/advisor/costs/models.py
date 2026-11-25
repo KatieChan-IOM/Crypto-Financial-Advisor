@@ -7,17 +7,21 @@ Conventions (fixed for the prototype):
   assets only, so moving from cash to 100% BTC has a turnover of 1.0.
 * Rates (fee, slippage, spreads) and costs are fractions of price or of
   portfolio value, not percentages; BPS converts basis points.
-* Slippage per asset is half the Corwin-Schultz spread, estimated from days
-  t-1 and t and averaged over a trailing window, applied to the weight traded
-  in that asset. The decision is made at the close of day t and filled at the
-  open of day t+1, so only data up to day t is used.
-* Daily estimates are averaged *before* negative values are floored at zero.
-  Flooring each day first inflates the average about threefold on the
-  prototype snapshot (mean slippage of about 81/98 bps instead of 26/30 bps
-  for BTC/ETH). A window of 1 reproduces the daily-floored estimate (stress
-  case). Models: none (fee only), fixed_bps (constant half-spread,
-  an optimistic bound) and corwin_schultz. The model was fixed before
-  any validation result existed.
+* Slippage per asset is a half-spread applied to the weight traded in that
+  asset. The primary model is fixed_bps, a constant half-spread (3 bp), set
+  from trade data (see docs/methods.md and
+  reports/slippage_calibration.json). corwin_schultz, half the Corwin-Schultz
+  spread estimated from days t-1 and t and averaged over a trailing window,
+  is kept as a stress case: on the training days it averaged about 35 bp
+  against 2 to 3 bp measured. The decision is made at the close of day t and
+  filled at the open of day t+1 (or later with a fill delay), so only data up
+  to day t is used.
+* For corwin_schultz, daily estimates are averaged *before* negative values
+  are floored at zero. Flooring each day first inflates the average about
+  threefold on the prototype snapshot (mean slippage of about 81/98 bps
+  instead of 26/30 bps for BTC/ETH). A window of 1 reproduces the
+  daily-floored estimate (the harshest stress case). Models: none (fee only),
+  fixed_bps and corwin_schultz.
 
 Reference: Corwin and Schultz (2012), "A Simple Way to Estimate Bid-Ask
 Spreads from Daily High and Low Prices", Journal of Finance 67(2).

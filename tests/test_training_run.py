@@ -32,11 +32,14 @@ def _write_config(path: Path, **overrides: object) -> Path:
     n_steps=2 over the proto's four environments is one 8-step rollout,
     which reaches total_timesteps=8 and both checkpoints (4 and 8).
     Slippage is off because the synthetic market is shorter than the
-    slippage window. overrides replace top-level keys such as seed.
+    slippage window; slippage_window is 5 so the Corwin-Schultz cost
+    scenarios every run reports are defined. overrides replace top-level
+    keys such as seed.
     """
     raw = yaml.safe_load(CONFIG_PATH.read_text(encoding="utf-8"))
     raw.update(
         slippage_model="none",
+        slippage_window=5,
         episode_length=4,
         total_timesteps=8,
         checkpoint_milestones=[4, 8],

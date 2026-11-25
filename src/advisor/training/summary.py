@@ -84,6 +84,19 @@ class PairedSharpeTest:
 
 
 @dataclass(frozen=True)
+class ScenarioResult:
+    """The policy and the references scored under one slippage scenario.
+
+    policy is the final policy's deterministic validation metrics (it is
+    replayed, not retrained, under that scenario's costs) and baselines the
+    references' metrics on the same days under the same costs.
+    """
+
+    policy: PerformanceMetrics
+    baselines: dict[str, PerformanceMetrics]
+
+
+@dataclass(frozen=True)
 class RunResult:
     """Outcome of one successful seed run, as written to metrics.json.
 
@@ -107,7 +120,9 @@ class RunResult:
     StrategyStatistics, and paired_tests maps each baseline to the policy's
     PairedSharpeTest against it. random_nulls maps uniform and
     matched_switching to the random-policy null that places the policy among
-    random policies (empty if not computed). model_dir and tensorboard_dir
+    random policies (empty if not computed). cost_scenarios maps each slippage
+    scenario (fee_only, fixed_bps, fixed_bps_doubled, corwin_schultz,
+    corwin_schultz_daily) to a ScenarioResult. model_dir and tensorboard_dir
     are the artefact paths.
     """
 
@@ -127,6 +142,7 @@ class RunResult:
     )
     paired_tests: dict[str, PairedSharpeTest] = field(default_factory=dict)
     random_nulls: dict[str, RandomPolicyNull] = field(default_factory=dict)
+    cost_scenarios: dict[str, ScenarioResult] = field(default_factory=dict)
 
 
 def summarize_runs(
@@ -215,7 +231,35 @@ def print_summary(
         )
     print_statistics(runs)
     print_random_null(runs)
+    print_cost_scenarios(runs)
     print(f"Run summary: {summary_path}")
+
+
+def print_cost_scenarios(runs: list[RunResult]) -> None:
+    """Print each strategy's Sharpe ratio under every slippage scenario.
+
+    The policy is the median over the runs that define a Sharpe ratio (it is
+    replayed, not retrained, under each scenario) and the references come
+    from the first run. Nothing is printed without scenarios.
+    """
+    if not runs or not runs[0].cost_scenarios:
+        return
+    print(
+        "Sharpe ratio under each slippage scenario (the policy is replayed, "
+        "not retrained; PPO is the median over seeds):"
+    )
+    for name, reference_scenario in runs[0].cost_scenarios.items():
+        sharpes: list[float] = []
+        for run in runs:
+            result = run.cost_scenarios.get(name)
+            if result is not None and result.policy.sharpe is not None:
+                sharpes.append(result.policy.sharpe)
+        median = statistics.median(sharpes) if sharpes else None
+        references = ", ".join(
+            f"{reference} {format_metric(metrics.sharpe)}"
+            for reference, metrics in reference_scenario.baselines.items()
+        )
+        print(f"  {name}: PPO {format_metric(median)}; {references}")
 
 
 def _format_percentiles(values: dict[str, float]) -> str:

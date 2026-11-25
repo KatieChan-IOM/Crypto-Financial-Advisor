@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import csv
 import json
-from dataclasses import replace
+from dataclasses import asdict, replace
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -46,6 +46,7 @@ from advisor.training.summary import (
     PairedSharpeTest,
     RandomPolicyNull,
     RunResult,
+    ScenarioResult,
     StrategyStatistics,
     format_metric,
     print_summary,
@@ -586,6 +587,17 @@ def test_seed_run_writes_metrics_and_ledger(
         )
     assert set(metrics["paired_tests"]) <= set(result.baselines)
     assert set(result.strategy_statistics) == set(expected)
+    # The run's own costs are fee-only here, so that scenario is the main run.
+    scenarios = metrics["cost_scenarios"]
+    assert list(scenarios) == [
+        "fee_only",
+        "fixed_bps",
+        "fixed_bps_doubled",
+        "corwin_schultz",
+        "corwin_schultz_daily",
+    ]
+    assert scenarios["fee_only"]["policy"] == asdict(result.policy)
+    assert set(scenarios["fixed_bps"]["baselines"]) == references
 
     with ledger_path.open(newline="", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
@@ -974,6 +986,57 @@ def test_print_summary_lists_the_random_policy_nulls(
     ) in lines
 
 
+def test_print_summary_lists_each_slippage_scenario(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+):
+    """Each scenario shows the median policy Sharpe and the references.
+
+    The policy is the median over seeds that have a Sharpe ratio (seed 9's
+    is undefined and is left out), the references come from the first run,
+    and nothing is printed for runs without scenarios.
+    """
+
+    def metrics(sharpe: float | None) -> PerformanceMetrics:
+        """Return metrics with the given Sharpe ratio and fixed others."""
+        return PerformanceMetrics(0.0, sharpe, None, -0.1, 1.0, 0.01, 1.0)
+
+    def scenario(policy: float | None, btc: float) -> ScenarioResult:
+        """Return a scenario with a policy Sharpe and a BTC reference."""
+        return ScenarioResult(
+            policy=metrics(policy),
+            baselines={
+                "buy_and_hold_btc": metrics(btc),
+                "cash": metrics(None),
+            },
+        )
+
+    runs = [
+        replace(
+            _run_result(seed, 1.0),
+            diagnostics=_printable_diagnostics(),
+            cost_scenarios={
+                "fee_only": scenario(policy, 1.5),
+                "fixed_bps": scenario(policy - 1.0 if policy else None, 1.25),
+            },
+        )
+        for seed, policy in ((7, 2.0), (8, 4.0), (9, None))
+    ]
+
+    print_summary(runs, summarize_runs(runs), tmp_path / "s.json")
+
+    lines = capsys.readouterr().out.splitlines()
+    assert (
+        "Sharpe ratio under each slippage scenario (the policy is replayed, "
+        "not retrained; PPO is the median over seeds):"
+    ) in lines
+    assert "  fee_only: PPO 3.0000; buy_and_hold_btc 1.5000, cash n/a" in lines
+    assert (
+        "  fixed_bps: PPO 2.0000; buy_and_hold_btc 1.2500, cash n/a" in lines
+    )
+    print_summary([], summarize_runs([]), tmp_path / "s.json")
+    assert "slippage scenario" not in capsys.readouterr().out
+
+
 def test_print_summary_without_runs_prints_only_undefined_summaries(
     capsys: pytest.CaptureFixture[str], tmp_path: Path
 ):
@@ -1013,7 +1076,9 @@ def _small_config():
     n_envs stays at the proto value of 4, so n_steps=2 makes one
     8-step rollout, equal to total_timesteps; milestones 4 and 8 are both
     reached by it. Slippage is off because the 24-day synthetic market is
-    shorter than the 30-day Corwin-Schultz window, which would stay undefined.
+    shorter than the 30-day Corwin-Schultz window, which would stay
+    undefined; slippage_window is 5 so the Corwin-Schultz cost scenarios
+    every run reports are defined on it.
     """
     config = load_config(CONFIG_PATH)
     ppo = replace(config.ppo, n_steps=2, batch_size=4, n_epochs=1)
@@ -1021,6 +1086,7 @@ def _small_config():
         config,
         seed=7,
         slippage_model="none",
+        slippage_window=5,
         episode_length=4,
         total_timesteps=8,
         checkpoint_milestones=(4, 8),

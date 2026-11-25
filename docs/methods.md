@@ -74,9 +74,10 @@ Reading it on the frozen snapshot (577 next-day returns): daily returns are
 essentially uncorrelated with their own past (only one of ten lags leaves the
 band, by 0.001), no feature has a rank IC beyond 0.09 in size and none survives
 the Holm correction, and BTC and ETH returns correlate at 0.70. The momentum
-rule nevertheless earns +82% after the primary costs against +36% for
-buy-and-hold BTC, by sitting out the 2018 decline: what the data offers is slow
-trend filtering, not daily prediction.
+rule nevertheless earns +119% (Sharpe 1.07) after the primary costs (3 bp
+slippage) against +36% (0.65) for buy-and-hold BTC, by sitting out the 2018
+decline (+82% under the original Corwin–Schultz costs): what the data offers is
+slow trend filtering, not daily prediction.
 
 ## Features
 
@@ -117,23 +118,52 @@ slippage model is a config choice and part of the config hash:
 
 | `slippage_model` | Meaning | Role |
 |---|---|---|
-| `corwin_schultz` (window 30) | Half the Corwin–Schultz (2012) high–low spread: the mean of unclipped daily estimates over a trailing 30 days, then floored at 0 | Primary |
-| `fixed_bps` (5 bps) | Constant half-spread | Optimistic bound |
-| `corwin_schultz` with `slippage_window: 1` | Each day floored at 0 before averaging | Stress case |
+| `fixed_bps` (3 bps) | Constant half-spread of 3 bp of price | **Primary**, set from the measurement below |
+| `fixed_bps` at twice the value (6 bps) | | Slippage stress (the Evaluation Plan's "slippage doubled") |
+| `corwin_schultz` (window 30) | Half the Corwin–Schultz (2012) high–low spread: the mean of unclipped daily estimates over a trailing 30 days, then floored at 0 | Stress case (the original primary) |
+| `corwin_schultz` with `slippage_window: 1` | Each day floored at 0 before averaging | Harshest stress case |
 | `none` | No slippage | Fee-only reference |
 
-Flooring each daily estimate before averaging inflates it about threefold on
-this data (BTC/ETH half-spread of roughly 81/98 bps against roughly 26/31 bps
-when smoothed), which is why the smoothed version is primary. The choice was
-fixed before any validation result existed. Decisions are made at day *t*'s
-close and filled at day *t+1*'s open, so only data up to day *t* is used.
+Every run scores the policy (replayed, not retrained) and every reference
+under all five, so each table shows how much a result depends on the slippage
+assumption. Decisions are made at day *t*'s close and filled at day *t+1*'s
+open (or later with `fill_delay`), so only data up to day *t* is used.
 
-**Limitations.** The estimator is checked against an independent scalar
-transcription of the paper's equations and a closed-form case, not against
-real order-book data, which is unavailable for 2017–19. The smoothed estimate
-(about 26 bps) is therefore an unverified proxy that probably overstates the
-true top-of-book spread on liquid BTC/USDT; the fixed 5 bps model brackets it
-from below. Report results under all of these models.
+### Measured slippage
+
+The level of the daily-bar model could not be checked against order-book data,
+which is unavailable for 2017–19, so `python scripts\calibrate_slippage.py`
+measures it from Binance's public aggregated-trade files instead. A taker buy
+executes at the ask and a taker sell at the bid, so within a second the
+volume-weighted price paid by buyers minus the price received by sellers is the
+quoted spread, and half of it over the mid price is the slippage a market order
+pays. The script samples 12 evenly spaced training days for each coin (never a
+validation or test day), checks every zip against the SHA-256 Binance
+publishes beside it, and records each file's URL and hash in
+`reports\slippage_calibration.json`. Results:
+
+- The measured half-spread averages **1.9 bp for BTC and 2.6 bp for ETH** over
+  the 12 days. It was widest in late 2017 (3 to 9 bp across the four sampled
+  days) and about 1.1 bp (BTC) and 1.7 bp (ETH) on average from March 2018.
+  Ten-second buckets give similar values except on the thinnest day (16
+  October 2017, where they are up to twice as large).
+- The 30-day Corwin–Schultz estimate on the same days averages about 35 bp for
+  both coins, 18 times and 13 times the measurement, and is **uncorrelated with
+  it** (Spearman correlation 0.00 over the 24 coin-days; 0.17 for the daily
+  version). It is noise at the wrong level, not a noisy version of the truth.
+- A unit of turnover therefore costs about 12 bp (10 fee plus 2 slippage), not
+  the 45 bp the model charged. At the same turnover the policy's training cost
+  of about 25 bp a day would have been about 8 bp.
+
+This is why 3 bp (slightly above the measured averages, and covering the late
+2017 days) is the primary. The change was made after three validation trials
+existed, so it is recorded as a deviation from the Project Design Document's
+Corwin–Schultz choice; the evidence is independent of any validation result and
+the old model stays in every table. **Limitations of the measurement:** it
+covers days when both a buy and a sell occurred within a second, which are the
+active ones, and the spread of small orders only. Order size is small for the
+intended retail user; a large order would pay more. The twelve days are a
+sample, not a census.
 
 ## Trading environment
 
@@ -200,8 +230,8 @@ not the orders waiting to fill, which is acceptable at a delay of 1 and why the
 setting is capped at 5. Run the sensitivity from a copy of the config with
 `fill_delay: 1`; it has its own config hash, so its runs are separate ledger
 trials. Training-window evidence that the assumption matters: the fixed
-60-day momentum rule earns +82% (Sharpe 0.90) with next-open fills and +48%
-(Sharpe 0.71) with a one-day delay, on the same costs.
+60-day momentum rule earns +119% (Sharpe 1.07) with next-open fills and +78%
+(Sharpe 0.88) with a one-day delay, on the same costs (3 bp slippage).
 
 `python scripts\sanity_env.py` plots equity curves for the random and constant
 policies on the frozen training window and stops with an error if constant-BTC

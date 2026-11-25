@@ -23,19 +23,11 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv
 
 from advisor._validation import validate_seed
-from advisor.baselines import (
-    ExecutionSettings,
-    buy_and_hold_btc,
-    buy_and_hold_eth,
-    hold_cash,
-    monthly_equal_weight,
-)
 from advisor.config import ExperimentConfig, load_config
 from advisor.env import ACTION_COUNT, CryptoAllocEnv
 from advisor.eval import (
     PerformanceMetrics,
     action_shares,
-    calculate_metrics,
     rollout_metrics,
     rollout_policy,
 )
@@ -61,6 +53,11 @@ from advisor.training.model import build_ppo
 from advisor.training.null import (
     matched_switch_probability,
     random_policy_null,
+)
+from advisor.training.references import (
+    baseline_frames,
+    evaluate_baselines,
+    evaluate_cost_scenarios,
 )
 from advisor.training.summary import (
     RunResult,
@@ -153,58 +150,6 @@ def _build_environments(
         )
         stack.callback(training_check_env.close)
         yield training_env, validation_env, training_check_env
-
-
-def baseline_frames(
-    config: ExperimentConfig, data: TrainingData
-) -> dict[str, pd.DataFrame]:
-    """Return the references' daily results on the policy's validation dates.
-
-    The frames are buy_and_hold_btc, equal_weight_btc_eth (monthly
-    rebalanced), buy_and_hold_eth and cash, traded with the config's fee and
-    slippage model and decided on the same days as the policy, so the
-    comparison covers the same returns. The last two are references rather
-    than competitors: the coin the policy did not hold, and doing nothing.
-    """
-    dates = pd.DatetimeIndex(data.validation_features.index)
-    settings: ExecutionSettings = {
-        "fee_rate": config.fee_rate,
-        "slippage_model": config.slippage_model,
-        "slippage_bps": config.slippage_bps,
-        "slippage_window": config.slippage_window,
-        "fill_delay": config.fill_delay,
-    }
-    return {
-        "buy_and_hold_btc": buy_and_hold_btc(
-            data.validation_market, dates, **settings
-        ),
-        "equal_weight_btc_eth": monthly_equal_weight(
-            data.validation_market, dates, **settings
-        ),
-        "buy_and_hold_eth": buy_and_hold_eth(
-            data.validation_market, dates, **settings
-        ),
-        "cash": hold_cash(data.validation_market, dates, **settings),
-    }
-
-
-def evaluate_baselines(
-    config: ExperimentConfig, data: TrainingData
-) -> dict[str, PerformanceMetrics]:
-    """Evaluate baselines on the policy's exact validation dates.
-
-    Returns metrics for every reference in baseline_frames, so the
-    comparison covers the same returns.
-    """
-    return {
-        name: calculate_metrics(
-            frame["portfolio_return"].to_numpy(dtype=float),
-            frame["turnover"].to_numpy(dtype=float),
-            frame["total_costs"].to_numpy(dtype=float),
-            frame[["btc_weight", "eth_weight"]].to_numpy(dtype=float),
-        )
-        for name, frame in baseline_frames(config, data).items()
-    }
 
 
 def _run_diagnostics(
@@ -366,6 +311,7 @@ def _execute_seed(
             tensorboard_dir=str(tensorboard_dir),
             strategy_statistics=statistics,
             paired_tests=paired_sharpe_tests(daily_paths),
+            cost_scenarios=evaluate_cost_scenarios(model, config, data),
             random_nulls={
                 "uniform": random_policy_null(
                     config,

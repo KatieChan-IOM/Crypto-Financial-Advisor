@@ -148,8 +148,9 @@ def test_averaging_before_flooring_cuts_slippage_about_threefold(market):
 def test_a_full_trade_on_the_real_data_costs_what_the_formula_says(market):
     """Going from cash to all BTC costs one fee plus BTC's slippage rate.
 
-    Worked by hand on a real day: turnover is 1.0, so the fee is the fee
-    rate and the slippage is the BTC rate alone; ETH's rate is not charged.
+    Worked by hand on a real day with the Corwin-Schultz model: turnover is
+    1.0, so the fee is the fee rate and the slippage is the BTC rate alone;
+    ETH's rate is not charged.
     """
     day = pd.Timestamp("2019-05-16", tz="UTC")
     rates = []
@@ -159,7 +160,7 @@ def test_a_full_trade_on_the_real_data_costs_what_the_formula_says(market):
             slippage_rates(
                 coin["high"],
                 coin["low"],
-                CONFIG.slippage_model,
+                "corwin_schultz",
                 window=CONFIG.slippage_window,
             ).loc[day]
         )

@@ -1,0 +1,389 @@
+{
+  "fee_rate": 0.001,
+  "window_start": "2017-10-16",
+  "window_end": "2019-05-16",
+  "days": [
+    {
+      "coin": "btc",
+      "day": "2017-10-16",
+      "trades": 8921,
+      "buckets": 99,
+      "trade_half_spread_bps": 3.0555297852744103,
+      "trade_half_spread_10s_bps": 4.639387659487048,
+      "cs_30d_bps": 3.841088441984866,
+      "cs_daily_bps": 80.96206073633925,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2017-10-16.zip",
+        "sha256": "f8a8077d06cb7545814b1b9de3e4bd1bd92bdfb9c229ef77e83d6e41cc8764d5",
+        "size_bytes": 152082
+      }
+    },
+    {
+      "coin": "btc",
+      "day": "2017-12-07",
+      "trades": 52601,
+      "buckets": 4562,
+      "trade_half_spread_bps": 7.1436630193489545,
+      "trade_half_spread_10s_bps": 7.18939904101771,
+      "cs_30d_bps": 5.184313350282401,
+      "cs_daily_bps": 0.0,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2017-12-07.zip",
+        "sha256": "37e4dc11939b46a7a027010148ef5798852d60a890a472c822854418c265e74e",
+        "size_bytes": 849384
+      }
+    },
+    {
+      "coin": "btc",
+      "day": "2018-01-29",
+      "trades": 147978,
+      "buckets": 11790,
+      "trade_half_spread_bps": 2.514756816798529,
+      "trade_half_spread_10s_bps": 2.3943009642899993,
+      "cs_30d_bps": 127.20258593518406,
+      "cs_daily_bps": 79.88710305141139,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2018-01-29.zip",
+        "sha256": "6425273b23195c99eb4da298d98c14d1d554bb40f8204ef42372d5e1cd856898",
+        "size_bytes": 2305288
+      }
+    },
+    {
+      "coin": "btc",
+      "day": "2018-03-22",
+      "trades": 231929,
+      "buckets": 24285,
+      "trade_half_spread_bps": 1.8595436874195987,
+      "trade_half_spread_10s_bps": 1.7931388174639178,
+      "cs_30d_bps": 34.67695308679885,
+      "cs_daily_bps": 70.25495997108196,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2018-03-22.zip",
+        "sha256": "13c45543859057369b1fa9d4a4363bab6e6f200bb4b46c2496bd852c050834bd",
+        "size_bytes": 3660372
+      }
+    },
+    {
+      "coin": "btc",
+      "day": "2018-05-14",
+      "trades": 267408,
+      "buckets": 24489,
+      "trade_half_spread_bps": 1.82625679474925,
+      "trade_half_spread_10s_bps": 1.6815375215205424,
+      "cs_30d_bps": 48.45154080418617,
+      "cs_daily_bps": 225.53292759846425,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2018-05-14.zip",
+        "sha256": "136e0ec744e1380b6ebe010caee335aab0e4c4bbe70c981e8be0f785aec1de40",
+        "size_bytes": 4034488
+      }
+    },
+    {
+      "coin": "btc",
+      "day": "2018-07-05",
+      "trades": 201743,
+      "buckets": 22758,
+      "trade_half_spread_bps": 1.025536366063498,
+      "trade_half_spread_10s_bps": 0.9679938176296822,
+      "cs_30d_bps": 41.97617097548357,
+      "cs_daily_bps": 159.08967697795248,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2018-07-05.zip",
+        "sha256": "6eceabff3e685841cb9ce8bafc95394c40457544a3fe05ee7620ba33b9f9aee1",
+        "size_bytes": 3191342
+      }
+    },
+    {
+      "coin": "btc",
+      "day": "2018-08-27",
+      "trades": 189358,
+      "buckets": 23979,
+      "trade_half_spread_bps": 0.6640246259183723,
+      "trade_half_spread_10s_bps": 0.7369069614586885,
+      "cs_30d_bps": 46.89566117836052,
+      "cs_daily_bps": 0.0,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2018-08-27.zip",
+        "sha256": "a63af516d8dbe8ee90ed1886b1d6155e816505d46b44023a4723dd1d70536a61",
+        "size_bytes": 3064896
+      }
+    },
+    {
+      "coin": "btc",
+      "day": "2018-10-18",
+      "trades": 127681,
+      "buckets": 15202,
+      "trade_half_spread_bps": 0.847062578178489,
+      "trade_half_spread_10s_bps": 0.9851811216594063,
+      "cs_30d_bps": 10.839106443258625,
+      "cs_daily_bps": 38.67525311839376,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2018-10-18.zip",
+        "sha256": "22c4ad8d41f53c2d3d67bf40265857a621dc686ed64033ec9e85edad37d8a523",
+        "size_bytes": 2048231
+      }
+    },
+    {
+      "coin": "btc",
+      "day": "2018-12-10",
+      "trades": 179135,
+      "buckets": 14875,
+      "trade_half_spread_bps": 1.3140520272604945,
+      "trade_half_spread_10s_bps": 1.041778012754004,
+      "cs_30d_bps": 21.111582711538446,
+      "cs_daily_bps": 237.79026547568213,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2018-12-10.zip",
+        "sha256": "92837c76bf132d771e81749df020a63b0dc6ca88a9c322cbcaa5667f71ce01eb",
+        "size_bytes": 2813732
+      }
+    },
+    {
+      "coin": "btc",
+      "day": "2019-01-31",
+      "trades": 188168,
+      "buckets": 21448,
+      "trade_half_spread_bps": 0.7136592266457195,
+      "trade_half_spread_10s_bps": 0.6083823612537734,
+      "cs_30d_bps": 35.559238016151276,
+      "cs_daily_bps": 44.91112756078866,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2019-01-31.zip",
+        "sha256": "ddb55aefbef5e11761bfb48a462bfb9aefe0cfaf915f5c13f5700f8f532b300f",
+        "size_bytes": 3041048
+      }
+    },
+    {
+      "coin": "btc",
+      "day": "2019-03-25",
+      "trades": 216271,
+      "buckets": 23304,
+      "trade_half_spread_bps": 0.6887663629106987,
+      "trade_half_spread_10s_bps": 0.5889380212073732,
+      "cs_30d_bps": 31.957344860741784,
+      "cs_daily_bps": 20.02176233550257,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2019-03-25.zip",
+        "sha256": "4fa5f15c503e4a14be3895f89bdf0d41bd884b99abf5b2f0b64820ed6590bbdf",
+        "size_bytes": 3509600
+      }
+    },
+    {
+      "coin": "btc",
+      "day": "2019-05-16",
+      "trades": 615863,
+      "buckets": 53346,
+      "trade_half_spread_bps": 1.3406985693758111,
+      "trade_half_spread_10s_bps": 0.9952816199794055,
+      "cs_30d_bps": 13.374889769327694,
+      "cs_daily_bps": 176.3852564444518,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/BTCUSDT/BTCUSDT-aggTrades-2019-05-16.zip",
+        "sha256": "6a48928fde0574a7ede9a97d180e177e039c8e0ffcbe69a3769894d0d5bde345",
+        "size_bytes": 9913365
+      }
+    },
+    {
+      "coin": "eth",
+      "day": "2017-10-16",
+      "trades": 6348,
+      "buckets": 75,
+      "trade_half_spread_bps": 3.8025090412678204,
+      "trade_half_spread_10s_bps": 7.712287368627315,
+      "cs_30d_bps": 38.81529581738237,
+      "cs_daily_bps": 13.256240405362364,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/ETHUSDT/ETHUSDT-aggTrades-2017-10-16.zip",
+        "sha256": "7dfcbae730c9135d862f2d113b44f07883531294320df2f2ee7e807f8bfdd74e",
+        "size_bytes": 107830
+      }
+    },
+    {
+      "coin": "eth",
+      "day": "2017-12-07",
+      "trades": 27746,
+      "buckets": 1941,
+      "trade_half_spread_bps": 9.386557357537527,
+      "trade_half_spread_10s_bps": 10.818431469055318,
+      "cs_30d_bps": 65.82758229633795,
+      "cs_daily_bps": 0.0,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/ETHUSDT/ETHUSDT-aggTrades-2017-12-07.zip",
+        "sha256": "dfc3b619aa85f23f9a1498e45a4a4c353d83defa5d78bbcc5b492af782d414a2",
+        "size_bytes": 442831
+      }
+    },
+    {
+      "coin": "eth",
+      "day": "2018-01-29",
+      "trades": 152232,
+      "buckets": 10510,
+      "trade_half_spread_bps": 3.4649348018688673,
+      "trade_half_spread_10s_bps": 3.488820187715759,
+      "cs_30d_bps": 31.604482429851245,
+      "cs_daily_bps": 261.3908239127947,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/ETHUSDT/ETHUSDT-aggTrades-2018-01-29.zip",
+        "sha256": "ee5e59b752b45c96c1a46c5169707e4c0f746a3d67e843f5c48de2ee4e2c9c8c",
+        "size_bytes": 2265223
+      }
+    },
+    {
+      "coin": "eth",
+      "day": "2018-03-22",
+      "trades": 109354,
+      "buckets": 8512,
+      "trade_half_spread_bps": 2.857929213898848,
+      "trade_half_spread_10s_bps": 2.8941192197434455,
+      "cs_30d_bps": 39.70303490853497,
+      "cs_daily_bps": 57.883198044119034,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/ETHUSDT/ETHUSDT-aggTrades-2018-03-22.zip",
+        "sha256": "532b8ff4580c92984fee11df590975b86ebb35b193b2d1b4319b32ba35d5e8ce",
+        "size_bytes": 1707592
+      }
+    },
+    {
+      "coin": "eth",
+      "day": "2018-05-14",
+      "trades": 136854,
+      "buckets": 11161,
+      "trade_half_spread_bps": 3.0848545635585207,
+      "trade_half_spread_10s_bps": 2.9167200433072344,
+      "cs_30d_bps": 10.931805354138067,
+      "cs_daily_bps": 296.15476376477073,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/ETHUSDT/ETHUSDT-aggTrades-2018-05-14.zip",
+        "sha256": "c01970c5fd90c65188ce94eec441c267199c402361654922dad3a4fed73b308a",
+        "size_bytes": 2141451
+      }
+    },
+    {
+      "coin": "eth",
+      "day": "2018-07-05",
+      "trades": 105726,
+      "buckets": 9339,
+      "trade_half_spread_bps": 2.177487644805674,
+      "trade_half_spread_10s_bps": 2.028018199287152,
+      "cs_30d_bps": 48.4807043376396,
+      "cs_daily_bps": 202.31603747250747,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/ETHUSDT/ETHUSDT-aggTrades-2018-07-05.zip",
+        "sha256": "20d0f4fd6b4b0239938dd4631cf48ed15b843d25358129c18147dee500cc954b",
+        "size_bytes": 1664349
+      }
+    },
+    {
+      "coin": "eth",
+      "day": "2018-08-27",
+      "trades": 124781,
+      "buckets": 18095,
+      "trade_half_spread_bps": 0.7676716457228054,
+      "trade_half_spread_10s_bps": 0.7872309917307034,
+      "cs_30d_bps": 0.0,
+      "cs_daily_bps": 0.0,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/ETHUSDT/ETHUSDT-aggTrades-2018-08-27.zip",
+        "sha256": "d5f7d34c2878f0322eabb525efeb271a6b84177d6c9de0d9e8f8b128561a33c6",
+        "size_bytes": 2021939
+      }
+    },
+    {
+      "coin": "eth",
+      "day": "2018-10-18",
+      "trades": 78062,
+      "buckets": 8266,
+      "trade_half_spread_bps": 1.1337000370899928,
+      "trade_half_spread_10s_bps": 1.3166808956207512,
+      "cs_30d_bps": 54.332729394798825,
+      "cs_daily_bps": 12.331291846754914,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/ETHUSDT/ETHUSDT-aggTrades-2018-10-18.zip",
+        "sha256": "31774fddd248102cef2d1b246526c21e521e36a1acbd9e2f8cf084813747609c",
+        "size_bytes": 1224984
+      }
+    },
+    {
+      "coin": "eth",
+      "day": "2018-12-10",
+      "trades": 106268,
+      "buckets": 10251,
+      "trade_half_spread_bps": 1.2715147377814553,
+      "trade_half_spread_10s_bps": 0.8866214603742678,
+      "cs_30d_bps": 29.452539412671268,
+      "cs_daily_bps": 230.72149443844424,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/ETHUSDT/ETHUSDT-aggTrades-2018-12-10.zip",
+        "sha256": "da87f7678c5a5af08ffaacd1f7bae5f0415dfb6d6a5fbbfad3bddc3f260eec16",
+        "size_bytes": 1688831
+      }
+    },
+    {
+      "coin": "eth",
+      "day": "2019-01-31",
+      "trades": 91163,
+      "buckets": 10004,
+      "trade_half_spread_bps": 0.9781688309937308,
+      "trade_half_spread_10s_bps": 0.8000164335447698,
+      "cs_30d_bps": 51.65571220256854,
+      "cs_daily_bps": 113.22912542265661,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/ETHUSDT/ETHUSDT-aggTrades-2019-01-31.zip",
+        "sha256": "342a374181122e8a3b08492f21d09c6b890b8a1fd368d60f267f6512da6085fe",
+        "size_bytes": 1475965
+      }
+    },
+    {
+      "coin": "eth",
+      "day": "2019-03-25",
+      "trades": 88510,
+      "buckets": 9329,
+      "trade_half_spread_bps": 0.930273265315818,
+      "trade_half_spread_10s_bps": 0.8128783930091154,
+      "cs_30d_bps": 43.13151486513443,
+      "cs_daily_bps": 6.750649563636929,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/ETHUSDT/ETHUSDT-aggTrades-2019-03-25.zip",
+        "sha256": "3d1405b2a475c0a68657621da488133ce36cd883b5251503eb36c80d3e82dabd",
+        "size_bytes": 1440348
+      }
+    },
+    {
+      "coin": "eth",
+      "day": "2019-05-16",
+      "trades": 477654,
+      "buckets": 42929,
+      "trade_half_spread_bps": 1.769543999814946,
+      "trade_half_spread_10s_bps": 1.2682802228859724,
+      "cs_30d_bps": 0.0,
+      "cs_daily_bps": 0.0,
+      "file": {
+        "url": "https://data.binance.vision/data/spot/daily/aggTrades/ETHUSDT/ETHUSDT-aggTrades-2019-05-16.zip",
+        "sha256": "49d4fcdb629a118ed2c3336fcfa46b6f2755a10d3eb7cf292435a4c17fd8f070",
+        "size_bytes": 7674155
+      }
+    }
+  ],
+  "summaries": [
+    {
+      "coin": "btc",
+      "days": 12,
+      "trade_mean_bps": 1.9161291549953186,
+      "trade_min_bps": 0.6640246259183723,
+      "trade_max_bps": 7.1436630193489545,
+      "cs_30d_mean_bps": 35.08920629777486,
+      "cs_daily_mean_bps": 94.45919943917234,
+      "ratio": 18.312547568256477
+    },
+    {
+      "coin": "eth",
+      "days": 12,
+      "trade_mean_bps": 2.6354287616380003,
+      "trade_min_bps": 0.7676716457228054,
+      "trade_max_bps": 9.386557357537527,
+      "cs_30d_mean_bps": 34.49461675158811,
+      "cs_daily_mean_bps": 99.50280207258726,
+      "ratio": 13.088806365666526
+    }
+  ]
+}

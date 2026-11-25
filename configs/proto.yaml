@@ -2,9 +2,9 @@ phase: prototype
 seed: 7
 snapshot_file: binance_1d_20261113_2.parquet # frozen data this run reads
 fee_rate: 0.001
-slippage_model: corwin_schultz # none | fixed_bps | corwin_schultz
-slippage_bps: 5 # half-spread used when slippage_model is fixed_bps
-slippage_window: 30 # trailing days averaged for corwin_schultz (1 = daily stress case)
+slippage_model: fixed_bps # none | fixed_bps | corwin_schultz
+slippage_bps: 3 # half-spread in bp for fixed_bps; measured 1.9 (BTC) and 2.6 (ETH) on 12 training days, see reports/slippage_calibration.json
+slippage_window: 30 # trailing days averaged by the corwin_schultz stress scenarios (1 = daily-floored)
 fill_delay: 0 # extra days from decision to fill: 0 = next open (primary), 1 = open of t+2 (sensitivity)
 reward: differential_sharpe
 dsr_eta: 0.01 # averaging rate of the reward's running mean and variance

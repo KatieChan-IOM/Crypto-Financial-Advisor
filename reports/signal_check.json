@@ -178,10 +178,10 @@
   "references": [
     {
       "strategy": "momentum_60d",
-      "cumulative_return": 0.8212027856809425,
-      "sharpe": 0.9000072898269994,
+      "cumulative_return": 1.1892605701510712,
+      "sharpe": 1.0705033762586305,
       "turnover": 63.04321334659194,
-      "total_costs": 0.26539804906913417,
+      "total_costs": 0.08195617735056954,
       "time_in_market": 0.5667244367417678
     },
     {
@@ -194,26 +194,26 @@
     },
     {
       "strategy": "buy_and_hold_btc",
-      "cumulative_return": 0.3638371151401593,
-      "sharpe": 0.6524927809459405,
+      "cumulative_return": 0.3639519848958337,
+      "sharpe": 0.6525557354340499,
       "turnover": 1.0,
-      "total_costs": 0.0013841088441984865,
+      "total_costs": 0.0013,
       "time_in_market": 1.0
     },
     {
       "strategy": "buy_and_hold_eth",
-      "cumulative_return": -0.21546615010434456,
-      "sharpe": 0.38486144248583665,
+      "cumulative_return": -0.2126425353541376,
+      "sharpe": 0.38692218088384545,
       "turnover": 1.0,
-      "total_costs": 0.004881529581738237,
+      "total_costs": 0.0013,
       "time_in_market": 1.0
     },
     {
       "strategy": "equal_weight_btc_eth",
-      "cumulative_return": 0.1941527380125353,
-      "sharpe": 0.5686426910813014,
+      "cumulative_return": 0.20239620075317252,
+      "sharpe": 0.5735770790308377,
       "turnover": 2.8974356545296436,
-      "total_costs": 0.010638940588373832,
+      "total_costs": 0.003766666350888537,
       "time_in_market": 1.0
     },
     {

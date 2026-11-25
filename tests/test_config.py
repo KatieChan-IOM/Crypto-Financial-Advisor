@@ -91,20 +91,21 @@ def test_slippage_model_is_validated_and_part_of_the_hash(
     variant = _variant_factory(tmp_path)
 
     config = load_config(CONFIG)
-    assert config.slippage_model == "corwin_schultz"
+    assert config.slippage_model == "fixed_bps"
+    assert config.slippage_bps == 3
     assert config.slippage_window == 30
-    fixed = load_config(
-        variant("slippage_model: corwin_schultz", "slippage_model: fixed_bps")
+    stress = load_config(
+        variant("slippage_model: fixed_bps", "slippage_model: corwin_schultz")
     )
-    assert fixed.config_hash != config.config_hash
+    assert stress.config_hash != config.config_hash
     with pytest.raises(ValueError, match="unsupported slippage model"):
         load_config(
-            variant("slippage_model: corwin_schultz", "slippage_model: bogus")
+            variant("slippage_model: fixed_bps", "slippage_model: bogus")
         )
     with pytest.raises(ValueError, match="slippage_window"):
         load_config(variant("slippage_window: 30", "slippage_window: 0"))
     with pytest.raises(ValueError, match="slippage_bps"):
-        load_config(variant("slippage_bps: 5", "slippage_bps: -1"))
+        load_config(variant("slippage_bps: 3", "slippage_bps: -1"))
 
 
 def test_inconsistent_windows_and_inputs_are_rejected(tmp_path: Path) -> None:
