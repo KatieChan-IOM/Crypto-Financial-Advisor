@@ -360,6 +360,106 @@ def test_fill_slippage_uses_only_bars_up_to_the_decision_day() -> None:
         assert info["slippage"] == pytest.approx(expected.iloc[-1])
 
 
+def test_a_delayed_fill_executes_the_order_one_step_later() -> None:
+    """With fill_delay 1 a decision at close t fills at the open of t+2.
+
+    Holding BTC every day on a market that gains 10% a day: the first step
+    only holds cash (the order is still waiting), and every later return is
+    the undelayed one shifted by a day. The entry fee is paid at the delayed
+    fill, and the fill price is the open two days after the decision.
+    """
+    opens = [100, 120, 130, 140, 150, 160, 170, 180]
+    close = 100.0 * 1.1 ** np.arange(8)
+    immediate = _environment(btc=ohlc(opens, close))
+    delayed = _environment(btc=ohlc(opens, close), fill_delay=1)
+    immediate.reset()
+    delayed.reset()
+
+    now = [info for _, _, info in _run(immediate, [1] * 7)]
+    later = [info for _, _, info in _run(delayed, [1] * 7)]
+
+    # Nothing has reached its fill on the first step: no trade, no return.
+    assert later[0]["turnover"] == 0.0
+    assert later[0]["portfolio_return"] == 0.0
+    assert later[0]["weights"].tolist() == [0.0, 0.0]
+    # The first order (decided at close 0) fills at the open of day 2.
+    assert later[1]["fill_prices"]["BTC/USDT"] == 130.0
+    assert later[1]["turnover"] == pytest.approx(1.0)
+    assert later[1]["portfolio_return"] == pytest.approx(
+        (121 / 130) * 0.999 - 1
+    )
+    # Afterwards the orders (all "hold BTC") change nothing, as without delay.
+    assert [info["turnover"] for info in later[2:]] == pytest.approx(
+        [0.0] * 5, abs=1e-12
+    )
+    # Holding BTC earns the same return per day with or without a delay.
+    assert [info["portfolio_return"] for info in later[2:]] == pytest.approx(
+        [info["portfolio_return"] for info in now[2:]]
+    )
+
+
+def test_a_delayed_observation_shows_held_weights_not_waiting_orders() -> None:
+    """The observation lists the weights held, not the order in the queue.
+
+    After the first step the order for BTC is waiting, so the observation
+    still shows all cash; after the second it shows the BTC position. A
+    reset clears the queue, so a new episode again starts by holding cash.
+    """
+    env = _environment(fill_delay=1)
+    env.reset()
+
+    first, _, _, _, _ = env.step(1)
+    second, _, _, _, _ = env.step(1)
+
+    assert first[-3:].tolist() == [1.0, 0.0, 0.0]
+    assert second[-3:][1] > 0.99
+    env.reset()
+    _, _, _, _, after_reset = env.step(1)
+    assert after_reset["turnover"] == 0.0
+    assert after_reset["weights"].tolist() == [0.0, 0.0]
+
+
+def test_a_delayed_fill_pays_the_slippage_known_at_the_decision_day() -> None:
+    """A delayed order pays the spread of its decision day, not the fill day.
+
+    Slippage uses only data up to the day the order was chosen. Blowing out
+    the high-low range of the two days after the decision (the day before
+    the fill and the fill day) must not change the cost of a fill_delay-1
+    order, which would otherwise be using look-ahead information.
+    """
+    days, decision, window = 40, 20, 5
+    market = random_market(days, seed=3)
+    dates = daily_index(days)
+    changed = market.copy()
+    after = changed["timestamp"].isin(
+        [dates[decision + 1], dates[decision + 2]]
+    )
+    changed.loc[after, "high"] *= 1.5
+    changed.loc[after, "low"] *= 0.7
+
+    btc = market[market["symbol"] == SYMBOLS[0]].sort_values("timestamp")
+    known = btc.iloc[: decision + 1]
+    expected = 0.5 * corwin_schultz_spread(known["high"], known["low"], window)
+    assert expected.iloc[-1] > 0
+
+    for frame in (market, changed):
+        env = CryptoAllocEnv(
+            zero_features(dates[decision:]),
+            frame,
+            settings=EnvSettings(
+                slippage_model="corwin_schultz",
+                slippage_window=window,
+                fill_delay=1,
+                episode_length=2,
+            ),
+            random_start=False,
+        )
+        env.reset()
+        env.step(1)
+        _, _, _, _, info = env.step(1)
+        assert info["slippage"] == pytest.approx(expected.iloc[-1])
+
+
 @pytest.mark.parametrize("action", [0, 1, 2, 3])
 def test_differential_sharpe_stays_bounded_on_noisy_markets(
     action: int,

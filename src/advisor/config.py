@@ -26,6 +26,9 @@ SLIPPAGE_MODELS = get_args(SlippageModel)
 # Leading bars dropped by the features; covers the longest feature look-back
 # (60-day return) and the longest allowed slippage window.
 WARMUP_DAYS = 60
+# Longest fill delay allowed. The policy cannot see the order waiting to
+# fill, so a long delay would make its observation misleading.
+MAX_FILL_DELAY = 5
 
 
 @dataclass(frozen=True)
@@ -46,6 +49,12 @@ class EnvSettings:
       non-negative. Only fixed_bps uses it.
     * slippage_window: trailing days averaged by corwin_schultz, an
       integer from 1 to WARMUP_DAYS.
+    * fill_delay: extra days between a decision at the close of day t and
+      its fill, an integer from 0 to MAX_FILL_DELAY. 0 fills at the open of
+      day t+1 (the prototype's primary setting); 1 fills at the open of day
+      t+2, the sensitivity test for the next-open assumption. The policy does
+      not see the order that is waiting to fill, which matters little at 1
+      and more as the delay grows, hence the cap.
     * reward: differential_sharpe or volatility_penalized_return.
     * dsr_eta: minimum update rate of the reward's running mean and
       mean square of returns, in (0, 1].
@@ -69,6 +78,7 @@ class EnvSettings:
     slippage_model: SlippageModel = "none"
     slippage_bps: float = 5.0
     slippage_window: int = 30
+    fill_delay: int = 0
     reward: RewardType = "differential_sharpe"
     dsr_eta: float = 0.01
     dsr_burn_in: int = 20
@@ -101,6 +111,13 @@ class EnvSettings:
             raise ValueError(
                 f"slippage_window must be an integer from 1 to {WARMUP_DAYS} "
                 "so its estimate is defined after the feature warm-up"
+            )
+        if (
+            type(self.fill_delay) is not int
+            or not 0 <= self.fill_delay <= MAX_FILL_DELAY
+        ):
+            raise ValueError(
+                f"fill_delay must be an integer from 0 to {MAX_FILL_DELAY}"
             )
         if isinstance(self.fee_rate, bool) or not isinstance(
             self.fee_rate, (int, float)
@@ -314,7 +331,7 @@ class ExperimentConfig:
       experiment_hash.
     * snapshot_file: bare .parquet file name of the frozen data in the
       snapshot directory. It is hashed so a hash pins the exact data used.
-    * fee_rate, slippage_model, slippage_bps, slippage_window,
+    * fee_rate, slippage_model, slippage_bps, slippage_window, fill_delay,
       reward, dsr_eta, dsr_burn_in, dsr_variance_floor, vol_penalty,
       episode_length: see EnvSettings.
     * device: must be cpu, as GPU runs are not reproducible here.
@@ -334,6 +351,7 @@ class ExperimentConfig:
     slippage_model: SlippageModel
     slippage_bps: float
     slippage_window: int
+    fill_delay: int
     reward: RewardType
     dsr_eta: float
     dsr_burn_in: int
@@ -404,6 +422,7 @@ class ExperimentConfig:
             slippage_model=self.slippage_model,
             slippage_bps=self.slippage_bps,
             slippage_window=self.slippage_window,
+            fill_delay=self.fill_delay,
             reward=self.reward,
             dsr_eta=self.dsr_eta,
             dsr_burn_in=self.dsr_burn_in,
@@ -505,6 +524,7 @@ def load_config(path: str | Path) -> ExperimentConfig:
         "slippage_model",
         "slippage_bps",
         "slippage_window",
+        "fill_delay",
         "reward",
         "dsr_eta",
         "dsr_burn_in",
@@ -564,6 +584,7 @@ def load_config(path: str | Path) -> ExperimentConfig:
         slippage_model=root["slippage_model"],
         slippage_bps=root["slippage_bps"],
         slippage_window=root["slippage_window"],
+        fill_delay=root["fill_delay"],
         reward=root["reward"],
         dsr_eta=root["dsr_eta"],
         dsr_burn_in=root["dsr_burn_in"],

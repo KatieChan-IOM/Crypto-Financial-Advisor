@@ -24,7 +24,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 from advisor._validation import validate_seed
 from advisor.baselines import (
-    CostSettings,
+    ExecutionSettings,
     buy_and_hold_btc,
     buy_and_hold_eth,
     hold_cash,
@@ -167,11 +167,12 @@ def baseline_frames(
     than competitors: the coin the policy did not hold, and doing nothing.
     """
     dates = pd.DatetimeIndex(data.validation_features.index)
-    settings: CostSettings = {
+    settings: ExecutionSettings = {
         "fee_rate": config.fee_rate,
         "slippage_model": config.slippage_model,
         "slippage_bps": config.slippage_bps,
         "slippage_window": config.slippage_window,
+        "fill_delay": config.fill_delay,
     }
     return {
         "buy_and_hold_btc": buy_and_hold_btc(

@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from advisor.baselines import (
-    CostSettings,
+    ExecutionSettings,
     buy_and_hold_btc,
     buy_and_hold_eth,
     hold_cash,
@@ -231,13 +231,18 @@ def check_signals(
         )
     ]
 
-    costs: CostSettings = {
+    costs: ExecutionSettings = {
         "fee_rate": config.fee_rate,
         "slippage_model": config.slippage_model,
         "slippage_bps": config.slippage_bps,
         "slippage_window": config.slippage_window,
+        "fill_delay": config.fill_delay,
     }
-    free: CostSettings = {**costs, "fee_rate": 0.0, "slippage_model": "none"}
+    free: ExecutionSettings = {
+        **costs,
+        "fee_rate": 0.0,
+        "slippage_model": "none",
+    }
     targets = _momentum_targets(features)
     dates = pd.DatetimeIndex(features.index)
     references = [

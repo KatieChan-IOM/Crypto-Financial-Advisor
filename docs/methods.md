@@ -167,7 +167,21 @@ the same price as the previous close (a median gap of about 0.4 bp for BTC and
 no real execution delay. It guards against look-ahead, and the cost model
 carries the realism. The differential-Sharpe reward also uses running moments
 that are not in the observation, so it is not a fully observed Markov reward
-process. A fill-at-open-*t+2* sensitivity is not implemented yet.
+process.
+
+**Fill-delay sensitivity.** The config setting `fill_delay` (0 in the primary
+config) adds that many days between a decision at the close of day *t* and its
+fill: 1 fills at the open of day *t+2*, so the order is placed with
+information a day old. The environment queues the order (with the slippage
+rate known on the decision day, never the fill day), holds the portfolio until
+the first order is due, and the baselines, the random policies and the signal
+check use the same schedule. The policy's observation shows the weights held,
+not the orders waiting to fill, which is acceptable at a delay of 1 and why the
+setting is capped at 5. Run the sensitivity from a copy of the config with
+`fill_delay: 1`; it has its own config hash, so its runs are separate ledger
+trials. Training-window evidence that the assumption matters: the fixed
+60-day momentum rule earns +82% (Sharpe 0.90) with next-open fills and +48%
+(Sharpe 0.71) with a one-day delay, on the same costs.
 
 `python scripts\sanity_env.py` plots equity curves for the random and constant
 policies on the frozen training window and stops with an error if constant-BTC

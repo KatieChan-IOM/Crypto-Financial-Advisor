@@ -100,6 +100,7 @@ def random_policy_null(
         slippage_model=config.slippage_model,
         slippage_bps=config.slippage_bps,
         slippage_window=config.slippage_window,
+        fill_delay=config.fill_delay,
     )
     metrics = [
         calculate_metrics(

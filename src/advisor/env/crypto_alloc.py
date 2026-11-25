@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections import deque
 
 import gymnasium as gym
 import numpy as np
@@ -24,7 +25,11 @@ OBSERVATION_SIZE = len(feature_columns()) + HOLDING_COUNT
 class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     """Trade BTC/ETH using features known at the close of each UTC day.
 
-    An action chosen at close t is filled at open t+1. Holdings drift
+    An action chosen at close t is filled at open t+1, or fill_delay days
+    later when that setting is positive (open t+2 for 1): the order then
+    waits in a queue, the portfolio is held (and drifts) until the first one
+    is due, and the observation shows only the weights actually held, not
+    the orders waiting to fill. Holdings drift
     overnight before that fill and intraday afterwards. With w_t denoting
     risky weights at close t, w* the new weights, c_t the fill
     cost, and C/O close/open prices, the portfolio gross return is
@@ -116,6 +121,7 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
             settings.slippage_window,
         )
         self._fee_rate = float(settings.fee_rate)
+        self._fill_delay = settings.fill_delay
         self._reward_type = settings.reward
         self._dsr_eta = float(settings.dsr_eta)
         self._dsr_burn_in = settings.dsr_burn_in
@@ -134,6 +140,7 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         self._index = 0
         self._steps = 0
         self._weights = np.zeros(2, dtype=float)
+        self._pending: deque[tuple[np.ndarray, np.ndarray]] = deque()
         self._equity = 1.0
         self._mean_return = 0.0
         self._second_moment = 0.0
@@ -190,6 +197,7 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         )
         self._steps = 0
         self._weights = np.zeros(2, dtype=float)
+        self._pending.clear()
         self._equity = 1.0
         self._mean_return = 0.0
         self._second_moment = 0.0
@@ -233,16 +241,24 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         close_today = self._market["close"][index]
         open_tomorrow = self._market["open"][index + 1]
         close_tomorrow = self._market["close"][index + 1]
-        # The slippage rates at index use bars up to today's close, the
-        # last data known when the action is chosen.
+        # The order is queued with the slippage rates known at today's
+        # close, the last data available when it was chosen. With no delay it
+        # leaves the queue at once and fills at tomorrow's open; with a delay
+        # it fills that many steps later, and until the first order is due
+        # the portfolio is held (and drifts) without trading.
+        self._pending.append((desired_weights, self._slippage[index]))
+        if len(self._pending) > self._fill_delay:
+            target, spreads = self._pending.popleft()
+        else:
+            target, spreads = None, self._slippage[index]
         execution = execute_trade_step(
             self._weights,
-            desired_weights,
+            target,
             close_today,
             open_tomorrow,
             close_tomorrow,
             self._fee_rate,
-            self._slippage[index],
+            spreads,
         )
         portfolio_return = execution.portfolio_return
         self._equity *= 1.0 + portfolio_return

@@ -194,16 +194,25 @@ def test_switch_probability_sets_how_often_a_random_policy_changes_action(
         assert (drawn.actions == drawn.actions[:, :1]).all()
 
 
-def test_random_policies_match_the_environment_for_the_same_actions() -> None:
+@pytest.mark.parametrize("fill_delay", [0, 1, 2])
+def test_random_policies_match_the_environment_for_the_same_actions(
+    fill_delay: int,
+) -> None:
     """Each draw earns what the environment pays for the same actions.
 
     The random baseline and the trained policy must be priced by the same
     engine: replaying a draw's actions in CryptoAllocEnv gives identical
-    returns, turnover, costs and weights, slippage included.
+    returns, turnover, costs and weights, slippage included, whatever the
+    fill delay.
     """
-    market, drawn = _random_draws(draws=3, switch_probability=0.6)
+    market, drawn = _random_draws(
+        draws=3, switch_probability=0.6, fill_delay=fill_delay
+    )
     settings = EnvSettings(
-        slippage_model="fixed_bps", slippage_bps=5.0, episode_length=29
+        slippage_model="fixed_bps",
+        slippage_bps=5.0,
+        fill_delay=fill_delay,
+        episode_length=29,
     )
     for draw in range(3):
         env = CryptoAllocEnv(
@@ -299,6 +308,86 @@ def test_scheduled_weights_must_be_one_long_or_cash_row_per_decision_day(
 
     with pytest.raises(ValueError, match=message):
         scheduled_allocation(_market(dates), dates, schedule)
+
+
+def test_a_delayed_buy_and_hold_enters_one_day_later() -> None:
+    """With fill_delay 1 buy-and-hold enters at the open of the third day.
+
+    The first day's return is zero (still in cash), the single fee is paid at
+    the delayed entry, and equity is the final close over the entry open less
+    that fee. Delaying changes nothing else about holding.
+    """
+    dates = pd.date_range("2020-01-30", periods=35, freq="D", tz="UTC")
+    market = _market(dates)
+
+    delayed = buy_and_hold_btc(market, dates, fee_rate=0.001, fill_delay=1)
+
+    assert delayed["turnover"].iloc[0] == 0.0
+    assert delayed["portfolio_return"].iloc[0] == 0.0
+    assert delayed["turnover"].iloc[1] == pytest.approx(1.0)
+    entry_open = market.loc[
+        (market["timestamp"] == dates[2])
+        & (market["symbol"] == MARKET_SYMBOLS[0]),
+        "open",
+    ].item()
+    final_close = market.loc[
+        (market["timestamp"] == dates[-1])
+        & (market["symbol"] == MARKET_SYMBOLS[0]),
+        "close",
+    ].item()
+    equity = float(np.prod(1 + delayed["portfolio_return"].to_numpy()))
+    assert equity == pytest.approx(final_close / entry_open * 0.999)
+
+
+def test_a_delayed_monthly_rebalance_fills_one_day_later() -> None:
+    """Rebalances move one fill later, and so does the entry.
+
+    The decision on a month's last day fills at the first open of the next
+    month without a delay, and at the second open with one.
+    """
+    dates = pd.date_range("2020-01-30", periods=35, freq="D", tz="UTC")
+    market = _market(dates)
+
+    plain = monthly_equal_weight(market, dates)
+    delayed = monthly_equal_weight(market, dates, fill_delay=1)
+
+    plain_fills = plain.index[plain["turnover"] > 1e-12]
+    delayed_fills = delayed.index[delayed["turnover"] > 1e-12]
+    assert list(delayed_fills) == [
+        date + pd.Timedelta(days=1) for date in plain_fills
+    ]
+
+
+def test_a_delayed_schedule_executes_each_row_one_step_later() -> None:
+    """Row i of a schedule is decided at close i and executed at step i + 1.
+
+    Scheduling BTC on day 0 and cash on day 1 with a delay of 1: the BTC
+    order fills on step 1 and the cash order on step 2; step 0 trades
+    nothing.
+    """
+    dates = pd.date_range("2020-01-30", periods=8, freq="D", tz="UTC")
+    schedule = np.full((7, 2), np.nan)
+    schedule[0] = [1.0, 0.0]
+    schedule[1] = [0.0, 0.0]
+
+    results = scheduled_allocation(
+        _market(dates), dates, schedule, fill_delay=1
+    )
+
+    assert results["turnover"].iloc[:3].to_numpy() == pytest.approx(
+        [0.0, 1.0, 1.0]
+    )
+    assert results["btc_weight"].iloc[1] > 0.99
+    assert results["btc_weight"].iloc[2] == 0.0
+
+
+@pytest.mark.parametrize("fill_delay", [-1, 1.0, True])
+def test_fill_delay_must_be_a_non_negative_integer(fill_delay) -> None:
+    """A negative, fractional or boolean delay is refused."""
+    dates = pd.date_range("2020-01-30", periods=6, freq="D", tz="UTC")
+
+    with pytest.raises(ValueError, match="fill_delay must be a non-negative"):
+        buy_and_hold_btc(_market(dates), dates, fill_delay=fill_delay)
 
 
 def test_equal_weight_rebalances_only_on_month_changes() -> None:

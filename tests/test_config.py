@@ -18,6 +18,7 @@ import pytest
 import yaml
 
 from advisor.config import (
+    MAX_FILL_DELAY,
     EnvSettings,
     ExperimentConfig,
     PPOConfig,
@@ -136,7 +137,7 @@ def test_inconsistent_windows_and_inputs_are_rejected(tmp_path: Path) -> None:
 def test_environment_settings_are_validated_and_part_of_the_hash(
     tmp_path: Path,
 ) -> None:
-    """episode_length, the reward settings and vol_penalty are hashed.
+    """episode_length, fill_delay, reward settings and vol_penalty are hashed.
 
     They change training, so they are config fields: a different value must
     give a different run identity, including the differential Sharpe
@@ -151,6 +152,7 @@ def test_environment_settings_are_validated_and_part_of_the_hash(
     assert config.dsr_variance_floor == 1e-8
     for old, new in (
         ("episode_length: 180", "episode_length: 90"),
+        ("fill_delay: 0", "fill_delay: 1"),
         ("vol_penalty: 0.01", "vol_penalty: 0.5"),
         ("dsr_burn_in: 20", "dsr_burn_in: 10"),
         ("dsr_variance_floor: 1.0e-8", "dsr_variance_floor: 1.0e-6"),
@@ -365,6 +367,10 @@ def _window(**changes: object) -> WindowConfig:
         ("slippage_window", 5.0, ValueError, "slippage_window must be"),
         ("slippage_window", 0, ValueError, "slippage_window must be"),
         ("slippage_window", 61, ValueError, "slippage_window must be"),
+        ("fill_delay", True, ValueError, "fill_delay must be an integer"),
+        ("fill_delay", 1.0, ValueError, "fill_delay must be an integer"),
+        ("fill_delay", -1, ValueError, "fill_delay must be an integer"),
+        ("fill_delay", 6, ValueError, "fill_delay must be an integer"),
         ("fee_rate", "0.1", TypeError, "fee_rate must be numeric"),
         ("fee_rate", False, TypeError, "fee_rate must be numeric"),
         ("fee_rate", -0.001, ValueError, r"fee_rate must be in \[0, 1\)"),
@@ -413,13 +419,15 @@ def test_env_settings_accept_the_boundary_values() -> None:
     """The inclusive edges of every range are valid settings.
 
     A zero fee, dsr_eta of 1, a one-step episode, no burn-in, a zero variance
-    floor and slippage windows of 1 and 60 (the warm-up) must be accepted, so
-    the checks are no stricter than the documented ranges.
+    floor, the longest fill delay and slippage windows of 1 and 60 (the
+    warm-up) must be accepted, so the checks are no stricter than the
+    documented ranges.
     """
     settings = EnvSettings(
         fee_rate=0,
         slippage_bps=0,
         slippage_window=60,
+        fill_delay=MAX_FILL_DELAY,
         dsr_eta=1,
         dsr_burn_in=0,
         dsr_variance_floor=0,
@@ -442,6 +450,7 @@ def test_every_env_setting_is_stored_and_passed_on_by_the_config() -> None:
         "slippage_model": "fixed_bps",
         "slippage_bps": 7.0,
         "slippage_window": 10,
+        "fill_delay": 1,
         "reward": "volatility_penalized_return",
         "dsr_eta": 0.05,
         "dsr_burn_in": 5,
@@ -633,6 +642,7 @@ def test_config_hashes_are_pinned_to_the_field_layout() -> None:
         slippage_model="corwin_schultz",
         slippage_bps=5,
         slippage_window=30,
+        fill_delay=0,
         reward="differential_sharpe",
         dsr_eta=0.01,
         dsr_burn_in=20,
@@ -664,8 +674,8 @@ def test_config_hashes_are_pinned_to_the_field_layout() -> None:
     )
 
     assert config.config_hash == (
-        "fab69573ea22aa6d7fa70031fed0b1c8da267eb407ea8f47ba5cd592beab9fd9"
+        "bc179e11a46cb61ecf0dfd6149e96649bd86e4fe1ec60705f613c63471e09a95"
     )
     assert config.experiment_hash == (
-        "58bfe501e7ae0b9b55af86b7c37466ff00ebae37b26f81ee32a308250fa3ddb6"
+        "66ce29649f6e834b4c2c6667afa6e83e9582b6053adb0ceb07ae935fec3a83a9"
     )
