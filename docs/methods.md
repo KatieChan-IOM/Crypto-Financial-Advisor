@@ -168,6 +168,30 @@ portfolio results.
 
 An undefined Sharpe or Sortino ratio (zero variance or downside) is `None`.
 
+`advisor.eval.stats` puts an uncertainty on those numbers, because a Sharpe
+ratio over a few months is very noisy:
+
+- `sharpe_standard_error` is the asymptotic standard error that allows for
+  skew and fat tails (Mertens, 2002; Lo, 2002, for normal returns), annualised.
+  Over 92 days it is about 2.
+- `bootstrap_sharpe_interval` is a percentile interval from a seeded circular
+  block bootstrap (block length `round(n ** (1/3))` by default).
+- `probabilistic_sharpe_ratio` and `deflated_sharpe_ratio` (Bailey and Lopez de
+  Prado, 2012, 2014) give the probability that the true Sharpe ratio exceeds a
+  benchmark, or the best Sharpe ratio expected from the trials in the ledger
+  (the Evaluation Plan's H1b).
+- `sharpe_difference_test` is the Ledoit-Wolf (2008) studentised block
+  bootstrap test of equal Sharpe ratios (the Evaluation Plan's H1; Holm
+  correction across baselines is for the caller). It follows the published
+  algorithm and is tested against a loop translation of it and on simulated
+  null and alternative data, not against another implementation's output.
+
+Each run reports the cumulative return, Sharpe standard error and 95% interval
+of the policy and both baselines, and a Ledoit-Wolf test of the policy against
+each baseline, all computed from `validation_daily.csv` with a fixed seed. They
+are descriptive: on the first three runs every interval spans zero and the
+others' estimates, and no paired p-value is below 0.34.
+
 ## Trial ledger
 
 The append-only `ledger.csv` records every prototype trial, including failed and

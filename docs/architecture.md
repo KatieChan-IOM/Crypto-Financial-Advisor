@@ -34,7 +34,7 @@ flowchart LR
 | `execution.py` | `execute_trade_step`: drift → fill → cost → intraday return. Shared by the environment and the baselines. |
 | `env/` | `CryptoAllocEnv`, the Gymnasium environment. |
 | `baselines/` | Buy-and-hold BTC and monthly equal-weight, run through the shared execution engine. |
-| `eval/` | `calculate_metrics` and the policy `rollout_policy` / `evaluate_policy`. |
+| `eval/` | `calculate_metrics`, the policy `rollout_policy` / `evaluate_policy`, and `stats` (Sharpe standard error and bootstrap interval, PSR, DSR and the Ledoit-Wolf test). |
 | `training/` | `fold` (data slices), `model` (`build_ppo`), `callback`, `run` (`run_seed`, `run_seeds`, CLI), `daily` (per-day validation CSV) and `summary`. |
 | `ledger/` | Append-only, file-locked trial ledger with external backups. |
 | `crosscheck/` | A from-scratch PPO used only to cross-check SB3. Never a source of reported results. |

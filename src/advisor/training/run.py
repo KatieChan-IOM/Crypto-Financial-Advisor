@@ -45,6 +45,8 @@ from advisor.training.callback import PPOTrainingCallback
 from advisor.training.daily import (
     DAILY_FILE,
     build_daily_paths,
+    paired_sharpe_tests,
+    strategy_statistics,
     write_daily_paths,
 )
 from advisor.training.fold import TrainingData, prepare_fold_data
@@ -311,14 +313,12 @@ def _execute_seed(
             rollout_policy(model, training_check_env)
         ).sharpe
         baseline_metrics = evaluate_baselines(config, data)
-        write_daily_paths(
-            build_daily_paths(
-                pd.DatetimeIndex(data.validation_features.index[1:]),
-                validation_rollout,
-                baseline_frames(config, data),
-            ),
-            model_dir / DAILY_FILE,
+        daily_paths = build_daily_paths(
+            pd.DatetimeIndex(data.validation_features.index[1:]),
+            validation_rollout,
+            baseline_frames(config, data),
         )
+        write_daily_paths(daily_paths, model_dir / DAILY_FILE)
         validation_days = len(data.validation_features) - 1
         diagnostics = _run_diagnostics(
             callback.diagnostics(),
@@ -347,6 +347,8 @@ def _execute_seed(
             diagnostics=diagnostics,
             model_dir=str(model_dir),
             tensorboard_dir=str(tensorboard_dir),
+            strategy_statistics=strategy_statistics(daily_paths),
+            paired_tests=paired_sharpe_tests(daily_paths),
         )
         (model_dir / "metrics.json").write_text(
             f"{json.dumps(asdict(result), indent=2, allow_nan=False)}\n",

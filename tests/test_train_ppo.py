@@ -43,7 +43,9 @@ from advisor.training.fold import TrainingData, prepare_fold_data
 from advisor.training.run import evaluate_baselines, run_seed
 from advisor.training.summary import (
     METRIC_FIELDS,
+    PairedSharpeTest,
     RunResult,
+    StrategyStatistics,
     format_metric,
     print_summary,
     summarize_runs,
@@ -544,7 +546,7 @@ def test_seed_run_writes_metrics_and_ledger(
         "equal_weight_btc_eth",
     }
     expected = {POLICY_STRATEGY: result.policy, **result.baselines}
-    for strategy, metrics in expected.items():
+    for strategy, strategy_metrics in expected.items():
         rows = daily[daily["strategy"] == strategy]
         assert len(rows) == 7
         assert (
@@ -554,8 +556,14 @@ def test_seed_run_writes_metrics_and_ledger(
                 rows["costs"].to_numpy(),
                 rows[["btc_weight", "eth_weight"]].to_numpy(),
             )
-            == metrics
+            == strategy_metrics
         )
+        saved = metrics["strategy_statistics"][strategy]
+        assert saved["cumulative_return"] == pytest.approx(
+            np.prod(1 + rows["portfolio_return"].to_numpy()) - 1
+        )
+    assert set(metrics["paired_tests"]) <= set(result.baselines)
+    assert set(result.strategy_statistics) == set(expected)
 
     with ledger_path.open(newline="", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
@@ -822,6 +830,64 @@ def test_print_summary_aligns_metrics_and_marks_undefined_ones(
         "(overfitting check only)=1.5"
     ) in lines
     assert lines[-1] == f"Run summary: {summary_path}"
+    # Without statistics the uncertainty section is omitted altogether.
+    assert not any("Sharpe uncertainty" in line for line in lines)
+
+
+def test_print_summary_lists_intervals_and_paired_tests(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+):
+    """Each strategy's interval and each paired test are printed once.
+
+    The policy is listed per seed, the baselines only from the first run, and
+    an undefined Sharpe (the policy of seed 8 never varied) prints as n/a.
+    """
+    first = replace(
+        _run_result(7, 1.0),
+        diagnostics=_printable_diagnostics(),
+        strategy_statistics={
+            "ppo": StrategyStatistics(0.1, 1.5, 2.0, -2.0, 5.0),
+            "buy_and_hold_btc": StrategyStatistics(0.2, 2.5, 2.1, -1.0, 6.0),
+        },
+        paired_tests={"buy_and_hold_btc": PairedSharpeTest(-1.0, 1.5, 0.5)},
+    )
+    second = replace(
+        _run_result(8, None),
+        diagnostics=_printable_diagnostics(),
+        strategy_statistics={
+            "ppo": StrategyStatistics(0.0, None, None, None, None),
+            "buy_and_hold_btc": StrategyStatistics(9.0, 9.0, 9.0, 9.0, 9.0),
+        },
+    )
+
+    print_summary(
+        [first, second], summarize_runs([first, second]), tmp_path / "s.json"
+    )
+
+    lines = capsys.readouterr().out.splitlines()
+    assert (
+        "Return and annualised Sharpe uncertainty (95% circular block "
+        "bootstrap interval; descriptive only):"
+    ) in lines
+    assert (
+        "  PPO seed 7: cumulative return=0.1000; Sharpe=1.5000, "
+        "SE=2.0000, interval=[-2.0000, 5.0000]"
+    ) in lines
+    assert (
+        "  PPO seed 8: cumulative return=0.0000; Sharpe=n/a, SE=n/a, "
+        "interval=[n/a, n/a]"
+    ) in lines
+    assert [
+        line for line in lines if line.startswith("  buy_and_hold_btc:")
+    ] == [
+        "  buy_and_hold_btc: cumulative return=0.2000; Sharpe=2.5000, "
+        "SE=2.1000, interval=[-1.0000, 6.0000]"
+    ]
+    assert (
+        "  PPO seed 7 vs buy_and_hold_btc: difference=-1.0000, "
+        "SE=1.5000, p=0.5000"
+    ) in lines
+    assert sum("Ledoit-Wolf tests" in line for line in lines) == 1
 
 
 def test_print_summary_without_runs_prints_only_undefined_summaries(
@@ -897,6 +963,20 @@ def _synthetic_training_data() -> TrainingData:
         validation_features=features.iloc[11:19].copy(),
         scaler=FoldScaler().fit(features.iloc[:12]),
     )
+
+
+def _printable_diagnostics() -> dict[str, object]:
+    """Return a diagnostics mapping with every key print_summary reads."""
+    return {
+        "action_frequencies": [0.25] * 4,
+        "policy_collapse": False,
+        "training_mean_turnover_per_day": 0.5,
+        "training_mean_cost_bps_per_day": 10.0,
+        "final_rollout_action_frequencies": [0.25] * 4,
+        "final_policy_entropy": 1.0,
+        "validation_action_frequencies": [0.25] * 4,
+        "train_minus_validation_sharpe": 0.5,
+    }
 
 
 def _run_result(seed: int, sharpe: float | None) -> RunResult:

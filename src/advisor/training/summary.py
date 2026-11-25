@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import statistics
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +12,41 @@ from advisor.eval import PerformanceMetrics
 
 # Same tuple as advisor.ledger.METRIC_FIELDS; a test keeps them in step.
 METRIC_FIELDS = tuple(field.name for field in fields(PerformanceMetrics))
+
+
+@dataclass(frozen=True)
+class StrategyStatistics:
+    """Return and uncertainty of one strategy over the validation days.
+
+    cumulative_return is the compounded net return (a fraction, not
+    annualised). The Sharpe fields are annualised; the standard error is the
+    asymptotic one (Mertens) and the interval the central 95% of a circular
+    block bootstrap. All four are None when the returns do not vary, so
+    the Sharpe ratio is undefined. Descriptive only: over about 92 days the
+    interval is wide enough that no ranking follows from it.
+    """
+
+    cumulative_return: float
+    sharpe: float | None
+    sharpe_standard_error: float | None
+    sharpe_ci_low: float | None
+    sharpe_ci_high: float | None
+
+
+@dataclass(frozen=True)
+class PairedSharpeTest:
+    """Ledoit-Wolf test of the policy's Sharpe ratio against a baseline's.
+
+    difference is the policy's annualised Sharpe minus the baseline's,
+    standard_error its annualised standard error and p_value the two-sided
+    bootstrap p-value of equal Sharpe ratios. There is no correction for
+    testing several baselines or seeds, and with about 92 days a large
+    p-value only says the slice cannot tell them apart.
+    """
+
+    difference: float
+    standard_error: float
+    p_value: float
 
 
 @dataclass(frozen=True)
@@ -34,7 +69,10 @@ class RunResult:
     validation_turnover_vs_equal_weight (their ratio, None if the
     equal-weight baseline never trades) and train_minus_validation_sharpe
     (the overfitting check, None if either Sharpe is undefined).
-    model_dir and tensorboard_dir are the artefact paths.
+    strategy_statistics maps the policy (named ppo) and each baseline to its
+    StrategyStatistics, and paired_tests maps each baseline to the policy's
+    PairedSharpeTest against it. model_dir and tensorboard_dir are the
+    artefact paths.
     """
 
     run_id: str
@@ -48,6 +86,10 @@ class RunResult:
     diagnostics: dict[str, object]
     model_dir: str
     tensorboard_dir: str
+    strategy_statistics: dict[str, StrategyStatistics] = field(
+        default_factory=dict
+    )
+    paired_tests: dict[str, PairedSharpeTest] = field(default_factory=dict)
 
 
 def summarize_runs(
@@ -134,7 +176,60 @@ def print_summary(
             "train minus validation Sharpe (overfitting check only)="
             f"{diagnostics['train_minus_validation_sharpe']}"
         )
+    print_statistics(runs)
     print(f"Run summary: {summary_path}")
+
+
+def print_statistics(runs: list[RunResult]) -> None:
+    """Print each strategy's return and Sharpe interval, then paired tests.
+
+    The policy is listed for every run; the baselines come from the first
+    run (they do not depend on the seed). Nothing is printed for runs
+    without statistics.
+    """
+    rows = [
+        (f"PPO seed {run.seed}", run.strategy_statistics["ppo"])
+        for run in runs
+        if "ppo" in run.strategy_statistics
+    ]
+    if runs:
+        rows += [
+            (name, values)
+            for name, values in runs[0].strategy_statistics.items()
+            if name != "ppo"
+        ]
+    if rows:
+        print(
+            "Return and annualised Sharpe uncertainty (95% circular block "
+            "bootstrap interval; descriptive only):"
+        )
+    for name, values in rows:
+        print(
+            f"  {name}: cumulative return="
+            f"{format_metric(values.cumulative_return)}; "
+            f"Sharpe={format_metric(values.sharpe)}, "
+            f"SE={format_metric(values.sharpe_standard_error)}, "
+            f"interval=[{format_metric(values.sharpe_ci_low)}, "
+            f"{format_metric(values.sharpe_ci_high)}]"
+        )
+    tests = [
+        (run.seed, name, test)
+        for run in runs
+        for name, test in run.paired_tests.items()
+    ]
+    if tests:
+        print(
+            "Ledoit-Wolf tests of equal Sharpe ratios, policy against each "
+            "baseline (two-sided; no multiplicity correction; descriptive "
+            "only):"
+        )
+    for seed, name, test in tests:
+        print(
+            f"  PPO seed {seed} vs {name}: difference="
+            f"{format_metric(test.difference)}, "
+            f"SE={format_metric(test.standard_error)}, "
+            f"p={format_metric(test.p_value)}"
+        )
 
 
 def print_metrics(name: str, metrics: PerformanceMetrics) -> None:

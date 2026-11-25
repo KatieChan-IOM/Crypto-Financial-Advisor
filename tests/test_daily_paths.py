@@ -8,14 +8,23 @@ import pytest
 
 from advisor.baselines import buy_and_hold_btc, monthly_equal_weight
 from advisor.eval import PolicyRollout, calculate_metrics
+from advisor.eval.stats import (
+    default_block_length,
+    sharpe_difference_test,
+    sharpe_ratio,
+    sharpe_standard_error,
+)
 from advisor.training.daily import (
     DAILY_COLUMNS,
     POLICY_STRATEGY,
     build_daily_paths,
+    paired_sharpe_tests,
     read_daily_paths,
     strategy_returns,
+    strategy_statistics,
     write_daily_paths,
 )
+from advisor.training.summary import PairedSharpeTest, StrategyStatistics
 from tests.helpers import daily_index, random_market
 
 
@@ -151,3 +160,109 @@ def test_strategy_returns_are_in_date_order_and_unknown_names_fail():
     )
     with pytest.raises(ValueError, match="no daily rows"):
         strategy_returns(frame, "momentum")
+
+
+def _cash_baseline(index: pd.DatetimeIndex) -> pd.DataFrame:
+    """Return a baseline frame that stays in cash: zero return every day."""
+    zeros = np.zeros(len(index))
+    return pd.DataFrame(
+        {
+            "portfolio_return": zeros,
+            "turnover": zeros,
+            "total_costs": zeros,
+            "cash_weight": np.ones(len(index)),
+            "btc_weight": zeros,
+            "eth_weight": zeros,
+        },
+        index=index,
+    )
+
+
+def test_strategy_statistics_describe_each_strategy_and_skip_constant_ones():
+    """Every strategy gets a return; only varying ones get Sharpe numbers.
+
+    The cash baseline never moves, so its cumulative return is 0 and its
+    Sharpe fields are None. The policy's interval contains its Sharpe ratio
+    and the statistics repeat exactly (the resampling seed is fixed).
+    """
+    baselines = _baselines(30)
+    fill_dates = baselines["buy_and_hold_btc"].index
+    rollout = _rollout(len(fill_dates))
+    frame = build_daily_paths(
+        fill_dates,
+        rollout,
+        {**baselines, "cash": _cash_baseline(fill_dates)},
+    )
+
+    statistics = strategy_statistics(frame)
+
+    assert set(statistics) == {
+        POLICY_STRATEGY,
+        "buy_and_hold_btc",
+        "equal_weight_btc_eth",
+        "cash",
+    }
+    policy = statistics[POLICY_STRATEGY]
+    assert policy.cumulative_return == pytest.approx(
+        np.prod(1 + rollout.daily_returns) - 1
+    )
+    assert policy.sharpe == pytest.approx(sharpe_ratio(rollout.daily_returns))
+    assert policy.sharpe_standard_error == pytest.approx(
+        sharpe_standard_error(rollout.daily_returns)
+    )
+    assert policy.sharpe_ci_low < policy.sharpe < policy.sharpe_ci_high
+    assert statistics["cash"] == StrategyStatistics(
+        0.0, None, None, None, None
+    )
+    assert strategy_statistics(frame) == statistics
+
+
+def test_paired_tests_compare_the_policy_with_each_varying_baseline():
+    """The policy is tested against every baseline that has a Sharpe ratio.
+
+    A cash baseline has none, so it is left out; the others get the
+    Ledoit-Wolf difference, standard error and p-value, which are repeatable.
+    """
+    baselines = _baselines(30)
+    fill_dates = baselines["buy_and_hold_btc"].index
+    frame = build_daily_paths(
+        fill_dates,
+        _rollout(len(fill_dates)),
+        {**baselines, "cash": _cash_baseline(fill_dates)},
+    )
+
+    tests = paired_sharpe_tests(frame)
+
+    assert set(tests) == {"buy_and_hold_btc", "equal_weight_btc_eth"}
+    held = tests["buy_and_hold_btc"]
+    direct = sharpe_difference_test(
+        strategy_returns(frame, POLICY_STRATEGY),
+        strategy_returns(frame, "buy_and_hold_btc"),
+        block_length=default_block_length(len(fill_dates)),
+        seed=0,
+        n_boot=999,
+    )
+    assert held == PairedSharpeTest(
+        direct.difference, direct.standard_error, direct.p_value
+    )
+    assert 0 < held.p_value <= 1
+    assert paired_sharpe_tests(frame) == tests
+
+
+def test_paired_tests_are_empty_when_the_policy_never_trades():
+    """A policy that stays in cash has no Sharpe ratio: nothing is tested."""
+    baselines = _baselines(30)
+    fill_dates = baselines["buy_and_hold_btc"].index
+    idle = PolicyRollout(
+        daily_returns=np.zeros(len(fill_dates)),
+        turnover=np.zeros(len(fill_dates)),
+        costs=np.zeros(len(fill_dates)),
+        weights=np.zeros((len(fill_dates), 2)),
+        observations=np.zeros((len(fill_dates), 15), dtype=np.float32),
+        actions=np.zeros(len(fill_dates), dtype=np.int64),
+    )
+
+    frame = build_daily_paths(fill_dates, idle, baselines)
+
+    assert paired_sharpe_tests(frame) == {}
+    assert strategy_statistics(frame)[POLICY_STRATEGY].sharpe is None
