@@ -227,9 +227,16 @@ rate known on the decision day, never the fill day), holds the portfolio until
 the first order is due, and the baselines, the random policies and the signal
 check use the same schedule. The policy's observation shows the weights held,
 not the orders waiting to fill, which is acceptable at a delay of 1 and why the
-setting is capped at 5. Run the sensitivity from a copy of the config with
-`fill_delay: 1`; it has its own config hash, so its runs are separate ledger
-trials. Training-window evidence that the assumption matters: the fixed
+setting is capped at 5. The sensitivity is `configs\proto_fill_delay1.yaml`
+(identical to `proto.yaml` except `fill_delay: 1`, kept in step by a test);
+it has its own config hash, so its runs are separate ledger trials:
+
+```powershell
+python scripts\train_ppo.py --config configs\proto_fill_delay1.yaml --seeds 7 8 9 10 11 12 13 14 15 16
+python scripts\export_fold1.py --summary models\prototype\summary_<id>.json --output reports\fold1_fill_delay1
+```
+
+Training-window evidence that the assumption matters: the fixed
 60-day momentum rule earns +119% (Sharpe 1.07) with next-open fills and +78%
 (Sharpe 0.88) with a one-day delay, on the same costs (3 bp slippage).
 
@@ -397,10 +404,10 @@ run from a clean, committed (and tagged) tree. `experiment_hash` is in each
 
 ## Selection rules
 
-**Status: proposed. Confirm (or change) before task 10, then record the
-decision in the log; a later change must be logged as a deviation.** A rule
-written before a run is what makes a choice a decision rather than a search
-through researcher degrees of freedom.
+**Status: confirmed by the owner on 25/11/2026. A later change must be logged
+as a deviation, with its reason, before the run it affects.** A rule written
+before a run is what makes a choice a decision rather than a search through
+researcher degrees of freedom.
 
 - **Starting values.** The PPO hyper-parameters, reward settings, episode
   settings and training budget are those of `configs\proto.yaml`. They change
@@ -415,31 +422,60 @@ through researcher degrees of freedom.
 - **Choices on project data** (reward variant, overtrading mechanism,
   hyper-parameters) use one rule: the variant with the higher median
   validation Sharpe, over at least 10 seeds, pooled across the development
-  folds below. If the two pooled medians differ by less than their bootstrap
-  interval, keep the default. Fold-1 validation (92 days, Sharpe standard
-  error about 2) never selects anything.
+  folds defined below. If the two pooled medians differ by less than their
+  bootstrap interval, keep the default. Fold-1 validation (92 days, Sharpe
+  standard error about 2) never selects anything.
 - **Seeds and trials.** At least 10 seeds per configuration; the headline is
   the median with a bootstrap interval, never the best seed. Every
   configuration and seed is a ledger trial, and `experiment_hash` groups the
   seeds of one configuration for the deflated Sharpe ratio's trial count.
 
-**Open question: which blocks may select?** In the rolling protocol the
-validation slice of fold *k+1* is the test block of fold *k* (the window rolls
-forward by 3 months, which is the length of both). Pooling validation Sharpe
-over several folds therefore reads test blocks, and "the reward variant is set
-before any test block is opened" cannot hold. The options are:
+**Which blocks may select: a development period (decided 25/11/2026).** In the
+rolling protocol the validation slice of fold *k+1* is the test block of fold
+*k* (the window rolls forward by 3 months, which is the length of both), so
+pooling validation Sharpe over several folds reads test blocks, and "the reward
+variant is set before any test block is opened" cannot hold as the Evaluation
+Plan words it. The owner chose to treat the first four folds as a development
+period:
 
-1. A **development period**: treat the first *K* folds (4, one year, is
-   suggested) as development data whose validation and test blocks may select,
-   and start the sealed out-of-sample path at fold *K+1* (about 24 folds, six
-   years; the Sharpe standard error rises from about 0.35 to about 0.4).
-2. Select only on data before the first test start (the prototype window),
-   using inner folds, which are short.
-3. Select nothing: fix every choice in advance and report the ablations as
-   descriptive.
+- **Development data** is everything before 17 August 2020. Folds 1 to 4 are
+  the development folds; their validation slices and test blocks are the five
+  consecutive 3-month blocks from 17 May 2019 to 17 August 2020 (about 15
+  months), and may be read to choose the reward variant, the overtrading
+  mechanism and the hyper-parameters, by the rule above.
+- **The sealed out-of-sample path** stitches the test blocks from fold 5
+  onwards, starting on 17 August 2020 (about 24 folds, six years, against
+  about 28 folds and seven years in the Plan). No choice is made from any of
+  it. Its Sharpe standard error is about 0.41 a year, against about 0.38 for
+  the Plan's length (the earlier figure of 0.35 was a little low).
+- **Walk-forward is unaffected.** Inside the sealed period each fold still
+  trains, scales and tunes on data before its own test block, as every
+  walk-forward does; what is closed is choosing design questions from the
+  sealed blocks. Fold 5's validation slice (17 May to 17 August 2020) is
+  development data, so no sealed block is read to select anything.
+- **Code consequence.** The data guard still refuses every date on or after
+  the prototype's `test_start` (17 August 2019), because the prototype uses
+  fold 1 only. The multi-fold tasks (9 and 10) will need a phase whose guard
+  opens fold 1 to 4's blocks but still refuses everything from 17 August
+  2020; that phase does not exist yet.
 
-Option 1 is recommended. It changes the Evaluation Plan (about 24 sealed
-folds, not 28) and needs the owner's decision.
+**Proposed amendment wording for the Evaluation Plan** (the .docx is left as
+submitted; apply or cite this, and log it as a deviation):
+
+> Amendment 1 (25 November 2026). Folds 1 to 4 (test blocks August 2019 to
+> August 2020) form a development period. Design choices (reward variant,
+> overtrading mechanism, hyperparameters) are made from data before 17 August
+> 2020 only, by the median validation Sharpe over at least 10 seeds, keeping
+> the default unless the pooled medians differ by more than their bootstrap
+> interval. The out-of-sample path on which RQ1 is judged joins the test blocks
+> from fold 5 (17 August 2020), about 24 folds or six years, and is not used
+> for any choice. This replaces "first test block starts around Aug 2019 so
+> about 7 years (roughly 28 folds)" and "the reward variant ... is set before
+> any test block is opened".
+
+The two rejected options were to select only on the prototype window using
+short inner folds, and to select nothing and report the ablations as
+descriptive.
 
 **Overtrading mechanism (declared, not implemented).** The policy turned over
 about 0.65 a day in training at about 38 bp a unit, while the only signal the

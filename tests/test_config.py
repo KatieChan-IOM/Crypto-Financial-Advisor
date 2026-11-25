@@ -688,3 +688,19 @@ def test_config_hashes_are_pinned_to_the_field_layout() -> None:
     assert config.experiment_hash == (
         "a4910231bbc96b88c20381c76dc61f6e08f679c12ade7f9ed506c20872c62480"
     )
+
+
+def test_the_fill_delay_config_differs_from_proto_only_in_fill_delay():
+    """The sensitivity config is proto.yaml with a one-day fill delay.
+
+    It must not drift: if any other field differed, the sensitivity would
+    change more than the fill timing. Its hash differs from the primary
+    config's, so its seeds are separate ledger trials.
+    """
+    primary = load_config(CONFIG)
+    sensitivity = load_config(CONFIG.with_name("proto_fill_delay1.yaml"))
+
+    assert sensitivity == replace(primary, fill_delay=1)
+    assert primary.fill_delay == 0
+    assert sensitivity.config_hash != primary.config_hash
+    assert sensitivity.experiment_hash != primary.experiment_hash

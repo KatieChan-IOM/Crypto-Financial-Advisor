@@ -109,6 +109,11 @@ with the commit, experiment hash, snapshot and policy hashes and package
 versions. It refuses failed, mixed-commit or `+dirty` batches and never
 overwrites an existing bundle.
 
+The fill-timing sensitivity uses `configs\proto_fill_delay1.yaml` (the same as
+`proto.yaml` but with every order filled a day later). Run it the same way,
+with its own bundle directory, for example
+`python scripts\export_fold1.py --summary models\prototype\summary_<id>.json --output reports\fold1_fill_delay1`.
+
 Other useful commands:
 
 ```powershell
