@@ -25,9 +25,14 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 from advisor._validation import validate_seed
 from advisor.baselines import buy_and_hold_btc, monthly_equal_weight
 from advisor.config import ExperimentConfig, load_config
-from advisor.env import CryptoAllocEnv
-from advisor.eval import PerformanceMetrics, calculate_metrics
-from advisor.eval.rollout import evaluate_policy
+from advisor.env import ACTION_COUNT, CryptoAllocEnv
+from advisor.eval import (
+    PerformanceMetrics,
+    action_shares,
+    calculate_metrics,
+    rollout_metrics,
+    rollout_policy,
+)
 from advisor.ledger.trial import (
     TrialLedger,
     TrialRecord,
@@ -81,13 +86,15 @@ class _RunProgress:
 @contextmanager
 def _build_environments(
     config: ExperimentConfig, data: TrainingData
-) -> Iterator[tuple[DummyVecEnv, CryptoAllocEnv]]:
-    """Yield the training vector environment and the validation environment.
+) -> Iterator[tuple[DummyVecEnv, CryptoAllocEnv, CryptoAllocEnv]]:
+    """Yield the training vector, validation and training-check environments.
 
-    A context manager so both are closed however the run ends, including when
-    building the second one fails after the first exists. Training episodes
+    A context manager so all are closed however the run ends, including when
+    building a later one fails after an earlier one exists. Training episodes
     start at random rows; the validation episode is the whole validation
-    slice from its first row (len(features) - 1 steps).
+    slice from its first row (len(features) - 1 steps). The training-check
+    environment is the whole training window as one deterministic episode,
+    used only to measure how far the final policy has overfitted.
     """
     with ExitStack() as stack:
         # DummyVecEnv steps the environments one after another in this
@@ -119,7 +126,15 @@ def _build_environments(
             random_start=False,
         )
         stack.callback(validation_env.close)
-        yield training_env, validation_env
+        training_check_env = CryptoAllocEnv.from_config(
+            config,
+            data.training_features,
+            data.training_market,
+            episode_length=len(data.training_features) - 1,
+            random_start=False,
+        )
+        stack.callback(training_check_env.close)
+        yield training_env, validation_env, training_check_env
 
 
 def evaluate_baselines(
@@ -166,20 +181,35 @@ def _run_diagnostics(
     policy: PerformanceMetrics,
     baselines: dict[str, PerformanceMetrics],
     validation_days: int,
+    validation_action_frequencies: list[float],
+    training_sharpe: float | None,
 ) -> dict[str, object]:
-    """Add validation turnover comparisons to the training diagnostics.
+    """Add validation turnover and overfitting checks to the training ones.
 
     Metrics hold turnover summed over the validation days, so dividing by
     validation_days gives the average fraction of equity traded per day.
     The policy-to-equal-weight ratio flags a policy that churns far more than
     a monthly rebalance; it is None if the baseline never trades.
+    validation_action_frequencies are the deterministic policy's action
+    shares over the validation days.
+
+    train_minus_validation_sharpe is the in-sample Sharpe of the final policy
+    minus its validation Sharpe, a measure of overfitting (None if either
+    Sharpe is undefined). Only the difference is kept: the in-sample Sharpe
+    itself is never reported or used to choose anything.
     """
     policy_turnover_per_day = policy.turnover / validation_days
     equal_weight_turnover_per_day = (
         baselines["equal_weight_btc_eth"].turnover / validation_days
     )
+    gap = (
+        None
+        if training_sharpe is None or policy.sharpe is None
+        else training_sharpe - policy.sharpe
+    )
     return {
         **training,
+        "validation_action_frequencies": validation_action_frequencies,
         "validation_turnover_per_day": policy_turnover_per_day,
         "equal_weight_turnover_per_day": equal_weight_turnover_per_day,
         "validation_turnover_vs_equal_weight": (
@@ -187,6 +217,7 @@ def _run_diagnostics(
             if equal_weight_turnover_per_day > 0
             else None
         ),
+        "train_minus_validation_sharpe": gap,
     }
 
 
@@ -236,6 +267,7 @@ def _execute_seed(
     with _build_environments(config, data) as (
         training_env,
         validation_env,
+        training_check_env,
     ):
         callback = PPOTrainingCallback(
             validation_env,
@@ -257,7 +289,11 @@ def _execute_seed(
         )
         model.learn(total_timesteps=config.total_timesteps, callback=callback)
         progress.trained_timesteps = model.num_timesteps
-        policy_metrics = evaluate_policy(model, validation_env)
+        validation_rollout = rollout_policy(model, validation_env)
+        policy_metrics = rollout_metrics(validation_rollout)
+        training_sharpe = rollout_metrics(
+            rollout_policy(model, training_check_env)
+        ).sharpe
         baseline_metrics = evaluate_baselines(config, data)
         validation_days = len(data.validation_features) - 1
         diagnostics = _run_diagnostics(
@@ -265,6 +301,8 @@ def _execute_seed(
             policy_metrics,
             baseline_metrics,
             validation_days,
+            action_shares(validation_rollout.actions, ACTION_COUNT),
+            training_sharpe,
         )
         # The checkpoint is the requested milestone of the last one saved, not
         # the trained step count. Only without milestones is the final policy

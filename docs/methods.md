@@ -220,6 +220,18 @@ the end of training. Checkpoints are saved at the configured milestones the
 same way; each sidecar JSON records the requested milestone and the steps
 actually trained.
 
+The callback keeps two tallies of actions, turnover and costs: one over the
+whole run and one over the latest rollout. The whole-run tallies are dominated
+by the near-random early exploration (training action shares were close to
+uniform in the first three runs), so they cannot show how the policy ends. The
+latest-rollout tallies feed `policy_collapse` (one action took at least 99% of
+the rollout) and the final policy's mean entropy in nats (at most ln 4, about
+1.39) is measured on the last rollout's observations. The run also records the
+deterministic policy's action shares on the validation days and
+`train_minus_validation_sharpe`, the final policy's in-sample Sharpe minus its
+validation Sharpe, as an overfitting check. Only the difference is stored; the
+in-sample Sharpe is never reported or used to choose anything.
+
 **Validation is descriptive only.** With about 92 days the Sharpe standard
 error is roughly 2, so never rank seeds, claim a baseline win or select a
 checkpoint from fold-1 validation. Never report or select on in-sample results.

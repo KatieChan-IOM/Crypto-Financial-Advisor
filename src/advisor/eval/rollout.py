@@ -41,7 +41,8 @@ class PolicyRollout:
     (fractions of portfolio value) of that step's fill and mark; weights
     has shape (steps, 2) and holds the risky [BTC, ETH] weights at the
     step's close; observations holds the observation the policy saw
-    *before* choosing that step's action.
+    *before* choosing that step's action and actions the integer action
+    (0 cash, 1 BTC, 2 ETH, 3 half and half) it chose.
     """
 
     daily_returns: np.ndarray
@@ -49,6 +50,7 @@ class PolicyRollout:
     costs: np.ndarray
     weights: np.ndarray
     observations: np.ndarray
+    actions: np.ndarray
 
 
 def rollout_policy(
@@ -71,15 +73,16 @@ def rollout_policy(
     costs: list[float] = []
     weights: list[np.ndarray] = []
     observations: list[np.ndarray] = []
+    actions: list[int] = []
     terminated = False
     truncated = False
     while not (terminated or truncated):
         # Copy: an environment may reuse its observation buffer between steps.
         observations.append(observation.copy())
         action, _ = model.predict(observation, deterministic=True)
-        observation, _, terminated, truncated, info = env.step(
-            np.int64(np.asarray(action).item())
-        )
+        chosen = np.int64(np.asarray(action).item())
+        actions.append(int(chosen))
+        observation, _, terminated, truncated, info = env.step(chosen)
         returns.append(_info_number(info, "portfolio_return"))
         turnovers.append(_info_number(info, "turnover"))
         costs.append(
@@ -93,7 +96,39 @@ def rollout_policy(
         costs=np.asarray(costs),
         weights=np.asarray(weights),
         observations=np.asarray(observations),
+        actions=np.asarray(actions, dtype=np.int64),
     )
+
+
+def rollout_metrics(rollout: PolicyRollout) -> PerformanceMetrics:
+    """Return the shared metrics of a rollout's daily results.
+
+    The same call scores the policy and the baselines (365-day year, after
+    fees and slippage).
+    """
+    return calculate_metrics(
+        rollout.daily_returns,
+        rollout.turnover,
+        rollout.costs,
+        rollout.weights,
+    )
+
+
+def shares_from_counts(counts: np.ndarray) -> list[float]:
+    """Return counts as fractions of their total (all zeros if empty)."""
+    total = int(counts.sum())
+    if total == 0:
+        return [0.0] * len(counts)
+    return (counts / total).tolist()
+
+
+def action_shares(actions: np.ndarray, action_count: int) -> list[float]:
+    """Return the fraction of steps spent on each action, by action index.
+
+    actions holds integer actions from 0 to action_count - 1. An empty array
+    gives all zeros rather than dividing by zero.
+    """
+    return shares_from_counts(np.bincount(actions, minlength=action_count))
 
 
 def evaluate_policy(
@@ -101,17 +136,10 @@ def evaluate_policy(
 ) -> PerformanceMetrics:
     """Run one deterministic episode and calculate its shared metrics.
 
-    The metrics are :func:`calculate_metrics` applied to the daily data of
-    :func:`rollout_policy`, so the policy is scored exactly like the
-    baselines (365-day year, after fees and slippage).
+    The metrics are :func:`rollout_metrics` of :func:`rollout_policy`, so
+    the policy is scored exactly like the baselines.
     """
-    rollout = rollout_policy(model, env, seed=seed)
-    return calculate_metrics(
-        rollout.daily_returns,
-        rollout.turnover,
-        rollout.costs,
-        rollout.weights,
-    )
+    return rollout_metrics(rollout_policy(model, env, seed=seed))
 
 
 def _info_number(info: dict[str, object], key: str) -> float:

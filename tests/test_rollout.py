@@ -7,7 +7,14 @@ import pytest
 
 from advisor.config import EnvSettings
 from advisor.env import CryptoAllocEnv
-from advisor.eval import calculate_metrics, evaluate_policy, rollout_policy
+from advisor.eval import (
+    action_shares,
+    calculate_metrics,
+    evaluate_policy,
+    rollout_metrics,
+    rollout_policy,
+)
+from advisor.eval.rollout import shares_from_counts
 from tests.helpers import (
     daily_index,
     market_frame,
@@ -116,7 +123,34 @@ def test_rollout_has_one_entry_per_step_and_sees_each_observation_first():
     np.testing.assert_array_equal(
         rollout.observations, np.asarray(policy.observations)
     )
+    np.testing.assert_array_equal(rollout.actions, actions)
+    assert rollout.actions.dtype == np.int64
     assert policy.deterministic == [True] * 5
+
+
+def test_action_shares_count_each_action_and_handle_no_steps():
+    """Shares are per-action fractions of the steps; no steps gives zeros.
+
+    Index 3 (half and half) is never used, so it is listed with share 0.
+    """
+    assert action_shares(np.array([1, 1, 0, 2]), 4) == [0.25, 0.5, 0.25, 0.0]
+    assert action_shares(np.array([], dtype=np.int64), 4) == [0.0] * 4
+    assert shares_from_counts(np.array([1, 3])) == [0.25, 0.75]
+
+
+def test_rollout_metrics_equal_calculate_metrics_on_the_rollout():
+    """rollout_metrics scores a rollout exactly as calculate_metrics does."""
+    rollout = rollout_policy(
+        ScriptedPolicy([BTC, BTC, CASH]),
+        _env(_intraday_trend_market(8), episode_length=3),
+    )
+
+    assert rollout_metrics(rollout) == calculate_metrics(
+        rollout.daily_returns,
+        rollout.turnover,
+        rollout.costs,
+        rollout.weights,
+    )
 
 
 def test_costs_combine_fee_and_slippage_for_each_trade():

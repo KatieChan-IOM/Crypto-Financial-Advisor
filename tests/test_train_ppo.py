@@ -360,9 +360,13 @@ def test_callback_diagnostics_use_fractions_and_basis_points(tmp_path: Path):
     callback.model = SimpleNamespace(logger=logger)
     assert callback.diagnostics() == {
         "action_frequencies": [0.0, 0.0, 0.0, 0.0],
-        "policy_collapse": False,
         "training_mean_turnover_per_day": None,
         "training_mean_cost_bps_per_day": None,
+        "final_rollout_action_frequencies": [0.0, 0.0, 0.0, 0.0],
+        "final_rollout_turnover_per_day": None,
+        "final_rollout_cost_bps_per_day": None,
+        "policy_collapse": False,
+        "final_policy_entropy": None,
     }
 
     callback.locals = {
@@ -376,15 +380,20 @@ def test_callback_diagnostics_use_fractions_and_basis_points(tmp_path: Path):
     collapsed = callback.diagnostics()
 
     assert collapsed["action_frequencies"] == [0.0, 1.0, 0.0, 0.0]
+    assert collapsed["final_rollout_action_frequencies"] == [0, 1, 0, 0]
     assert collapsed["policy_collapse"] is True
     # (1.0 + 0.0) / 2 traded; (15 bp + 0 bp) / 2 per day.
     assert collapsed["training_mean_turnover_per_day"] == pytest.approx(0.5)
     assert collapsed["training_mean_cost_bps_per_day"] == pytest.approx(7.5)
+    assert collapsed["final_rollout_turnover_per_day"] == pytest.approx(0.5)
     assert logger.values["actions/frequency_1"] == 1.0
+    assert logger.values["actions/rollout_frequency_1"] == 1.0
     assert logger.values["training/mean_cost_bps_per_day"] == pytest.approx(
         7.5
     )
 
+    # A new rollout restarts the latest-rollout tallies only.
+    callback._on_rollout_start()
     callback.locals = {
         "actions": np.array([0, 2]),
         "infos": [
@@ -396,7 +405,83 @@ def test_callback_diagnostics_use_fractions_and_basis_points(tmp_path: Path):
     spread = callback.diagnostics()
 
     assert spread["action_frequencies"] == [0.25, 0.5, 0.25, 0.0]
+    assert spread["final_rollout_action_frequencies"] == [0.5, 0, 0.5, 0]
+    assert spread["final_rollout_turnover_per_day"] == 0.0
     assert spread["policy_collapse"] is False
+    assert spread["training_mean_turnover_per_day"] == pytest.approx(0.25)
+
+    # A collapse at the end of training is visible although the run as a
+    # whole has not collapsed: the whole-run shares dilute it.
+    callback._on_rollout_start()
+    callback.locals = {
+        "actions": np.array([3, 3]),
+        "infos": [
+            {"turnover": 0.0, "fee": 0.0, "slippage": 0.0},
+            {"turnover": 0.0, "fee": 0.0, "slippage": 0.0},
+        ],
+    }
+    callback._on_step()
+    late = callback.diagnostics()
+
+    assert late["policy_collapse"] is True
+    assert max(late["action_frequencies"]) < 0.99
+
+
+def test_callback_records_the_final_policy_entropy_and_rollout(
+    tmp_path: Path,
+):
+    """Training ends with the last rollout's action shares and entropy.
+
+    The run is three 4-step rollouts. The final policy's mean entropy is
+    positive and at most ln 4 (the entropy of four equally likely actions),
+    and the latest-rollout shares cover exactly that rollout's 4 steps, while
+    the whole-run tally covers all 12.
+    """
+    callback = _callback_run(tmp_path, validation_frequency=100, milestones=())
+    diagnostics = callback.diagnostics()
+
+    entropy = diagnostics["final_policy_entropy"]
+    assert isinstance(entropy, float)
+    assert 0.0 < entropy <= np.log(4) + 1e-6
+    assert callback.rollout_action_counts.sum() == 4
+    assert callback.action_counts.sum() == 12
+    assert sum(diagnostics["final_rollout_action_frequencies"]) == (
+        pytest.approx(1.0)
+    )
+
+
+def test_final_policy_entropy_is_skipped_without_a_filled_rollout_buffer(
+    tmp_path: Path,
+):
+    """No entropy is stored for a foreign model or before any rollout.
+
+    A model that is not an on-policy SB3 algorithm has no rollout buffer, and
+    a PPO that has not collected a rollout has an empty one; both leave the
+    entropy unset rather than reading stale or missing observations.
+    """
+    market, features = _synthetic_data()
+    settings = EnvSettings(slippage_model="none", episode_length=4)
+    training_env = DummyVecEnv(
+        [lambda: CryptoAllocEnv(features, market, settings=settings)]
+    )
+    callback = PPOTrainingCallback(
+        _validation_env(),
+        tmp_path,
+        validation_frequency=4,
+        checkpoint_milestones=(),
+    )
+    try:
+        callback.model = SimpleNamespace()
+        callback._record_final_policy_entropy()
+        assert callback.final_policy_entropy is None
+
+        callback.model = PPO(
+            "MlpPolicy", training_env, n_steps=2, batch_size=2, device="cpu"
+        )
+        callback._record_final_policy_entropy()
+        assert callback.final_policy_entropy is None
+    finally:
+        training_env.close()
 
 
 def test_seed_run_writes_metrics_and_ledger(
@@ -436,6 +521,16 @@ def test_seed_run_writes_metrics_and_ledger(
         "buy_and_hold_btc",
         "equal_weight_btc_eth",
     }
+    diagnostics = metrics["diagnostics"]
+    # The validation shares cover the policy's seven decisions.
+    assert sum(diagnostics["validation_action_frequencies"]) == (
+        pytest.approx(1.0)
+    )
+    assert sum(diagnostics["final_rollout_action_frequencies"]) == (
+        pytest.approx(1.0)
+    )
+    assert diagnostics["final_policy_entropy"] > 0
+    assert "train_minus_validation_sharpe" in diagnostics
 
     with ledger_path.open(newline="", encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
@@ -637,6 +732,10 @@ def test_print_summary_aligns_metrics_and_marks_undefined_ones(
         "policy_collapse": False,
         "training_mean_turnover_per_day": 0.25,
         "training_mean_cost_bps_per_day": 3.5,
+        "final_rollout_action_frequencies": [0.0, 1.0, 0.0, 0.0],
+        "final_policy_entropy": 0.75,
+        "validation_action_frequencies": [0.25, 0.75, 0.0, 0.0],
+        "train_minus_validation_sharpe": 1.5,
     }
     runs = [
         replace(
@@ -690,6 +789,12 @@ def test_print_summary_aligns_metrics_and_marks_undefined_ones(
         "Seed 7 diagnostics: action frequencies=[0.5, 0.5, 0.0, 0.0]; "
         "policy collapse=False; training mean turnover/day=0.25; "
         "training mean cost (bp/day)=3.5; TensorBoard=runs"
+    ) in lines
+    assert (
+        "Seed 7 final policy: last-rollout action frequencies="
+        "[0.0, 1.0, 0.0, 0.0]; entropy=0.75; validation action "
+        "frequencies=[0.25, 0.75, 0.0, 0.0]; train minus validation Sharpe "
+        "(overfitting check only)=1.5"
     ) in lines
     assert lines[-1] == f"Run summary: {summary_path}"
 

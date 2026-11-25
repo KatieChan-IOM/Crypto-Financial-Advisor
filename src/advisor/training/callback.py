@@ -11,12 +11,18 @@ import json
 from pathlib import Path
 
 import numpy as np
+import torch
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.logger import TensorBoardOutputFormat
+from stable_baselines3.common.on_policy_algorithm import OnPolicyAlgorithm
 
 from advisor.env import ACTION_COUNT, CryptoAllocEnv
 from advisor.eval import PerformanceMetrics
-from advisor.eval.rollout import evaluate_policy
+from advisor.eval.rollout import evaluate_policy, shares_from_counts
+
+# A policy that puts at least this share of a rollout on one action has
+# collapsed to a single choice.
+COLLAPSE_SHARE = 0.99
 
 
 class PPOTrainingCallback(BaseCallback):
@@ -24,7 +30,10 @@ class PPOTrainingCallback(BaseCallback):
 
     Every step it tallies the chosen actions and the turnover and cost of the
     training transitions, logged as actions/* and training/* scalars
-    and summarised by diagnostics.
+    and summarised by diagnostics. The tallies are kept twice: over the
+    whole run, which is dominated by the early near-random exploration, and
+    over the latest rollout only, which describes the policy as it ends. Only
+    the latest rollout can show a collapse or a calm policy at the end.
 
     Validation and checkpoints happen at the *start* of a rollout, plus once
     more when training ends. SB3 calls on_rollout_start before it
@@ -43,7 +52,10 @@ class PPOTrainingCallback(BaseCallback):
     validation slice as one episode. validation_evaluations collects a
     (trained_steps, metrics) pair per validation. Checkpoints are written
     to checkpoint_dir as checkpoint_<milestone>.zip with a .json
-    sidecar. Raises ValueError for a non-positive frequency or milestone.
+    sidecar. final_policy_entropy is the mean entropy of the policy's action
+    distribution (in nats; the maximum for four actions is ln 4, about 1.39)
+    on the last rollout's observations, set when training ends. Raises
+    ValueError for a non-positive frequency or milestone.
     """
 
     def __init__(
@@ -72,6 +84,11 @@ class PPOTrainingCallback(BaseCallback):
         self.training_turnover = 0.0
         self.training_cost = 0.0
         self.training_transitions = 0
+        self.rollout_action_counts = np.zeros(ACTION_COUNT, dtype=np.int64)
+        self.rollout_turnover = 0.0
+        self.rollout_cost = 0.0
+        self.rollout_transitions = 0
+        self.final_policy_entropy: float | None = None
         self.validation_evaluations: list[tuple[int, PerformanceMetrics]] = []
         self._next_validation_timestep = validation_frequency
         self._saved_milestones: set[int] = set()
@@ -87,17 +104,30 @@ class PPOTrainingCallback(BaseCallback):
         )
         if (actions < 0).any() or (actions >= ACTION_COUNT).any():
             raise ValueError("PPO produced an action outside the action space")
-        self.action_counts += np.bincount(actions, minlength=ACTION_COUNT)
+        counts = np.bincount(actions, minlength=ACTION_COUNT)
+        self.action_counts += counts
+        self.rollout_action_counts += counts
         total_actions = int(self.action_counts.sum())
-        for action, count in enumerate(self.action_counts):
+        rollout_actions = int(self.rollout_action_counts.sum())
+        for action in range(ACTION_COUNT):
             self.logger.record(
-                f"actions/frequency_{action}", int(count) / total_actions
+                f"actions/frequency_{action}",
+                int(self.action_counts[action]) / total_actions,
+            )
+            self.logger.record(
+                f"actions/rollout_frequency_{action}",
+                int(self.rollout_action_counts[action]) / rollout_actions,
             )
 
         for info in self.locals["infos"]:
-            self.training_turnover += float(info["turnover"])
-            self.training_cost += float(info["fee"]) + float(info["slippage"])
+            turnover = float(info["turnover"])
+            cost = float(info["fee"]) + float(info["slippage"])
+            self.training_turnover += turnover
+            self.training_cost += cost
             self.training_transitions += 1
+            self.rollout_turnover += turnover
+            self.rollout_cost += cost
+            self.rollout_transitions += 1
         self.logger.record(
             "training/mean_turnover_per_day",
             self.training_turnover / self.training_transitions,
@@ -106,6 +136,14 @@ class PPOTrainingCallback(BaseCallback):
             "training/mean_cost_bps_per_day",
             self.training_cost / self.training_transitions * 10_000,
         )
+        self.logger.record(
+            "training/rollout_turnover_per_day",
+            self.rollout_turnover / self.rollout_transitions,
+        )
+        self.logger.record(
+            "training/rollout_cost_bps_per_day",
+            self.rollout_cost / self.rollout_transitions * 10_000,
+        )
         return True
 
     def _on_rollout_start(self) -> None:
@@ -113,7 +151,13 @@ class PPOTrainingCallback(BaseCallback):
 
         Hooking the rollout *start* (not its end) is what makes
         num_timesteps equal the steps the policy has actually trained on.
+        The latest-rollout tallies restart here, so after the last rollout
+        they describe that rollout alone.
         """
+        self.rollout_action_counts[:] = 0
+        self.rollout_turnover = 0.0
+        self.rollout_cost = 0.0
+        self.rollout_transitions = 0
         trained_steps = self.num_timesteps
         if trained_steps >= self._next_validation_timestep:
             self._evaluate_validation()
@@ -127,6 +171,7 @@ class PPOTrainingCallback(BaseCallback):
         """Save the remaining milestones and validate the final policy."""
         trained_steps = self.num_timesteps
         self._save_checkpoints(trained_steps)
+        self._record_final_policy_entropy()
         if (
             not self.validation_evaluations
             or self.validation_evaluations[-1][0] < trained_steps
@@ -135,6 +180,30 @@ class PPOTrainingCallback(BaseCallback):
             # SB3 dumps its logs before each update, so the last update's
             # train/* values would otherwise never reach TensorBoard.
             self.logger.dump(trained_steps)
+
+    def _record_final_policy_entropy(self) -> None:
+        """Store the policy's mean action entropy on the last rollout.
+
+        The rollout buffer still holds the last rollout's observations when
+        training ends, so no extra environment steps are needed. Nothing is
+        stored for an algorithm without a rollout buffer or an empty one.
+        """
+        model = self.model
+        if not isinstance(model, OnPolicyAlgorithm):
+            return
+        buffer = model.rollout_buffer
+        if not buffer.full:
+            return
+        observations = buffer.observations
+        flattened = torch.as_tensor(
+            observations.reshape(-1, observations.shape[-1]),
+            device=model.device,
+        )
+        with torch.no_grad():
+            distribution = model.policy.get_distribution(flattened)
+            entropy = distribution.entropy()
+        if entropy is not None:
+            self.final_policy_entropy = float(entropy.mean())
 
     def _evaluate_validation(self) -> None:
         """Run the deterministic validation episode and log its Sharpe.
@@ -174,22 +243,23 @@ class PPOTrainingCallback(BaseCallback):
     def diagnostics(self) -> dict[str, object]:
         """Summarise the training transitions seen so far.
 
-        Keys: action_frequencies (share of each action over all training
-        steps, indexed by action), policy_collapse (one action took at
-        least 99% of the steps), training_mean_turnover_per_day (mean
-        traded weight per step, as a fraction of equity) and
-        training_mean_cost_bps_per_day (mean fee plus slippage per step,
-        in basis points). The two means are None before the first step.
+        Whole-run keys: action_frequencies (share of each action over all
+        training steps, indexed by action), training_mean_turnover_per_day
+        (mean traded weight per step, as a fraction of equity) and
+        training_mean_cost_bps_per_day (mean fee plus slippage per step, in
+        basis points). These are dominated by the early near-random
+        exploration, so they cannot show how the policy ends.
+
+        Latest-rollout keys describe the policy as it ends:
+        final_rollout_action_frequencies, final_rollout_turnover_per_day,
+        final_rollout_cost_bps_per_day, policy_collapse (one action took at
+        least 99% of the latest rollout) and final_policy_entropy (None until
+        training ends). The means are None before the first step.
         """
-        total_actions = int(self.action_counts.sum())
-        frequencies = (
-            self.action_counts / total_actions
-            if total_actions
-            else np.zeros(ACTION_COUNT)
-        )
+        frequencies = shares_from_counts(self.action_counts)
+        final_frequencies = shares_from_counts(self.rollout_action_counts)
         return {
-            "action_frequencies": frequencies.tolist(),
-            "policy_collapse": bool(frequencies.max() >= 0.99),
+            "action_frequencies": frequencies,
             "training_mean_turnover_per_day": (
                 self.training_turnover / self.training_transitions
                 if self.training_transitions
@@ -200,6 +270,19 @@ class PPOTrainingCallback(BaseCallback):
                 if self.training_transitions
                 else None
             ),
+            "final_rollout_action_frequencies": final_frequencies,
+            "final_rollout_turnover_per_day": (
+                self.rollout_turnover / self.rollout_transitions
+                if self.rollout_transitions
+                else None
+            ),
+            "final_rollout_cost_bps_per_day": (
+                self.rollout_cost / self.rollout_transitions * 10_000
+                if self.rollout_transitions
+                else None
+            ),
+            "policy_collapse": max(final_frequencies) >= COLLAPSE_SHARE,
+            "final_policy_entropy": self.final_policy_entropy,
         }
 
     def _save_checkpoints(self, trained_steps: int) -> None:

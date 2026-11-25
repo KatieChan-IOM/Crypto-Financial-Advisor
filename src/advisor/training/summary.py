@@ -26,13 +26,15 @@ class RunResult:
     validation_days is the number of validation steps, one fewer than the
     validation feature rows. policy holds the final policy's validation
     metrics and baselines the baselines' metrics on the same dates; both
-    are descriptive only. diagnostics has the training keys of
-    PPOTrainingCallback.diagnostics plus validation_turnover_per_day,
-    equal_weight_turnover_per_day (total turnover over the validation
-    days, as a fraction of equity per day) and
+    are descriptive only. diagnostics has the keys of
+    PPOTrainingCallback.diagnostics plus validation_action_frequencies (the
+    deterministic policy's action shares over the validation days),
+    validation_turnover_per_day, equal_weight_turnover_per_day (total
+    turnover over the validation days, as a fraction of equity per day),
     validation_turnover_vs_equal_weight (their ratio, None if the
-    equal-weight baseline never trades). model_dir and tensorboard_dir
-    are the artefact paths.
+    equal-weight baseline never trades) and train_minus_validation_sharpe
+    (the overfitting check, None if either Sharpe is undefined).
+    model_dir and tensorboard_dir are the artefact paths.
     """
 
     run_id: str
@@ -111,16 +113,26 @@ def print_summary(
         q75 = format_metric(values["q75"])
         print(f"PPO {name} median={median}, IQR=[{q25}, {q75}]")
     for run in runs:
+        diagnostics = run.diagnostics
         print(
             f"Seed {run.seed} diagnostics: action frequencies="
-            f"{run.diagnostics['action_frequencies']}; "
-            f"policy collapse={run.diagnostics['policy_collapse']}; "
+            f"{diagnostics['action_frequencies']}; "
+            f"policy collapse={diagnostics['policy_collapse']}; "
             "training mean turnover/day="
-            f"{run.diagnostics['training_mean_turnover_per_day']}; "
+            f"{diagnostics['training_mean_turnover_per_day']}; "
             "training mean cost (bp/day)="
-            f"{run.diagnostics['training_mean_cost_bps_per_day']}; "
+            f"{diagnostics['training_mean_cost_bps_per_day']}; "
             "TensorBoard="
             f"{run.tensorboard_dir}"
+        )
+        print(
+            f"Seed {run.seed} final policy: last-rollout action "
+            f"frequencies={diagnostics['final_rollout_action_frequencies']}; "
+            f"entropy={diagnostics['final_policy_entropy']}; "
+            "validation action frequencies="
+            f"{diagnostics['validation_action_frequencies']}; "
+            "train minus validation Sharpe (overfitting check only)="
+            f"{diagnostics['train_minus_validation_sharpe']}"
         )
     print(f"Run summary: {summary_path}")
 
