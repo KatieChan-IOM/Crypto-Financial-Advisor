@@ -570,10 +570,11 @@ def test_volatility_penalty_has_its_own_weight() -> None:
 
 
 @pytest.mark.parametrize(
-    "reward_type", ["differential_sharpe", "volatility_penalized_return"]
+    "reward_type",
+    ["differential_sharpe", "volatility_penalized_return", "net_log_return"],
 )
 def test_reward_variants_remain_finite(reward_type: RewardType) -> None:
-    """Both reward types stay finite when the allocation changes every step.
+    """Every reward type stays finite when the allocation changes each step.
 
     The parameter is the reward type. Cycling through the four actions
     exercises trading costs and varying returns.
@@ -584,6 +585,27 @@ def test_reward_variants_remain_finite(reward_type: RewardType) -> None:
     rewards = [r for _, r, _ in _run(env, [i % 4 for i in range(7)])]
 
     assert np.isfinite(rewards).all()
+
+
+def test_net_log_return_is_the_log_of_one_plus_the_net_return() -> None:
+    """The plain-growth reward is log(1 + net return), costs included.
+
+    It needs no burn-in and ignores the running moments and vol_penalty.
+    Entering BTC pays the fee on the first step, so the first reward is
+    below the gross log growth, and the rewards sum to the log of equity.
+    """
+    env = _environment(days=30, reward="net_log_return", vol_penalty=5.0)
+    env.reset()
+
+    results = _run(env, [1] * 29)
+
+    rewards = [reward for _, reward, _ in results]
+    returns = [info["portfolio_return"] for _, _, info in results]
+    assert rewards == pytest.approx(np.log1p(returns))
+    assert rewards[0] < np.log(1.1)
+    assert sum(rewards) == pytest.approx(np.log(results[-1][2]["equity"]))
+    # No burn-in: the very first step already earns a reward.
+    assert rewards[0] != 0.0
 
 
 def test_every_episode_has_the_configured_length_and_is_truncated() -> None:

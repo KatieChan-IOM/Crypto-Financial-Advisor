@@ -19,7 +19,9 @@ import yaml
 
 from advisor._validation import validate_seed
 
-RewardType = Literal["differential_sharpe", "volatility_penalized_return"]
+RewardType = Literal[
+    "differential_sharpe", "volatility_penalized_return", "net_log_return"
+]
 EpisodeSampling = Literal["full_length", "uniform_coverage"]
 SlippageModel = Literal["none", "fixed_bps", "corwin_schultz"]
 REWARD_TYPES = get_args(RewardType)
@@ -57,7 +59,9 @@ class EnvSettings:
       t+2, the sensitivity test for the next-open assumption. The policy does
       not see the order that is waiting to fill, which matters little at 1
       and more as the delay grows, hence the cap.
-    * reward: differential_sharpe or volatility_penalized_return.
+    * reward: differential_sharpe, volatility_penalized_return or
+      net_log_return (the log of one plus the net return: plain wealth
+      growth, with no risk adjustment and no memory of past returns).
     * dsr_eta: minimum update rate of the reward's running mean and
       mean square of returns, in (0, 1].
     * dsr_burn_in: returns observed before the differential Sharpe reward

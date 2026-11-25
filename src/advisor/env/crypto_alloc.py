@@ -101,7 +101,9 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     dsr_variance_floor (the ratio divides by variance**1.5, and B - A**2 is
     only rounding noise when the returns hardly vary). Both are settings,
     so the config hash identifies them. volatility_penalized_return is
-    R - vol_penalty * sqrt(variance). Costs are already inside R.
+    R - vol_penalty * sqrt(variance). net_log_return is log(1 + R), plain
+    wealth growth with no risk adjustment and no use of the moments.
+    Costs are already inside R.
     The moments restart with every episode and are not part of the
     observation.
 
@@ -378,6 +380,10 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
                     0.5 * mean * (portfolio_return**2 - second_moment)
                 )
                 reward = numerator / variance**1.5
+        elif self._reward_type == "net_log_return":
+            # Plain wealth growth, already net of costs. The return is above
+            # -1 (costs are below the portfolio's value), so the log exists.
+            reward = math.log1p(portfolio_return)
         else:
             reward = portfolio_return - self._vol_penalty * math.sqrt(variance)
 

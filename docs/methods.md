@@ -177,7 +177,9 @@ in the prototype config), and whenever the running variance is at most
 divides by `variance ** 1.5` and is unusable on a
 handful of returns. The `volatility_penalized_return` ablation is the net
 return minus `vol_penalty` times the estimated volatility; `vol_penalty` is a
-placeholder until the reward variants are compared in task 10.
+placeholder until the reward variants are compared in task 10. The third
+reward, `net_log_return`, is the log of one plus the net return: plain wealth
+growth with no risk adjustment, the natural reference for the other two.
 
 **Limitations.** Crypto trades around the clock, so the next open is almost
 the same price as the previous close (a median gap of about 0.4 bp for BTC and
@@ -345,6 +347,71 @@ in-sample Sharpe is never reported or used to choose anything.
 **Validation is descriptive only.** With about 92 days the Sharpe standard
 error is roughly 2, so never rank seeds, claim a baseline win or select a
 checkpoint from fold-1 validation. Never report or select on in-sample results.
+
+## Selection rules
+
+**Status: proposed. Confirm (or change) before task 10, then record the
+decision in the log; a later change must be logged as a deviation.** A rule
+written before a run is what makes a choice a decision rather than a search
+through researcher degrees of freedom.
+
+- **Starting values.** The PPO hyper-parameters, reward settings, episode
+  settings and training budget are those of `configs\proto.yaml`. They change
+  only through a logged trial.
+- **Mechanism questions use no project data.** Whether a reward captures a
+  planted signal, how fast a policy overfits and how a hyper-parameter changes
+  that are answered on the synthetic planted-signal and pure-noise markets
+  (`scripts\synthetic_learning_check.py`; its `--reward` option accepts
+  `net_log_return`). The criterion is fixed before the run: the median
+  out-of-sample Sharpe on fresh segments over at least 5 seeds, with the
+  train-minus-out-of-sample gap reported beside it.
+- **Choices on project data** (reward variant, overtrading mechanism,
+  hyper-parameters) use one rule: the variant with the higher median
+  validation Sharpe, over at least 10 seeds, pooled across the development
+  folds below. If the two pooled medians differ by less than their bootstrap
+  interval, keep the default. Fold-1 validation (92 days, Sharpe standard
+  error about 2) never selects anything.
+- **Seeds and trials.** At least 10 seeds per configuration; the headline is
+  the median with a bootstrap interval, never the best seed. Every
+  configuration and seed is a ledger trial, and `experiment_hash` groups the
+  seeds of one configuration for the deflated Sharpe ratio's trial count.
+
+**Open question: which blocks may select?** In the rolling protocol the
+validation slice of fold *k+1* is the test block of fold *k* (the window rolls
+forward by 3 months, which is the length of both). Pooling validation Sharpe
+over several folds therefore reads test blocks, and "the reward variant is set
+before any test block is opened" cannot hold. The options are:
+
+1. A **development period**: treat the first *K* folds (4, one year, is
+   suggested) as development data whose validation and test blocks may select,
+   and start the sealed out-of-sample path at fold *K+1* (about 24 folds, six
+   years; the Sharpe standard error rises from about 0.35 to about 0.4).
+2. Select only on data before the first test start (the prototype window),
+   using inner folds, which are short.
+3. Select nothing: fix every choice in advance and report the ablations as
+   descriptive.
+
+Option 1 is recommended. It changes the Evaluation Plan (about 24 sealed
+folds, not 28) and needs the owner's decision.
+
+**Overtrading mechanism (declared, not implemented).** The policy turned over
+about 0.65 a day in training at about 38 bp a unit, while the only signal the
+signal check found lives at a 60-day horizon (a fixed momentum rule trades
+about 0.11 a day). The candidates are examined in this order, each added as a
+config field only when task 10 starts (a default of no effect keeps current
+runs unchanged):
+
+1. A turnover penalty in the reward, `-lambda * turnover`, with lambda in
+   {0, 5, 10, 20} bp per unit of turnover.
+2. A minimum holding period of 5 days (action persistence), only if the best
+   penalty still leaves the policy trading more than twice the momentum rule's
+   rate.
+
+Both are judged by the choices rule above, with turnover, costs and the
+matched-switching null rank reported beside the Sharpe ratio. The plain
+`net_log_return` reward is the natural ablation of the differential Sharpe
+reward: if risk adjustment cannot beat plain growth on the synthetic bed, there
+is no reason to keep it.
 
 ## Diagnostics
 
