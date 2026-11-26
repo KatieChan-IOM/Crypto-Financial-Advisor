@@ -244,6 +244,7 @@ def _scripted_targets(
     """Return a target_for_step that plays one fixed action per step."""
 
     def target(step: int, _dates: pd.DatetimeIndex) -> np.ndarray | None:
+        """Return the fixed weights for a step."""
         return ACTION_WEIGHTS[actions[step]].copy()
 
     return target
