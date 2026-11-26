@@ -1,0 +1,39 @@
+phase: prototype
+seed: 12
+snapshot_file: binance_1d_20261113_2.parquet
+fee_rate: 0.001
+slippage_model: fixed_bps
+slippage_bps: 3
+slippage_window: 30
+fill_delay: 1
+reward: differential_sharpe
+dsr_eta: 0.01
+dsr_burn_in: 20
+dsr_variance_floor: 1.0e-08
+vol_penalty: 0.01
+episode_length: 180
+episode_sampling: uniform_coverage
+device: cpu
+total_timesteps: 50000
+checkpoint_milestones:
+- 25000
+- 50000
+window:
+  data_start: '2017-08-17'
+  train_start: '2017-10-16'
+  train_end: '2019-05-17'
+  validation_start: '2019-05-17'
+  validation_end: '2019-08-17'
+  test_start: '2019-08-17'
+ppo:
+  learning_rate: 0.0003
+  n_steps: 256
+  batch_size: 64
+  n_epochs: 10
+  gamma: 0.99
+  clip_range: 0.2
+  ent_coef: 0.01
+  n_envs: 4
+  net_arch:
+  - 64
+  - 64

@@ -10,8 +10,8 @@ data/snapshots/*
 !data/snapshots/snapshot_manifest.json
 !data/snapshots/binance_1d_20261113.parquet
 !data/snapshots/binance_1d_20261113_2.parquet
-ledger.csv
-.ledger.csv.lock
+/ledger.csv
+/.ledger.csv.lock
 .coverage
 .mypy_cache/
 
@@ -26,8 +26,8 @@ venv/
 
 # Models and outputs
 *.zip
-models/
-runs/
+/models/
+/runs/
 
 # OS / editor
 .DS_Store
