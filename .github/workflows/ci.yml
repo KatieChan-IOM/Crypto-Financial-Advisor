@@ -23,3 +23,16 @@ jobs:
         run: mypy
       - name: Test
         run: pytest --cov=advisor --cov-report=term-missing --cov-fail-under=85
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t crypto-advisor .
+      - name: Checks inside the image
+        run: docker run --rm crypto-advisor
+      - name: Git tree inside the image is clean (no +dirty ledger commits)
+        run: >-
+          docker run --rm crypto-advisor sh -c
+          'test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }'

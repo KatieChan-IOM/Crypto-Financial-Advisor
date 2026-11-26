@@ -30,9 +30,38 @@ started.
 - [Project Design Document](docs/Project%20Design%20Document.docx) and
   [Evaluation Plan](docs/Evaluation%20Plan.docx)
 
+## Run with Docker (no Python 3.15 needed)
+
+The quickest way to check the project is Docker, which installs Python 3.15
+and the exact package versions in `requirements-lock.txt` inside an image. The
+frozen data snapshot is in the repository, so nothing is downloaded at run
+time. Build from a git clone, not a zip download: training records the code's
+commit in the trial ledger. From the repository root:
+
+```sh
+docker build -t crypto-advisor .
+docker run --rm crypto-advisor
+```
+
+The second command runs the full check suite (Ruff, mypy and the tests with
+coverage). To run anything else, add the command; for example, a three-seed
+fold-1 training run (a few minutes on a laptop CPU) with its models and
+TensorBoard logs saved to the host:
+
+```sh
+docker run --rm -v "${PWD}/models:/app/models" -v "${PWD}/runs:/app/runs" crypto-advisor python scripts/train_ppo.py --config configs/proto.yaml
+```
+
+`${PWD}` works in both PowerShell and bash. Without the `-v` options the
+outputs stay inside the container and are removed with it, as is the ledger
+it appends to. The committed evidence for the reported results is in
+`reports/` and needs no rerun. `docker run --rm -it crypto-advisor bash` opens
+a shell in the environment. Continuous integration builds the image and runs
+the checks inside it on every push.
+
 ## Setup
 
-Requires Python 3.15. From the repository root, create and activate a virtual
+Requires Python 3.15 (or use Docker). From the repository root, create and activate a virtual
 environment, then install the project and development tools:
 
 ```powershell
@@ -55,8 +84,9 @@ python -m pip install -r requirements-lock.txt
 python -m pip install --no-deps -e .
 ```
 
-The lock file was generated on Windows with Python 3.15.2; the continuous
-integration job installs from `pyproject.toml` and does not exercise it. Run
+The lock file was generated on Windows with Python 3.15.2; the main
+continuous integration job installs from `pyproject.toml`, and the Docker job
+installs the lock file on Linux. Run
 the checks from the repository root:
 
 ```powershell
