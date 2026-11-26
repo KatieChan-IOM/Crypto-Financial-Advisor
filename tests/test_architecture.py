@@ -33,6 +33,7 @@ LAYERS = {
     "crosscheck": 5,
     "training": 6,
     "analysis": 6,
+    "advice": 6,
 }
 MODULES = sorted(
     path

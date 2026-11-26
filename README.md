@@ -11,8 +11,8 @@ whether its recommendations improve on simple baselines.
 ## Status
 
 The Phase 1–4 prototype is implemented: frozen data snapshots, features, the
-cost model, the trading environment, evaluation and baselines, the trial ledger
-and the fold-1 PPO pipeline (10 seeds, statistics, null baselines and cost
+cost model, the trading environment, evaluation and baselines, the trial ledger,
+a command-line advisor (`scripts/advise.py`) and the fold-1 PPO pipeline (10 seeds, statistics, null baselines and cost
 scenarios; the evidence is in [reports/fold1](reports/fold1), with a one-day
 fill-delay sensitivity in [reports/fold1_fill_delay1](reports/fold1_fill_delay1)), plus the
 optional SHAP smoke test and scratch-PPO cross-check. Fold-1 validation results
@@ -152,6 +152,16 @@ The fill-timing sensitivity uses `configs\proto_fill_delay1.yaml` (the same as
 with its own bundle directory, for example
 `python scripts\export_fold1.py --summary models\prototype\summary_<id>.json --output reports\fold1_fill_delay1`.
 
+Ask a saved policy for one day's advice (any fold-1 validation day, 16 May
+to 15 August 2019; the sealed test period is refused). It prints the
+recommendation against the next most likely alternative, the reasons, the
+holding it starts from, the track record so far against buy-and-hold BTC and
+the risk warning; add `--json` for the same advice as JSON:
+
+```powershell
+python scripts\advise.py --model models\prototype\<run-id>\final_policy.zip --date 2019-08-01
+```
+
 Other useful commands:
 
 ```powershell
@@ -171,7 +181,8 @@ the optional correctness cross-check.
 ## Structure
 
 - `src/advisor/`: data, features, costs, environment, training, evaluation,
-  baselines, ledger, exploratory analysis and optional PPO cross-check
+  baselines, ledger, the advisor, exploratory analysis and optional PPO
+  cross-check
 - `tests/`: automated tests
 - `configs/`: typed experiment configuration inputs
 - `scripts/`: runnable experiment commands
