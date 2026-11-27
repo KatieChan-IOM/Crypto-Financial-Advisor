@@ -62,11 +62,15 @@ def export_bundle(
 ) -> Path:
     """Copy one batch's evidence into output_dir and return the manifest path.
 
-    summary_path is a summary_<uuid>.json written by run_seeds. Its runs are
-    looked up in ledger_path (each must be an ok row with the same config
-    hash and every row from one commit) and in models_root/<run_id>.
-    snapshot_dir is where the frozen data snapshot named by the config lives.
-    Raises BundleError for any inconsistency, without writing anything.
+    Args:
+        summary_path: A summary_<uuid>.json written by run_seeds.
+        ledger_path: Ledger holding the batch's rows: each an ok row with
+            the same config hash, all from one commit.
+        models_root: Holds each run's folder, models_root/<run_id>.
+        snapshot_dir: Where the config's frozen snapshot lives.
+
+    Raises:
+        BundleError: For any inconsistency, before anything is written.
     """
     summary = json.loads(summary_path.read_text(encoding="utf-8"))
     runs = summary["runs"]
@@ -84,22 +88,9 @@ def export_bundle(
             "directory so earlier evidence is not overwritten"
         )
 
-    output_dir.mkdir(parents=True, exist_ok=True)
-    files: dict[str, str] = {}
-    _copy(summary_path, output_dir, "summary.json", files)
-    _copy(ledger_path, output_dir, "ledger.csv", files)
-    policy_hashes = {}
-    for run in runs:
-        run_id = run["run_id"]
-        for name in RUN_FILES:
-            _copy(
-                models_root / run_id / name,
-                output_dir,
-                f"runs/{run_id}/{name}",
-                files,
-            )
-        policy_hashes[run_id] = file_digest(models_root / run_id / POLICY_FILE)
-
+    files = _copy_evidence(
+        summary_path, ledger_path, models_root, runs, output_dir
+    )
     manifest = {
         "notice": summary["notice"],
         "created_utc": (created_at or datetime.now(UTC)).isoformat(),
@@ -112,7 +103,9 @@ def export_bundle(
                 "run_id": run["run_id"],
                 "seed": run["seed"],
                 "config_hash": run["config_hash"],
-                "final_policy_sha256": policy_hashes[run["run_id"]],
+                "final_policy_sha256": file_digest(
+                    models_root / run["run_id"] / POLICY_FILE
+                ),
             }
             for run in runs
         ],
@@ -141,6 +134,34 @@ def export_bundle(
         encoding="utf-8",
     )
     return manifest_path
+
+
+def _copy_evidence(
+    summary_path: Path,
+    ledger_path: Path,
+    models_root: Path,
+    runs: list[dict],
+    output_dir: Path,
+) -> dict[str, str]:
+    """Copy the summary, ledger and each run's files into output_dir.
+
+    Returns:
+        The SHA-256 of every copied file, keyed by its path in the bundle.
+    """
+    output_dir.mkdir(parents=True, exist_ok=True)
+    files: dict[str, str] = {}
+    _copy(summary_path, output_dir, "summary.json", files)
+    _copy(ledger_path, output_dir, "ledger.csv", files)
+    for run in runs:
+        run_id = run["run_id"]
+        for name in RUN_FILES:
+            _copy(
+                models_root / run_id / name,
+                output_dir,
+                f"runs/{run_id}/{name}",
+                files,
+            )
+    return files
 
 
 def _check_batch(summary: dict, runs: list[dict]) -> None:

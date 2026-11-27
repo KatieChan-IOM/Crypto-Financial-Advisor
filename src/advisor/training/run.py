@@ -16,9 +16,11 @@ from dataclasses import asdict, replace
 from pathlib import Path
 from uuid import uuid4
 
+import numpy as np
 import pandas as pd
 import torch
 import yaml
+from stable_baselines3 import PPO
 from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv
 
@@ -60,6 +62,7 @@ from advisor.training.references import (
     evaluate_cost_scenarios,
 )
 from advisor.training.summary import (
+    RandomPolicyNull,
     RunResult,
     print_summary,
     summarize_runs,
@@ -109,12 +112,11 @@ def _build_environments(
 ) -> Iterator[tuple[DummyVecEnv, CryptoAllocEnv, CryptoAllocEnv]]:
     """Yield the training vector, validation and training-check environments.
 
-    A context manager so all are closed however the run ends, including when
-    building a later one fails after an earlier one exists. Training episodes
-    start at random rows; the validation episode is the whole validation
-    slice from its first row (len(features) - 1 steps). The training-check
-    environment is the whole training window as one deterministic episode,
-    used only to measure how far the final policy has overfitted.
+    A context manager, so all are closed however the run ends, even if
+    building a later one fails. Training episodes start at random rows;
+    validation is one episode over the whole validation slice; the
+    training check is one deterministic episode over the whole training
+    window, used only to measure overfitting.
     """
     with ExitStack() as stack:
         # DummyVecEnv steps the environments one after another in this
@@ -167,17 +169,12 @@ def _run_diagnostics(
 ) -> dict[str, object]:
     """Add validation turnover and overfitting checks to the training ones.
 
-    Metrics hold turnover summed over the validation days, so dividing by
-    validation_days gives the average fraction of equity traded per day.
-    The policy-to-equal-weight ratio flags a policy that churns far more than
-    a monthly rebalance; it is None if the baseline never trades.
-    validation_action_frequencies are the deterministic policy's action
-    shares over the validation days.
-
-    train_minus_validation_sharpe is the in-sample Sharpe of the final policy
-    minus its validation Sharpe, a measure of overfitting (None if either
-    Sharpe is undefined). Only the difference is kept: the in-sample Sharpe
-    itself is never reported or used to choose anything.
+    Adds the average fraction of equity traded per validation day, its
+    ratio to monthly equal weight (flags churning; None if the baseline
+    never trades), the policy's validation action shares, and
+    train_minus_validation_sharpe (None if either Sharpe is undefined).
+    Only that difference is kept: the in-sample Sharpe itself is never
+    reported or used to choose anything.
     """
     policy_turnover_per_day = policy.turnover / validation_days
     equal_weight_turnover_per_day = (
@@ -228,48 +225,31 @@ def _execute_seed(
 ) -> tuple[RunResult, PerformanceMetrics]:
     """Train one seed and write its model, scaler, config and metrics.
 
-    Artefacts go under models/prototype/<run_id> and TensorBoard events
-    under runs/prototype/<run_id> in artifact_root. The snapshot is
-    read from artifact_root/data/snapshots. progress is updated as the
-    run advances so the caller can still record a partial run. Returns the
-    result and the final policy's validation metrics.
+    Artefacts go to artifact_root/models/prototype/<run_id>, TensorBoard
+    events to artifact_root/runs/prototype/<run_id>. progress is updated as
+    the run advances so a partial run can still be recorded.
+
+    Returns:
+        The run result and the final policy's validation metrics.
     """
     model_dir = artifact_root / "models" / "prototype" / run_id
     tensorboard_dir = artifact_root / "runs" / "prototype" / run_id
-    checkpoint_dir = model_dir / "checkpoints"
-    data = prepare_fold_data(config, artifact_root / "data" / "snapshots")
-    model_dir.mkdir(parents=True)
-    tensorboard_dir.mkdir(parents=True)
-    _save_config(config_path, config, model_dir / "config.yaml")
-    # The scaler is fitted on the training window only; it is saved next to
-    # the model because the policy is meaningless without it.
-    data.scaler.save(model_dir / "scaler.json")
-
+    data = _prepare_run(
+        config, config_path, artifact_root, model_dir, tensorboard_dir
+    )
     with _build_environments(config, data) as (
         training_env,
         validation_env,
         training_check_env,
     ):
-        callback = PPOTrainingCallback(
-            validation_env,
-            checkpoint_dir,
-            validation_frequency=VALIDATION_FREQUENCY,
-            checkpoint_milestones=config.checkpoint_milestones,
-        )
-        progress.callback = callback
-        # One thread keeps CPU results identical across machines: parallel
-        # reductions can change the order of floating-point sums.
-        torch.set_num_threads(1)
-        seed_everything(config.seed)
-        model = build_ppo(
+        model, callback = _train(
             config,
             training_env,
-            seed=config.seed,
-            tensorboard_log=tensorboard_dir,
-            verbose=1,
+            validation_env,
+            model_dir / "checkpoints",
+            tensorboard_dir,
+            progress,
         )
-        model.learn(total_timesteps=config.total_timesteps, callback=callback)
-        progress.trained_timesteps = model.num_timesteps
         validation_rollout = rollout_policy(model, validation_env)
         policy_metrics = rollout_metrics(validation_rollout)
         training_sharpe = rollout_metrics(
@@ -283,9 +263,6 @@ def _execute_seed(
         )
         write_daily_paths(daily_paths, model_dir / DAILY_FILE)
         statistics = strategy_statistics(daily_paths)
-        policy_cumulative_return = statistics[
-            POLICY_STRATEGY
-        ].cumulative_return
         validation_days = len(data.validation_features) - 1
         diagnostics = _run_diagnostics(
             callback.diagnostics(),
@@ -318,30 +295,107 @@ def _execute_seed(
             strategy_statistics=statistics,
             paired_tests=paired_sharpe_tests(daily_paths),
             cost_scenarios=evaluate_cost_scenarios(model, config, data),
-            random_nulls={
-                "uniform": random_policy_null(
-                    config,
-                    data,
-                    policy_metrics.sharpe,
-                    policy_cumulative_return,
-                    switch_probability=1.0,
-                ),
-                "matched_switching": random_policy_null(
-                    config,
-                    data,
-                    policy_metrics.sharpe,
-                    policy_cumulative_return,
-                    switch_probability=matched_switch_probability(
-                        validation_rollout.actions
-                    ),
-                ),
-            },
+            random_nulls=_random_nulls(
+                config,
+                data,
+                policy_metrics.sharpe,
+                statistics[POLICY_STRATEGY].cumulative_return,
+                validation_rollout.actions,
+            ),
         )
         (model_dir / "metrics.json").write_text(
             f"{json.dumps(asdict(result), indent=2, allow_nan=False)}\n",
             encoding="utf-8",
         )
     return result, policy_metrics
+
+
+def _prepare_run(
+    config: ExperimentConfig,
+    config_path: Path,
+    artifact_root: Path,
+    model_dir: Path,
+    tensorboard_dir: Path,
+) -> TrainingData:
+    """Load the fold's data and create the run's folders.
+
+    Saves the config and the fitted scaler into model_dir; the scaler is
+    fitted on the training window only and belongs next to the model,
+    because the policy is meaningless without it.
+    """
+    data = prepare_fold_data(config, artifact_root / "data" / "snapshots")
+    model_dir.mkdir(parents=True)
+    tensorboard_dir.mkdir(parents=True)
+    _save_config(config_path, config, model_dir / "config.yaml")
+    data.scaler.save(model_dir / "scaler.json")
+    return data
+
+
+def _train(
+    config: ExperimentConfig,
+    training_env: DummyVecEnv,
+    validation_env: CryptoAllocEnv,
+    checkpoint_dir: Path,
+    tensorboard_dir: Path,
+    progress: _RunProgress,
+) -> tuple[PPO, PPOTrainingCallback]:
+    """Build and train the PPO model, recording progress as it goes.
+
+    Returns:
+        The trained model and the callback that validated and
+        checkpointed it.
+    """
+    callback = PPOTrainingCallback(
+        validation_env,
+        checkpoint_dir,
+        validation_frequency=VALIDATION_FREQUENCY,
+        checkpoint_milestones=config.checkpoint_milestones,
+    )
+    progress.callback = callback
+    # One thread keeps CPU results identical across machines: parallel
+    # reductions can change the order of floating-point sums.
+    torch.set_num_threads(1)
+    seed_everything(config.seed)
+    model = build_ppo(
+        config,
+        training_env,
+        seed=config.seed,
+        tensorboard_log=tensorboard_dir,
+        verbose=1,
+    )
+    model.learn(total_timesteps=config.total_timesteps, callback=callback)
+    progress.trained_timesteps = model.num_timesteps
+    return model, callback
+
+
+def _random_nulls(
+    config: ExperimentConfig,
+    data: TrainingData,
+    policy_sharpe: float | None,
+    policy_cumulative_return: float,
+    actions: np.ndarray,
+) -> dict[str, RandomPolicyNull]:
+    """Compare the policy with uniform and matched-switching random draws.
+
+    The matched null switches as often as the policy's own validation
+    actions, so it controls for trading frequency.
+    """
+    return {
+        "uniform": random_policy_null(
+            config,
+            data,
+            policy_sharpe,
+            policy_cumulative_return,
+            switch_probability=1.0,
+        ),
+        "matched_switching": random_policy_null(
+            config,
+            data,
+            policy_sharpe,
+            policy_cumulative_return,
+            switch_probability=matched_switch_probability(actions),
+        ),
+    }
 
 
 def _append_trial(
@@ -391,19 +445,21 @@ def run_seed(
 ) -> RunResult:
     """Train and evaluate one seed, appending exactly one trial to the ledger.
 
-    config_path is the YAML config came from; a copy with this seed is
-    saved beside the model. Artefacts and the snapshot are read and written
-    under artifact_root. Every attempt counts towards the deflated-Sharpe
-    trial count, so the ledger row is always written: ok on success,
-    crashed when an Exception escapes, and aborted for any other
-    exit such as KeyboardInterrupt or SystemExit. A crashed or aborted
-    row keeps the latest checkpoint saved before the stop. The original
-    exception is always re-raised.
+    Every attempt counts towards the deflated-Sharpe trial count, so a row
+    is always written: ok, crashed (an Exception escaped) or aborted (any
+    other exit, such as KeyboardInterrupt). A crashed or aborted row keeps
+    the last checkpoint saved. The original exception is re-raised.
 
-    The append, and the ledger backup before it, can itself fail. That error
-    then propagates instead of the run's own, which stays attached as its
-    __context__. This is deliberate: a trial must never go unrecorded
-    silently, even at the cost of hiding the original failure in the summary.
+    If the append itself (or its backup) fails, that error propagates with
+    the run's error as its __context__: a trial must never go unrecorded
+    silently.
+
+    Args:
+        config: The run's config, seed included.
+        config_path: The YAML it came from; a copy is saved with the model.
+        git_commit: Commit recorded in the ledger.
+        ledger: Where the trial is appended.
+        artifact_root: Where artefacts are written and the snapshot read.
     """
     run_id = uuid4().hex
     progress = _RunProgress()
@@ -447,17 +503,18 @@ def run_seed(
 def run_seeds(config_path: Path, seeds: list[int]) -> Path:
     """Run every seed from one config and write a cross-seed summary.
 
-    Returns the path of models/prototype/summary_<uuid>.json under
-    ROOT. A seed that raises an Exception is recorded as a failure and
-    the remaining seeds still run; once the summary is written a
-    RuntimeError reports the failures. KeyboardInterrupt stops at
-    once and writes no summary, though finished seeds keep their artefacts
-    and ledger rows. The summary is descriptive only: its baselines come from
-    the first successful run (they do not depend on the seed).
+    A seed that raises an Exception is recorded as failed and the rest
+    still run. KeyboardInterrupt stops at once without a summary (finished
+    seeds keep their artefacts and ledger rows). The commit is read once,
+    so every run of a batch shares it. The summary is descriptive only.
 
-    The commit and dirty flag are read once, before the first seed, so every
-    run of a batch shares them. Raises subprocess.CalledProcessError if
-    ROOT is not a git repository with a commit.
+    Returns:
+        The path of ROOT/models/prototype/summary_<uuid>.json.
+
+    Raises:
+        RuntimeError: After writing the summary, if any seed failed.
+        subprocess.CalledProcessError: If ROOT is not a git repository with
+            a commit.
     """
     base_config = load_config(config_path)
     git_commit = git_revision(ROOT)
@@ -488,11 +545,34 @@ def run_seeds(config_path: Path, seeds: list[int]) -> Path:
     summary_path = (
         ROOT / "models" / "prototype" / f"summary_{uuid4().hex}.json"
     )
-    summary_path.parent.mkdir(parents=True, exist_ok=True)
-    validation_days = (
-        base_config.window.validation_end - base_config.window.validation_start
-    ).days
     median_iqr = summarize_runs(results)
+    _write_batch_summary(
+        summary_path, base_config, results, median_iqr, failures
+    )
+    print_summary(results, median_iqr, summary_path)
+    if failures:
+        raise RuntimeError(
+            f"{len(failures)} seed(s) failed; see the ledger and summary "
+            f"at {summary_path}"
+        )
+    return summary_path
+
+
+def _write_batch_summary(
+    path: Path,
+    config: ExperimentConfig,
+    results: list[RunResult],
+    median_iqr: dict[str, dict[str, float | None]],
+    failures: list[dict[str, str | int]],
+) -> None:
+    """Write the cross-seed summary JSON, with its descriptive-only notice.
+
+    Baselines come from the first successful run; they do not depend on
+    the seed.
+    """
+    validation_days = (
+        config.window.validation_end - config.window.validation_start
+    ).days
     summary = {
         "notice": (
             "Fold-1 validation is descriptive only "
@@ -512,17 +592,11 @@ def run_seeds(config_path: Path, seeds: list[int]) -> Path:
         "median_iqr": median_iqr,
         "failures": failures,
     }
-    summary_path.write_text(
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
         f"{json.dumps(summary, indent=2, allow_nan=False)}\n",
         encoding="utf-8",
     )
-    print_summary(results, median_iqr, summary_path)
-    if failures:
-        raise RuntimeError(
-            f"{len(failures)} seed(s) failed; see the ledger and summary "
-            f"at {summary_path}"
-        )
-    return summary_path
 
 
 def main() -> None:

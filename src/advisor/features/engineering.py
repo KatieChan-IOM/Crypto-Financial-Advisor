@@ -45,27 +45,21 @@ def feature_columns() -> list[str]:
 def compute_features(data: pd.DataFrame) -> pd.DataFrame:
     """Compute the 12 market features, indexed by UTC day.
 
-    data is the long OHLCV frame accepted by validate_ohlcv (any row
-    order). Every value at day t uses bars up to and including day t's close
-    only:
+    Each value at day t uses bars up to day t's close only:
 
-    * ret_{1,5,20,60}d: log close-to-close return over that many days
-    * vol_20d: sample standard deviation (ddof 1) of the last 20 daily
-      log returns, in daily units (not annualised)
-    * volume_change: log(volume_t / mean of the last 20 volumes), the
-      mean including day t's volume
+    * ret_{1,5,20,60}d: log close-to-close return over that many days.
+    * vol_20d: sample std (ddof 1) of the last 20 daily log returns,
+      in daily units.
+    * volume_change: log(volume_t / mean of the last 20 volumes,
+      day t included).
 
-    The first 60 days of each coin are dropped as warm-up: the 60-day return
-    is the longest look-back and 60 days also covers the longest allowed
-    slippage window, so every kept row is fully defined. Features are
-    therefore returned from the 61st bar on (an empty frame if data has
-    no more than 60 days). Zero-volume bars are kept in the data, but they
-    make volume_change infinite, so they raise an error instead of being
-    silently replaced.
+    The first 60 days of each coin are dropped as warm-up (the longest
+    look-back, which also covers the longest slippage window), so output
+    starts at the 61st bar and is empty for 60 days or fewer.
 
     Raises:
-        ValueError: If data is invalid OHLCV or a kept feature is not
-            finite.
+        ValueError: If data is invalid OHLCV or a kept feature is not finite
+            (a zero-volume bar makes volume_change infinite).
     """
     validate_ohlcv(data)
     columns: dict[str, pd.Series] = {}

@@ -21,20 +21,21 @@ PERCENTILES = (5, 25, 50, 75, 95)
 class RandomPolicyNull:
     """Where the policy falls among random policies on the same days.
 
-    draws uniformly random policies (seed seed) were run through the same
-    execution engine, fees and slippage; each draws a fresh action with
-    probability switch_probability every day (1.0 is a fresh uniform draw
-    daily, lower values hold the previous action in between). Each
-    *_percentiles mapping holds the
-    PERCENTILES of that quantity across the draws, keyed p05, p25, p50, p75
-    and p95 (Sharpe is annualised; turnover and total_costs are summed over
-    the validation days, as in PerformanceMetrics; the Sharpe mapping is
-    empty if no draw has one). policy_sharpe_rank and
-    policy_cumulative_return_rank are mid ranks: the share of random policies
-    the policy beats, ties counting half (the Sharpe one is None if the
-    policy's Sharpe is undefined). A rank near 0.5 means the policy is
-    indistinguishable from a coin flip on this slice; with about 92 days even
-    a high rank is weak evidence.
+    The random policies use the same engine, fees and slippage. A rank near
+    0.5 means the policy is indistinguishable from chance on this slice;
+    with about 92 days even a high rank is weak evidence.
+
+    Attributes:
+        draws: Number of random policies, seeded with seed.
+        switch_probability: Chance of a fresh action each day (1.0 draws
+            fresh daily; lower values hold the previous action).
+        *_percentiles: p05, p25, p50, p75 and p95 of each quantity across
+            draws. Sharpe is annualised; turnover and total_costs are sums
+            over the validation days. The Sharpe mapping is empty if no draw
+            has a Sharpe ratio.
+        policy_sharpe_rank: Share of draws the policy beats (ties count
+            half); None if the policy's Sharpe is undefined.
+        policy_cumulative_return_rank: The same for cumulative return.
     """
 
     draws: int
@@ -52,12 +53,17 @@ class RandomPolicyNull:
 class StrategyStatistics:
     """Return and uncertainty of one strategy over the validation days.
 
-    cumulative_return is the compounded net return (a fraction, not
-    annualised). The Sharpe fields are annualised; the standard error is the
-    asymptotic one (Mertens) and the interval the central 95% of a circular
-    block bootstrap. All four are None when the returns do not vary, so
-    the Sharpe ratio is undefined. Descriptive only: over about 92 days the
-    interval is wide enough that no ranking follows from it.
+    Descriptive only: over about 92 days the interval is too wide for any
+    ranking to follow from it.
+
+    Attributes:
+        cumulative_return: Compounded net return (a fraction).
+        sharpe: Annualised Sharpe ratio.
+        sharpe_standard_error: Asymptotic (Mertens) standard error.
+        sharpe_ci_low, sharpe_ci_high: Central 95% circular block bootstrap
+            interval.
+
+    The four Sharpe fields are None when returns do not vary.
     """
 
     cumulative_return: float
@@ -100,33 +106,29 @@ class ScenarioResult:
 class RunResult:
     """Outcome of one successful seed run, as written to metrics.json.
 
-    run_id is the 32-character hex UUID that also names the artefact
-    directories and the ledger row. config_hash identifies the run and
-    experiment_hash is the same hash without the seed, which groups the seeds
-    of one experiment (the ledger has no column for it). trained_timesteps
-    counts the steps actually trained, a whole number of rollouts and so
-    possibly above the configured total. checkpoint is the requested
-    milestone of the last checkpoint saved (the trained steps if the config
-    has no milestones).
-    validation_days is the number of validation steps, one fewer than the
-    validation feature rows. policy holds the final policy's validation
-    metrics and baselines the baselines' metrics on the same dates; both
-    are descriptive only. diagnostics has the keys of
-    PPOTrainingCallback.diagnostics plus validation_action_frequencies (the
-    deterministic policy's action shares over the validation days),
-    validation_turnover_per_day, equal_weight_turnover_per_day (total
-    turnover over the validation days, as a fraction of equity per day),
-    validation_turnover_vs_equal_weight (their ratio, None if the
-    equal-weight baseline never trades) and train_minus_validation_sharpe
-    (the overfitting check, None if either Sharpe is undefined).
-    strategy_statistics maps the policy (named ppo) and each baseline to its
-    StrategyStatistics, and paired_tests maps each baseline to the policy's
-    PairedSharpeTest against it. random_nulls maps uniform and
-    matched_switching to the random-policy null that places the policy among
-    random policies (empty if not computed). cost_scenarios maps each slippage
-    scenario (fee_only, fixed_bps, fixed_bps_doubled, corwin_schultz,
-    corwin_schultz_daily) to a ScenarioResult. model_dir and tensorboard_dir
-    are the artefact paths.
+    Attributes:
+        run_id: 32-character hex UUID; also names the artefact folders and
+            the ledger row.
+        config_hash: Identifies the run.
+        experiment_hash: config_hash without the seed; groups one
+            experiment's seeds.
+        trained_timesteps: Steps actually trained (whole rollouts, so
+            possibly above the configured total).
+        checkpoint: Requested milestone of the last checkpoint saved (the
+            trained steps if there are no milestones).
+        validation_days: Validation steps, one fewer than feature rows.
+        policy: The final policy's validation metrics (descriptive only).
+        baselines: Baseline metrics on the same dates.
+        diagnostics: PPOTrainingCallback.diagnostics plus the validation
+            checks from training.run (action shares, turnover per day and
+            against equal weight, train_minus_validation_sharpe).
+        strategy_statistics: StrategyStatistics of the policy ("ppo") and
+            each baseline.
+        paired_tests: The policy's PairedSharpeTest against each baseline.
+        random_nulls: The uniform and matched_switching RandomPolicyNull.
+        cost_scenarios: ScenarioResult per slippage scenario (see
+            training.references.cost_scenarios).
+        model_dir, tensorboard_dir: Artefact paths.
     """
 
     run_id: str

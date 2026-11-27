@@ -321,73 +321,95 @@ def run_slippage_calibration(
     days = sample_days(
         window.train_start, window.train_end - timedelta(days=1), n_days
     )
-    rates = {}
-    for symbol in MARKET_SYMBOLS:
-        bars = snapshot[snapshot["symbol"] == symbol].set_index("timestamp")
-        bars = bars.sort_index()
-        for label, length in (
-            ("30d", config.slippage_window),
-            ("daily", 1),
-        ):
-            rates[symbol, label] = slippage_rates(
-                bars["high"],
-                bars["low"],
-                "corwin_schultz",
-                window=length,
-            )
-
+    rates = _corwin_schultz_rates(snapshot, config.slippage_window)
     rows: list[DaySpread] = []
     for symbol in MARKET_SYMBOLS:
         for day in days:
             path, provenance = download_trades(
                 symbol, day, cache_dir, guard, fetch=fetch
             )
-            trades = read_trades(path, day)
-            primary = estimate_half_spread(trades, PRIMARY_BUCKET_SECONDS)
-            check = estimate_half_spread(trades, CHECK_BUCKET_SECONDS)
-            stamp = pd.Timestamp(day, tz="UTC")
             rows.append(
-                DaySpread(
-                    coin=symbol.split("/")[0].lower(),
-                    day=day.isoformat(),
-                    trades=primary.trades,
-                    buckets=primary.buckets,
-                    trade_half_spread_bps=primary.mean_bps,
-                    trade_half_spread_10s_bps=check.mean_bps,
-                    cs_30d_bps=float(rates[symbol, "30d"].loc[stamp]) * BPS,
-                    cs_daily_bps=float(rates[symbol, "daily"].loc[stamp])
-                    * BPS,
-                    file=provenance,
+                _day_spread(
+                    symbol, day, read_trades(path, day), rates, provenance
                 )
             )
-
-    summaries = []
-    for symbol in MARKET_SYMBOLS:
-        coin = symbol.split("/")[0].lower()
-        mine = [row for row in rows if row.coin == coin]
-        trade = np.array([row.trade_half_spread_bps for row in mine])
-        summaries.append(
-            CoinSummary(
-                coin=coin,
-                days=len(mine),
-                trade_mean_bps=float(trade.mean()),
-                trade_min_bps=float(trade.min()),
-                trade_max_bps=float(trade.max()),
-                cs_30d_mean_bps=float(np.mean([r.cs_30d_bps for r in mine])),
-                cs_daily_mean_bps=float(
-                    np.mean([r.cs_daily_bps for r in mine])
-                ),
-                ratio=float(
-                    np.mean([r.cs_30d_bps for r in mine]) / trade.mean()
-                ),
-            )
-        )
     return SlippageCalibration(
         fee_rate=config.fee_rate,
         window_start=window.train_start.isoformat(),
         window_end=(window.train_end - timedelta(days=1)).isoformat(),
         days=rows,
-        summaries=summaries,
+        summaries=[
+            _coin_summary(_coin(symbol), rows) for symbol in MARKET_SYMBOLS
+        ],
+    )
+
+
+def _coin(symbol: str) -> str:
+    """Return the lower-case coin of a market symbol: BTC/USDT -> btc."""
+    return symbol.split("/")[0].lower()
+
+
+def _corwin_schultz_rates(
+    snapshot: pd.DataFrame, slippage_window: int
+) -> dict[tuple[str, str], pd.Series]:
+    """Return the Corwin-Schultz rates the cost model used, per coin.
+
+    Keys are (symbol, "30d") for the configured window and
+    (symbol, "daily") for a one-day window.
+    """
+    rates = {}
+    for symbol in MARKET_SYMBOLS:
+        bars = snapshot[snapshot["symbol"] == symbol].set_index("timestamp")
+        bars = bars.sort_index()
+        for label, length in (("30d", slippage_window), ("daily", 1)):
+            rates[symbol, label] = slippage_rates(
+                bars["high"], bars["low"], "corwin_schultz", window=length
+            )
+    return rates
+
+
+def _day_spread(
+    symbol: str,
+    day: date,
+    trades: pd.DataFrame,
+    rates: dict[tuple[str, str], pd.Series],
+    provenance: TradeFile,
+) -> DaySpread:
+    """Compare one day's measured half-spread with the model's estimates."""
+    primary = estimate_half_spread(trades, PRIMARY_BUCKET_SECONDS)
+    check = estimate_half_spread(trades, CHECK_BUCKET_SECONDS)
+    stamp = pd.Timestamp(day, tz="UTC")
+    return DaySpread(
+        coin=_coin(symbol),
+        day=day.isoformat(),
+        trades=primary.trades,
+        buckets=primary.buckets,
+        trade_half_spread_bps=primary.mean_bps,
+        trade_half_spread_10s_bps=check.mean_bps,
+        cs_30d_bps=float(rates[symbol, "30d"].loc[stamp]) * BPS,
+        cs_daily_bps=float(rates[symbol, "daily"].loc[stamp]) * BPS,
+        file=provenance,
+    )
+
+
+def _coin_summary(coin: str, rows: list[DaySpread]) -> CoinSummary:
+    """Summarise one coin's days: measured range and the model's means.
+
+    ratio is the mean 30-day Corwin-Schultz estimate over the mean
+    measured half-spread.
+    """
+    mine = [row for row in rows if row.coin == coin]
+    trade = np.array([row.trade_half_spread_bps for row in mine])
+    cs_30d_mean = float(np.mean([row.cs_30d_bps for row in mine]))
+    return CoinSummary(
+        coin=coin,
+        days=len(mine),
+        trade_mean_bps=float(trade.mean()),
+        trade_min_bps=float(trade.min()),
+        trade_max_bps=float(trade.max()),
+        cs_30d_mean_bps=cs_30d_mean,
+        cs_daily_mean_bps=float(np.mean([row.cs_daily_bps for row in mine])),
+        ratio=float(cs_30d_mean / trade.mean()),
     )
 
 

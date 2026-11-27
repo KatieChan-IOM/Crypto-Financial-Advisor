@@ -225,17 +225,19 @@ def deflated_sharpe_ratio(
 ) -> float:
     """Return the PSR against the best Sharpe ratio expected from the trials.
 
-    returns is the selected strategy's daily return series and
-    trial_sharpes the annualised Sharpe ratios of every trial that was run,
-    the selected one included, so the number of trials and their spread set
-    the bar. The benchmark is expected_max_sharpe of those trials (using
-    the sample variance of their per-period Sharpe ratios), and the result is
-    the probability that the selected strategy's true Sharpe ratio beats it.
-    A value above 0.95 is the Evaluation Plan's H1b threshold.
+    The benchmark is expected_max_sharpe of the trials (using the sample
+    variance of their per-period Sharpe ratios), so more trials, or more
+    spread among them, raise the bar. Above 0.95 meets the Evaluation
+    Plan's H1b threshold.
+
+    Args:
+        returns: Daily returns of the selected strategy.
+        trial_sharpes: Annualised Sharpe ratio of every trial run, the
+            selected one included.
 
     Raises:
-        ValueError: If there are fewer than two trial Sharpe ratios or any
-            is not finite, or the returns are invalid or do not vary.
+        ValueError: If there are fewer than two finite trial Sharpe ratios,
+            or the returns are invalid or do not vary.
     """
     periods = _validated_periods(periods_per_year)
     sharpes = np.asarray(trial_sharpes, dtype=float)
@@ -304,15 +306,13 @@ def resampling_generator(
 def holm_adjust(p_values: np.ndarray) -> np.ndarray:
     """Return Holm-Bonferroni adjusted p-values, in the input order.
 
-    With m tests, the k-th smallest p-value is multiplied by m - k + 1 (k
-    from 1), the running maximum keeps the adjusted values in the same order
-    as the raw ones, and they are capped at 1. Rejecting those below alpha
-    controls the family-wise error rate at alpha, as the Evaluation Plan
-    requires across the baselines.
+    The k-th smallest of m p-values (k from 1) is multiplied by m - k + 1,
+    a running maximum keeps the original order, and values are capped at 1.
+    Rejecting those below alpha controls the family-wise error rate at
+    alpha, as the Evaluation Plan requires across baselines.
 
     Raises:
-        ValueError: If p_values is empty, not 1D, or has a value outside
-            [0, 1].
+        ValueError: If p_values is empty, not 1D, or outside [0, 1].
     """
     values = np.asarray(p_values, dtype=float)
     if values.ndim != 1 or values.size == 0:
@@ -448,19 +448,22 @@ def sharpe_difference_test(
 ) -> SharpeDifferenceTest:
     """Test whether two strategies have equal Sharpe ratios (Ledoit-Wolf).
 
-    returns_a and returns_b are the two strategies' returns on the same days.
-    The statistic is (SR_a - SR_b) over its delta-method standard error, and
-    its null distribution comes from a studentised circular block bootstrap
-    of the paired returns: each resample's statistic is
-    |SR*_a - SR*_b - (SR_a - SR_b)| divided by the standard error of that
-    resample, and the two-sided p-value is (1 + number of resamples at least
-    as large as the observed |statistic|) / (n_boot + 1). This follows the
-    published algorithm (Ledoit and Wolf 2008, ratio form), and the
-    Evaluation Plan's H1 applies it with Holm correction across baselines.
+    The statistic is (SR_a - SR_b) over its delta-method standard error.
+    Its null distribution comes from a studentised circular block bootstrap
+    of the paired returns: each resample contributes
+    |SR*_a - SR*_b - (SR_a - SR_b)| over that resample's standard error,
+    and the two-sided p-value is (1 + resamples at least as large as the
+    observed |statistic|) / (n_boot + 1). This is the published algorithm
+    (Ledoit and Wolf 2008, ratio form); the Evaluation Plan's H1 applies it
+    with Holm correction across baselines.
+
+    Args:
+        returns_a: Daily returns of the first strategy.
+        returns_b: Daily returns of the second, on the same days.
 
     Raises:
-        ValueError: If the series are invalid, differ in length, do not vary
-            or the resampling settings are invalid, or the Sharpe ratios
+        ValueError: If the series are invalid, differ in length or do not
+            vary, the resampling settings are invalid, or the Sharpe ratios
             differ but the difference has no standard error.
     """
     first = _validated_returns(returns_a)

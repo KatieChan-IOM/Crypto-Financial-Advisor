@@ -11,12 +11,11 @@ Phase = Literal["prototype", "full_evaluation"]
 
 
 def _as_utc_date(value: date | datetime | str) -> date:
-    """Return the UTC calendar date that a requested value falls on.
+    """Return the UTC date a requested value falls on.
 
-    A plain date is taken to be a UTC date already. A datetime must
-    be timezone-aware and is converted to UTC. A string is read as an ISO
-    date first and otherwise as an ISO datetime with a UTC offset (a
-    trailing Z means UTC).
+    A date is taken as UTC already; a datetime must be timezone-aware; a
+    string is read as an ISO date, otherwise as an ISO datetime with an
+    offset (Z means UTC).
 
     Raises:
         ValueError: For a naive datetime or an unparseable string.
@@ -47,19 +46,17 @@ def _as_utc_date(value: date | datetime | str) -> date:
 
 @dataclass(frozen=True)
 class DataWindow:
-    """Reject prototype data access at or beyond the frozen test boundary.
+    """Reject prototype data access at or beyond the test boundary.
 
-    Every loader and fetcher asks this guard before it touches data, so the
-    test block cannot be opened by accident while the model is still being
-    developed. The dataclass is frozen so the boundary cannot be moved after
-    the guard has been handed out.
+    Every loader and fetcher asks this guard first, so the test block
+    cannot be opened by accident during development. Frozen, so the
+    boundary cannot move once the guard is handed out.
 
-    * phase: "prototype" enforces the boundary. "full_evaluation"
-      is the only phase that may read the test block; it turns the guard
-      off entirely, including the validation of the requested values.
-    * test_start: first UTC date of the test block, as an exact
-      date. Dates before it are allowed and it, and everything after, is
-      refused.
+    Attributes:
+        phase: "prototype" enforces the boundary; "full_evaluation" turns
+            the guard off entirely.
+        test_start: First UTC date of the test block; it and every later
+            date are refused.
     """
 
     phase: Phase
@@ -84,15 +81,14 @@ class DataWindow:
     ) -> None:
         """Raise if a prototype loader requests any test-block date.
 
-        requested_dates is one value or an iterable of values; each is
-        reduced to its UTC calendar date (see _as_utc_date) and compared
-        with test_start. An empty iterable requests nothing and passes.
-        In the "full_evaluation" phase the call returns without checking
-        anything.
+        Args:
+            requested_dates: One value or an iterable; each is reduced to its
+                UTC date (see _as_utc_date). An empty iterable passes. In the
+                full_evaluation phase nothing is checked.
 
         Raises:
-            ValueError: If any date is on or after test_start, a
-                datetime is naive, or a string cannot be parsed.
+            ValueError: If a date is on or after test_start, a datetime is
+                naive, or a string cannot be parsed.
             TypeError: If an element is not a date, datetime or string.
         """
         if self.phase != "prototype":

@@ -65,31 +65,28 @@ LEDGER_FIELDS = (
 class TrialRecord:
     """One trial, validated on construction and ready to be a ledger row.
 
-    Each field is the ledger column of the same name. git_commit is the
-    commit hash, suffixed +dirty when the tree had uncommitted changes
-    (see git_revision), and config_hash is the SHA-256 of the full
-    experiment config, seed included. run_id is a 32-character hex UUID,
-    generated when omitted, which also names the run's artefact directories.
-    timestamp_utc is when the row was written; it must carry a timezone
-    and defaults to the time of to_row.
+    Each field is the ledger column of the same name. Metric fields are
+    those of PerformanceMetrics, and stay None (an empty cell) when a trial
+    never produced them or a ratio is undefined.
 
-    fold and split say which data the metrics describe (the
-    prototype only reports fold 1 validation). fee_rate is a fraction of
-    the traded value (0.001 is 10 bp). timesteps is the number of
-    environment steps actually trained, which a whole number of rollouts can
-    push past the configured total. checkpoint is the requested milestone
-    of the last checkpoint saved, not a step count. reward and phase
-    are recorded as given.
+    Attributes:
+        git_commit: Commit hash, suffixed +dirty for uncommitted changes.
+        config_hash: SHA-256 of the full config, seed included.
+        run_id: 32-character hex UUID, generated when omitted; also names
+            the run's artefact folders.
+        timestamp_utc: When the row was written; timezone-aware, defaulting
+            to the time of to_row.
+        fold, split: Which data the metrics describe (fold 1 validation in
+            the prototype).
+        fee_rate: Fraction of traded value (0.001 is 10 bp).
+        timesteps: Steps actually trained; whole rollouts can exceed the
+            configured total.
+        checkpoint: Requested milestone of the last checkpoint saved.
+        status: ok, crashed (an Exception ended it; error is required) or
+            aborted (any other exit, such as KeyboardInterrupt).
 
-    status is ok, crashed (an Exception ended the run; an
-    error is then required) or aborted (any other exit, such as
-    KeyboardInterrupt or SystemExit). The metric fields are those of
-    PerformanceMetrics (annualised return and drawdown as fractions;
-    turnover and costs summed over the evaluated days). They stay None,
-    an empty cell, for a trial that never produced them or whose ratio is
-    undefined.
-
-    Raises ValueError for any invalid or non-finite field.
+    Raises:
+        ValueError: For any invalid or non-finite field.
     """
 
     git_commit: str
@@ -119,12 +116,11 @@ class TrialRecord:
         """Raise ValueError if the record could corrupt the ledger.
 
         Rejects empty identifiers, a config hash that is not a lowercase
-        SHA-256 digest, an invalid seed, an unknown status, split or
-        slippage model, a crashed trial without an error message,
-        non-positive fold, timesteps or checkpoint, a non-finite fee or
-        metric, and a timestamp without a timezone. Metrics may be None
-        (crashed and aborted runs have none) but never NaN or infinite,
-        so the CSV can always be read back as numbers.
+        SHA-256, an invalid seed, an unknown status, split or slippage
+        model, a crashed trial without an error, a non-positive fold,
+        timesteps or checkpoint, a non-finite fee or metric, and a naive
+        timestamp. Metrics may be None but never NaN or infinite, so the
+        CSV reads back as numbers.
         """
         if not self.git_commit.strip():
             raise ValueError("git_commit must not be empty")
@@ -209,15 +205,15 @@ class TrialRecord:
 
 
 def git_revision(repo: str | Path = ".") -> str:
-    """Current commit hash, suffixed +dirty if the tree has changes.
+    """Return the current commit hash, suffixed +dirty if the tree has changes.
 
-    A trial run from uncommitted code cannot be reproduced from its hash
-    alone, so the ledger records that explicitly. Untracked files that are
-    not git-ignored count as changes.
+    Code that is not committed cannot be reproduced from its hash, so the
+    ledger records it. Untracked files that are not git-ignored count.
 
-    Raises subprocess.CalledProcessError if repo is not a git
-    repository or has no commit yet, and FileNotFoundError if git is
-    not installed.
+    Raises:
+        subprocess.CalledProcessError: If repo is not a git repository with
+            a commit.
+        FileNotFoundError: If git is not installed.
     """
 
     def run(*args: str) -> str:
@@ -238,17 +234,16 @@ def default_ledger_backup_dir(
     *,
     windows: bool = os.name == "nt",
 ) -> Path:
-    """Return a per-user data directory outside the repository.
+    """Return a per-user data folder outside the repository for backups.
 
-    Backups live outside the repo so that cleaning or re-cloning it cannot
-    delete them. On Windows this is
-    %LOCALAPPDATA%/Crypto-Financial-Advisor/ledger-backups (a
-    RuntimeError if that variable is unset); elsewhere
-    $XDG_DATA_HOME/crypto-financial-advisor/ledger-backups, falling back
-    to ~/.local/share.
+    Outside the repo, so cleaning or re-cloning it cannot delete them:
+    %LOCALAPPDATA%/Crypto-Financial-Advisor/ledger-backups on Windows,
+    otherwise $XDG_DATA_HOME (or ~/.local/share)/crypto-financial-advisor/
+    ledger-backups. environ and windows are parameters so both layouts can
+    be tested anywhere.
 
-    environ and windows are parameters so both layouts can be tested
-    on any operating system.
+    Raises:
+        RuntimeError: On Windows when LOCALAPPDATA is unset.
     """
     if windows:
         local_app_data = environ.get("LOCALAPPDATA")
@@ -265,16 +260,13 @@ def default_ledger_backup_dir(
 
 
 class TrialLedger:
-    """Append rows without replacing prior trial results.
+    """Append rows without ever replacing earlier trials.
 
-    Appends are serialised with a file lock so parallel seeds cannot
-    interleave rows or write the header twice. When backup_dir is set,
-    each append first copies the existing ledger there as
-    ledger-<UTC timestamp>-<uuid>.csv. Backups are never pruned.
-
+    Appends hold a file lock, so parallel seeds cannot interleave rows or
+    write the header twice. With backup_dir set, each append first copies
+    the ledger there as ledger-<UTC timestamp>-<uuid>.csv (never pruned).
     A failed backup blocks the append: history is not extended without its
-    safety copy. The cost is that a broken backup directory stops all
-    recording until it is fixed.
+    safety copy, at the cost of stopping all recording until it is fixed.
     """
 
     def __init__(
@@ -316,9 +308,11 @@ class TrialLedger:
     def append(self, record: TrialRecord) -> None:
         """Append record, backing up the previous ledger first.
 
-        Raises ValueError if an existing file has a different header,
-        OSError if the backup fails (in both cases nothing is appended)
-        and filelock.Timeout if the lock stays held for 30 seconds.
+        Raises:
+            ValueError: If the existing file has a different header (nothing
+                is appended).
+            OSError: If the backup fails (nothing is appended).
+            filelock.Timeout: If the lock stays held for 30 seconds.
         """
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # The header check, backup and write all happen under the lock, so

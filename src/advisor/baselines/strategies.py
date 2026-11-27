@@ -1,10 +1,19 @@
 """Reference strategies run through the shared execution engine.
 
-The buy-and-hold, monthly equal-weight, cash and random-policy references all
-use the same advisor.execution.execute_trade_step engine and cost model as the
-environment, so their results are comparable with the policy's after fees and
-slippage. Like the policy, they decide at the close of day t and fill at the
-open of day t+1, or fill_delay days later when a fill delay is configured.
+The buy-and-hold, monthly equal-weight, cash and random-policy references
+all use advisor.execution.execute_trade_step and the same cost model as
+the environment, so their results compare with the policy's after fees
+and slippage. Like the policy, they decide at the close of day t and fill
+at the open of t+1, or fill_delay days later.
+
+Random-policy null
+    random_policy_draws gives the distribution a learned policy has to
+    beat. With switch_probability matched to how often the policy changes
+    action, the null trades about as much as the policy, so beating it is
+    not just a matter of trading less.
+
+Corwin-Schultz slippage needs the estimation warm-up in market before the
+first requested date.
 """
 
 from __future__ import annotations
@@ -27,13 +36,12 @@ from advisor.execution import (
 
 
 class ExecutionSettings(TypedDict):
-    """The cost and timing keyword arguments every reference strategy takes.
+    """Cost and timing keyword arguments every reference strategy takes.
 
     A run builds one from its config and passes it as keyword arguments, so
-    every reference pays the same costs and fills on the same schedule as the
-    policy. fill_delay is the number of extra days between a decision at the
-    close of day t and its fill: 0 fills at the open of t+1, 1 at the open
-    of t+2.
+    every reference pays the policy's costs on the policy's fill schedule.
+    fill_delay is the extra days between a decision at close t and its
+    fill: 0 fills at open t+1, 1 at open t+2.
     """
 
     fee_rate: float
@@ -53,15 +61,17 @@ def buy_and_hold_btc(
     slippage_window: int = 30,
     fill_delay: int = 0,
 ) -> pd.DataFrame:
-    """Return BTC buy-and-hold results, entering at the first next open.
+    """Return BTC buy-and-hold results, entering at the first fill.
 
-    Starting in cash, the strategy decides at the close of dates[0],
-    buys 100% BTC at the open of dates[1 + fill_delay] (paying one fee and
-    BTC slippage) and then holds. dates must be at least two consecutive UTC
-    days covered by market. See :func:`_simulate` for the result frame.
+    Starts in cash, decides at the close of dates[0], buys 100% BTC at the
+    open of dates[1 + fill_delay] (one fee plus slippage) and then holds.
 
-    For Corwin–Schultz slippage, market must include the configured
-    estimation warm-up before the first requested date.
+    Args:
+        market: Long OHLCV data covering dates.
+        dates: At least two consecutive UTC days.
+
+    Returns:
+        The daily result frame described in _simulate.
     """
     return _simulate(
         market,
@@ -87,13 +97,11 @@ def monthly_equal_weight(
     slippage_window: int = 30,
     fill_delay: int = 0,
 ) -> pd.DataFrame:
-    """Enter 50/50 at the first fill, then rebalance on each month boundary.
+    """Enter 50/50 at the first fill, then rebalance at each month start.
 
-    Rebalancing happens at the first open of each calendar month (UTC): the
-    decision is taken at the close of the previous month's last day, and
-    filled fill_delay days later if a delay is set. Between rebalances the
-    portfolio drifts with prices, with no trading. Arguments and result are
-    as for :func:`buy_and_hold_btc`.
+    Each rebalance is decided at the close of a month's last day and filled
+    at the next open (later with a fill delay); between rebalances the
+    portfolio drifts. Arguments and result are as for buy_and_hold_btc.
     """
     # The step's decision is at the close of day i, filled at day i+1's open,
     # so a month change between i and i+1 means the fill is the first open of
@@ -182,18 +190,18 @@ def scheduled_allocation(
 ) -> pd.DataFrame:
     """Return the results of following a fixed schedule of target weights.
 
-    targets has one row per decision day (all dates but the last) with the
-    target [BTC, ETH] weights chosen at that day's close and filled at the
-    next open (fill_delay days later if a delay is set), through the shared
-    engine and costs. A row of NaN holds the current portfolio, which still
-    drifts with prices. This is how a rule computed from the data, such as
-    momentum, is run: build the weights from information up to each close,
-    then pass them in.
+    This is how a rule computed from the data, such as momentum, is run:
+    build the weights from information up to each close, then pass them in.
+
+    Args:
+        targets: One row of [BTC, ETH] target weights per decision day (all
+            dates but the last), filled at the next open. A row of NaN holds
+            the current, drifting portfolio.
 
     Raises:
-        ValueError: If targets does not have one row of two weights per
-            decision day, or a row is neither all NaN nor a long-or-cash
-            weight vector (non-negative and summing to at most 1).
+        ValueError: If targets is not one row of two weights per decision
+            day, or a row is neither all NaN nor long-or-cash
+            (non-negative, summing to at most 1).
     """
     weights = np.asarray(targets, dtype=float)
     if weights.shape != (len(dates) - 1, 2):
@@ -224,11 +232,10 @@ def scheduled_allocation(
 class RandomPolicyDraws:
     """Many random policies run through the shared engine, one row per draw.
 
-    Every array has a row per draw and a column per step (one per date after
-    the first); weights has a trailing axis of the two risky assets (BTC,
-    ETH). actions holds the integer action chosen at each step (0 cash, 1
-    BTC, 2 ETH, 3 half and half). Returns, turnover, costs and weights are
-    as in :func:`_simulate`: after fees and slippage, at each day's close.
+    Every array has a row per draw and a column per step (one per date
+    after the first). actions holds each step's action (0 cash, 1 BTC,
+    2 ETH, 3 half and half); weights adds a trailing [BTC, ETH] axis.
+    Returns, turnover, costs and weights are as in _simulate.
     """
 
     actions: np.ndarray
@@ -265,23 +272,16 @@ def random_policy_draws(
 ) -> RandomPolicyDraws:
     """Run draws random policies over dates, seeded by seed.
 
-    Each draw starts with one of the environment's four allocations chosen
-    uniformly at random. On every later day it draws a fresh uniform action
-    with probability switch_probability and otherwise repeats the previous
-    one; 1.0 (the default) is a fresh draw every day. Actions are decided at
-    the close and filled at the next open (fill_delay days later if a delay
-    is set) exactly as the trained policy's are, through the same execution
-    engine and costs. The distribution of
-    their results is the null a learned policy has to beat. With a switching
-    probability matched to how often the policy changes action, the null
-    trades about as much as the policy, so beating it is not just a matter of
-    trading less. The prices are aligned once, not per draw.
+    Each draw starts with a uniformly random allocation. Every later day it
+    draws a fresh uniform action with probability switch_probability, and
+    otherwise repeats the previous one (1.0, the default, draws fresh every
+    day). Fills, engine and costs are exactly the trained policy's.
 
     Raises:
         ValueError: If draws is not a positive int, seed is not a
             non-negative int, switch_probability is not in [0, 1],
             fill_delay is not a non-negative int, or the market and dates
-            are invalid (see :func:`_prepare`).
+            are invalid (see _prepare).
     """
     if type(draws) is not int or draws < 1:
         raise ValueError("draws must be a positive integer")
@@ -431,13 +431,17 @@ def _execute_path(
 ) -> list[ExecutionResult]:
     """Run a strategy through the shared execution engine, one step a day.
 
-    A decision at the close of dates[i] is filled at the open of
-    dates[i + 1 + fill_delay]: step s therefore executes the decision of
-    step s - fill_delay, priced with the slippage rate known on that
-    decision day, and holds (and drifts) while no decision has reached its
-    fill yet. Every step is marked at its own close, starting from cash.
-    target_for_step(i, dates) returns the target risky weights decided on day
-    i, or None to hold. Returns one ExecutionResult per step.
+    Step s executes the decision of step s - fill_delay (filled at the open
+    of dates[s + 1], priced with the slippage known on its decision day)
+    and holds, drifting, until a decision reaches its fill. Every step is
+    marked at its own close, starting from cash.
+
+    Args:
+        target_for_step: Maps (i, dates) to the risky weights decided on
+            day i, or None to hold.
+
+    Returns:
+        One ExecutionResult per step.
 
     Raises:
         ValueError: If fill_delay is not a non-negative int.
@@ -476,22 +480,20 @@ def _simulate(
     slippage_window: int,
     fill_delay: int,
 ) -> pd.DataFrame:
-    """Run a strategy through the shared execution engine, one step a day.
+    """Run a strategy and return its daily results as a frame.
 
-    Step i decides at the close of dates[i], fills at the open of
-    dates[i + 1 + fill_delay] and is marked at each day's close, starting
-    from cash (see _execute_path).
-    target_for_step(i, dates) returns the target risky weights or
-    None to hold. The result has one row per date in dates[1:],
-    indexed by that fill date (UTC), with the close-to-close
-    portfolio_return after costs, turnover, fee, slippage and
-    total_costs of the fill, and cash_weight, btc_weight and
-    eth_weight at that day's close.
+    Step i decides at the close of dates[i] and fills at the open of
+    dates[i + 1 + fill_delay] (see _execute_path).
+
+    Returns:
+        One row per date in dates[1:], indexed by fill date (UTC):
+        portfolio_return (close to close, after costs), turnover, fee,
+        slippage and total_costs of the fill, and cash_weight, btc_weight
+        and eth_weight at that close.
 
     Raises:
-        ValueError: If dates is not at least two consecutive daily
-            rows, market is invalid or does not cover them, the
-            slippage rates are undefined for a decision day, or
+        ValueError: If dates is not at least two consecutive days covered
+            by a valid market, slippage is undefined on a decision day, or
             fill_delay is not a non-negative int.
     """
     prepared = _prepare(

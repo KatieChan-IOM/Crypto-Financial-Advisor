@@ -34,15 +34,14 @@ class ActionPolicy(Protocol):
 
 @dataclass(frozen=True)
 class PolicyRollout:
-    """Per-step data of one episode, with steps rows in every array.
+    """Per-step data of one episode; row i is the i-th decision.
 
-    Row i is the i-th decision. daily_returns, turnover and
-    costs are the net return, traded weight and fee plus slippage
-    (fractions of portfolio value) of that step's fill and mark; weights
-    has shape (steps, 2) and holds the risky [BTC, ETH] weights at the
-    step's close; observations holds the observation the policy saw
-    *before* choosing that step's action and actions the integer action
-    (0 cash, 1 BTC, 2 ETH, 3 half and half) it chose.
+    Attributes:
+        daily_returns, turnover, costs: Net return, traded weight and fee
+            plus slippage of each step's fill and mark.
+        weights: Shape (steps, 2), risky [BTC, ETH] weights at each close.
+        observations: What the policy saw before choosing each action.
+        actions: The action chosen (0 cash, 1 BTC, 2 ETH, 3 half and half).
     """
 
     daily_returns: np.ndarray
@@ -58,10 +57,9 @@ def rollout_policy(
 ) -> PolicyRollout:
     """Run one deterministic episode and collect its daily portfolio data.
 
-    The environment is reset with seed, so a randomly starting
-    environment begins at the same place for the same seed. The episode runs
-    until the environment truncates or terminates. The observation after the
-    last step is not recorded, since no action follows it.
+    The environment is reset with seed, so a randomly starting environment
+    begins at the same place for the same seed. The observation after the
+    last step is not recorded, as no action follows it.
 
     Raises:
         TypeError: If the environment reports a non-numeric return,

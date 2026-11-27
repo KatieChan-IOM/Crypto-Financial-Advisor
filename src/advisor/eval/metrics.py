@@ -15,15 +15,15 @@ import numpy as np
 
 @dataclass(frozen=True)
 class PerformanceMetrics:
-    """Summary of one daily result series (see :func:`calculate_metrics`).
+    """Summary of one daily result series (see calculate_metrics).
 
-    annualized_return is the geometric annualised return and
-    max_drawdown the worst peak-to-trough fall, a non-positive fraction.
-    sharpe and sortino are annualised and None when undefined.
-    turnover and total_costs are *sums* over the period (not daily
-    averages or annualised): total traded weight and total fee plus slippage
-    as fractions of portfolio value. time_in_market is the fraction of
-    days that end with any risky exposure.
+    Attributes:
+        annualized_return: Geometric annualised return.
+        sharpe, sortino: Annualised; None when undefined.
+        max_drawdown: Worst peak-to-trough fall (zero or negative).
+        turnover: Total traded weight over the period (a sum).
+        total_costs: Total fee plus slippage over the period (a sum).
+        time_in_market: Share of days ending with any risky exposure.
     """
 
     annualized_return: float
@@ -45,28 +45,56 @@ def calculate_metrics(
 ) -> PerformanceMetrics:
     """Calculate annualised performance, risk, trading and exposure metrics.
 
-    Inputs are per-day arrays of one length n (dates in order):
-    daily_returns are simple net returns (each above -1), turnover
-    and costs are the day's traded weight and fee plus slippage (both
-    non-negative), and risky_weights has shape (n, assets) with the
-    long-or-cash weights at each day's close.
+    * annualized_return: exp(mean log return * periods) - 1.
+    * sharpe: mean / std * sqrt(periods), sample std (ddof 1), zero
+      risk-free rate.
+    * sortino: as Sharpe with the zero-MAR downside RMS
+      sqrt(mean(min(r, 0)**2)) over all days (positive days count as 0).
+    * max_drawdown: on the equity curve starting at 1.0, so a first-day
+      loss counts.
 
-    * annualized_return is geometric: exp(mean log return * periods)
-      - 1.
-    * Sharpe is mean / std * sqrt(periods) with the sample standard
-      deviation (ddof 1) and a zero risk-free rate.
-    * Sortino replaces the deviation with the zero-MAR downside RMS,
-      sqrt(mean(min(r, 0)**2)), taken over *all* days (positive days
-      count as zero, not dropped).
-    * max_drawdown is measured on the cumulative equity curve that starts
-      at 1.0, so a loss on the very first day already counts.
+    Undefined ratios (no variance, or no downside) are None.
 
-    Undefined ratios (no variance, or no downside) are returned as None.
+    Args:
+        daily_returns: Net simple returns, each above -1, in date order.
+        turnover: Each day's traded weight (non-negative).
+        costs: Each day's fee plus slippage (non-negative).
+        risky_weights: Shape (days, assets), long-or-cash weights at each
+            close.
+        periods_per_year: Annualisation factor.
 
     Raises:
-        ValueError: If the arrays are empty, misaligned, not finite or out of
-            bounds, or periods_per_year is not a positive int.
+        ValueError: If the arrays are empty, misaligned, not finite or out
+            of bounds, or periods_per_year is not a positive int.
     """
+    returns, daily_turnover, daily_costs, weights = _validated_inputs(
+        daily_returns, turnover, costs, risky_weights
+    )
+    if type(periods_per_year) is not int or periods_per_year < 1:
+        raise ValueError("periods_per_year must be a positive integer")
+
+    annual_log_return = (
+        np.log1p(returns).sum() * periods_per_year / returns.size
+    )
+    return PerformanceMetrics(
+        annualized_return=math.expm1(float(annual_log_return)),
+        sharpe=_sharpe(returns, periods_per_year),
+        sortino=_sortino(returns, periods_per_year),
+        max_drawdown=_max_drawdown(returns),
+        turnover=float(daily_turnover.sum()),
+        total_costs=float(daily_costs.sum()),
+        # The threshold ignores float residue in weights that are really zero.
+        time_in_market=float(np.mean(weights.sum(axis=1) > 1e-12)),
+    )
+
+
+def _validated_inputs(
+    daily_returns: np.ndarray,
+    turnover: np.ndarray,
+    costs: np.ndarray,
+    risky_weights: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Return the inputs as float arrays after checking shapes and bounds."""
     returns = np.asarray(daily_returns, dtype=float)
     daily_turnover = np.asarray(turnover, dtype=float)
     daily_costs = np.asarray(costs, dtype=float)
@@ -94,44 +122,35 @@ def calculate_metrics(
         raise ValueError(
             "metric inputs must be finite and within valid bounds"
         )
-    if type(periods_per_year) is not int or periods_per_year < 1:
-        raise ValueError("periods_per_year must be a positive integer")
+    return returns, daily_turnover, daily_costs, weights
 
-    annual_log_return = (
-        np.log1p(returns).sum() * periods_per_year / returns.size
-    )
-    annualized_return = math.expm1(float(annual_log_return))
+
+def _sharpe(returns: np.ndarray, periods_per_year: int) -> float | None:
+    """Annualised Sharpe ratio (ddof 1, zero risk-free), None if undefined."""
     volatility = float(np.std(returns, ddof=1)) if returns.size > 1 else 0.0
     # Identical returns can leave a float-noise deviation (0.1 three times
     # has a mean 1 ulp off), which would give a Sharpe of about 1e17 instead
     # of "undefined". Treat a deviation within a few ulps of the returns'
     # scale as zero, as FoldScaler does for constant columns.
     noise = 8 * np.finfo(float).eps * float(np.max(np.abs(returns)))
-    sharpe = (
-        float(np.mean(returns) / volatility * math.sqrt(periods_per_year))
-        if volatility > noise
-        else None
-    )
+    if volatility <= noise:
+        return None
+    return float(np.mean(returns) / volatility * math.sqrt(periods_per_year))
+
+
+def _sortino(returns: np.ndarray, periods_per_year: int) -> float | None:
+    """Annualised Sortino ratio (zero-MAR downside RMS), None if undefined."""
     downside_deviation = float(np.sqrt(np.mean(np.minimum(returns, 0) ** 2)))
-    sortino = (
-        float(
-            np.mean(returns) / downside_deviation * math.sqrt(periods_per_year)
-        )
-        if downside_deviation > 0
-        else None
+    if downside_deviation == 0:
+        return None
+    return float(
+        np.mean(returns) / downside_deviation * math.sqrt(periods_per_year)
     )
 
+
+def _max_drawdown(returns: np.ndarray) -> float:
+    """Deepest fall of the equity curve below its peak, starting from 1.0."""
     equity = np.cumprod(1.0 + returns)
     # Seed the running peak with the starting capital of 1.0, then drop it.
     running_peak = np.maximum.accumulate(np.concatenate(([1.0], equity)))[1:]
-    max_drawdown = float(np.min(equity / running_peak - 1.0))
-    return PerformanceMetrics(
-        annualized_return=annualized_return,
-        sharpe=sharpe,
-        sortino=sortino,
-        max_drawdown=max_drawdown,
-        turnover=float(daily_turnover.sum()),
-        total_costs=float(daily_costs.sum()),
-        # The threshold ignores float residue in weights that are really zero.
-        time_in_market=float(np.mean(weights.sum(axis=1) > 1e-12)),
-    )
+    return float(np.min(equity / running_peak - 1.0))

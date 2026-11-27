@@ -1,4 +1,4 @@
-"""Tests for the sanity_env and synthetic_learning_check scripts.
+"""Tests for the environment sanity run and the synthetic learning check.
 
 The sanity-run test works out the expected buy-and-hold equity by hand from a
 five-day market. The synthetic-check tests replace its slow per-seed trial with
@@ -16,8 +16,16 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from advisor.config import load_config
-from scripts import sanity_env, synthetic_learning_check
+from advisor.analysis import ppo_crosscheck, synthetic_check
+from advisor.analysis.env_sanity import (
+    ACTION_NAMES,
+    check_buy_and_hold,
+    plot_equity_curves,
+    run_sanity,
+)
+from advisor.config import ExperimentConfig, load_config
+from advisor.synthetic import make_market
+from scripts import synthetic_learning_check
 from tests.helpers import daily_index, market_frame, ohlc
 
 CONFIG_PATH = Path(__file__).parents[1] / "configs" / "proto.yaml"
@@ -38,9 +46,7 @@ def _btc_market() -> tuple[pd.DataFrame, pd.DatetimeIndex]:
     return market_frame(index, btc, btc), index[:4]
 
 
-def test_constant_btc_must_equal_buy_and_hold_after_the_entry_cost(
-    capsys: pytest.CaptureFixture[str],
-):
+def test_constant_btc_must_equal_buy_and_hold_after_the_entry_cost():
     """Constant-BTC equity equal to buy-and-hold, net of entry cost, passes.
 
     A position that never trades again pays only its entry fee and slippage,
@@ -50,9 +56,9 @@ def test_constant_btc_must_equal_buy_and_hold_after_the_entry_cost(
     # Filled at the open of day 2 (102), marked at the close of day 4 (107).
     expected = 107.0 / 102.0 * (1 - 0.001)
 
-    sanity_env._check_buy_and_hold(expected, market, decision_days, 0.001)
-
-    assert "equals buy-and-hold" in capsys.readouterr().out
+    assert check_buy_and_hold(
+        expected, market, decision_days, 0.001
+    ) == pytest.approx(expected, rel=1e-12)
 
 
 @pytest.mark.parametrize(
@@ -63,26 +69,49 @@ def test_constant_btc_must_equal_buy_and_hold_after_the_entry_cost(
         107.0 / 102.0,
     ],
 )
-def test_a_constant_btc_mismatch_stops_the_sanity_run(final_equity: float):
-    """A constant-BTC curve that differs from buy-and-hold stops the run.
+def test_a_constant_btc_mismatch_fails_the_sanity_check(final_equity: float):
+    """A constant-BTC curve that differs from buy-and-hold is rejected.
 
     The cases are final equities to reject: one off by a relative 1e-6, far
     above the check's tolerance, and one that ignores the entry cost.
-    SystemExit stops the script before it writes a plot.
     """
     market, decision_days = _btc_market()
 
-    with pytest.raises(SystemExit, match="does not match buy-and-hold"):
-        sanity_env._check_buy_and_hold(
-            final_equity, market, decision_days, 0.001
-        )
+    with pytest.raises(ValueError, match="does not match buy-and-hold"):
+        check_buy_and_hold(final_equity, market, decision_days, 0.001)
+
+
+def test_sanity_run_on_a_synthetic_market_passes_its_own_check(
+    tmp_path: Path,
+):
+    """The whole sanity run holds its invariant on a synthetic market.
+
+    Every policy gets one curve over the full training window, 100% BTC
+    matches buy-and-hold, and the plot is written.
+    """
+    config = load_config(CONFIG_PATH)
+    run = run_sanity(config, make_market(700, seed=1, signal=0.0))
+
+    assert list(run.curves) == [*ACTION_NAMES, "Random"]
+    assert {len(curve) for curve in run.curves.values()} == {
+        len(run.decision_days)
+    }
+    check_buy_and_hold(
+        run.curves["100% BTC"][-1],
+        run.market,
+        run.decision_days,
+        run.btc_entry_cost,
+    )
+    output = tmp_path / "plots" / "sanity.png"
+    plot_equity_curves(run.curves, output)
+    assert output.stat().st_size > 0
 
 
 @pytest.fixture
 def trials(monkeypatch: pytest.MonkeyPatch) -> list[tuple]:
     """Replace the slow trial with a recorder of its arguments.
 
-    _run_trial trains SB3 on a synthetic market; this stand-in only notes
+    run_trial trains SB3 on a synthetic market; this stand-in only notes
     the arguments the script chose and returns a minimal result, so the
     report can still be built. Returns the list of recorded calls.
     """
@@ -102,8 +131,8 @@ def trials(monkeypatch: pytest.MonkeyPatch) -> list[tuple]:
         )
         return {"scenario": scenario, "seed": seed}
 
-    # Patched on the script module, where main looks _run_trial up.
-    monkeypatch.setattr(synthetic_learning_check, "_run_trial", record)
+    # Patched where run_synthetic_check looks run_trial up.
+    monkeypatch.setattr(synthetic_check, "run_trial", record)
     return calls
 
 
@@ -195,3 +224,56 @@ def test_synthetic_check_rejects_invalid_arguments(
     assert exit_info.value.code == 2
     assert message in capsys.readouterr().err
     assert trials == []
+
+
+def test_synthetic_trial_trains_and_scores_every_segment() -> None:
+    """One real trial, shrunk to a single rollout, scores each segment.
+
+    The trained steps are the requested budget rounded up to whole rollouts,
+    and the median skips nothing because every segment's Sharpe is defined.
+    """
+    config = _tiny_config()
+
+    result = synthetic_check.run_trial(
+        config, "planted_signal", 0.3, seed=1, timesteps=8, oos_segments=2
+    )
+
+    assert result["scenario"] == "planted_signal"
+    assert result["trained_timesteps"] == 8
+    assert len(result["out_of_sample"]) == 2
+    assert set(result["in_sample"]) == {
+        "annualized_return",
+        "sharpe",
+        "max_drawdown",
+        "turnover",
+        "total_costs",
+    }
+
+
+def test_crosscheck_pair_reproduces_sb3_exactly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On a one-rollout budget the scratch PPO's scores equal SB3's.
+
+    The scratch PPO is built to reproduce SB3, so identical data and seed
+    give identical results; the report's implementation_matches_sb3 relies
+    on this.
+    """
+    monkeypatch.setattr(ppo_crosscheck, "TIMESTEPS", 8)
+    monkeypatch.setattr(ppo_crosscheck, "OOS_SEGMENTS", 1)
+    config = _tiny_config()
+
+    run = ppo_crosscheck.run_pair(config, "planted_signal", 0.3, seed=1)
+
+    assert run["sb3"]["trained_timesteps"] == 8
+    assert ppo_crosscheck.matches_sb3([run])
+    assert ppo_crosscheck.trained_timesteps(config) == 8
+
+
+def _tiny_config() -> ExperimentConfig:
+    """The proto config shrunk to one eight-step rollout (4 envs x 2)."""
+    config = load_config(CONFIG_PATH)
+    return replace(
+        config,
+        ppo=replace(config.ppo, n_steps=2, batch_size=4, n_epochs=1),
+    )

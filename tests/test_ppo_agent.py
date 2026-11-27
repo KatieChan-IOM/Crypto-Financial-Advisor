@@ -3,8 +3,9 @@
 The scratch PPO only checks that SB3 is correct; SB3 produces every reported
 result. So its one-rollout update is compared with SB3's within 1e-6, and GAE
 and the clipped loss are checked against hand-worked examples. The remaining
-tests cover input validation and the reporting in scripts.ppo_crosscheck
-(per-seed evaluation, medians and the predeclared agreement criterion).
+tests cover input validation and the reporting in
+advisor.analysis.ppo_crosscheck (per-seed evaluation, medians and the
+predeclared agreement criterion).
 TinyEnv, _config and _rollout build the minimal inputs.
 """
 
@@ -21,6 +22,12 @@ from gymnasium import spaces
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import DummyVecEnv
 
+from advisor.analysis.ppo_crosscheck import (
+    check_agreement,
+    evaluate_run,
+    matches_sb3,
+    summarize,
+)
 from advisor.config import PPOConfig
 from advisor.crosscheck import (
     PPOAgent,
@@ -30,12 +37,6 @@ from advisor.crosscheck import (
 )
 from advisor.crosscheck.ppo import _flatten_env_major
 from advisor.reproducibility import seed_everything
-from scripts.ppo_crosscheck import (
-    _check_agreement,
-    _evaluate_run,
-    _matches_sb3,
-    _summarize,
-)
 
 
 class TinyEnv(gym.Env[np.ndarray, np.int64]):
@@ -376,7 +377,7 @@ def test_predeclared_agreement_criterion_uses_inclusive_tolerances() -> None:
     The criterion was fixed before any result existed, so its boundary
     (<= against SHARPE_TOLERANCE) is pinned rather than left to drift.
     """
-    assert _check_agreement(_agreement_summary()) == {
+    assert check_agreement(_agreement_summary()) == {
         "planted_signal": True,
         "pure_noise": True,
         "overall": True,
@@ -403,7 +404,7 @@ def test_agreement_criterion_fails_each_scenario_independently(
     and gives the expected verdict for the planted-signal and pure-noise
     scenarios. A signal Sharpe of exactly 0 fails, as it must be positive.
     """
-    assert _check_agreement(_agreement_summary(**changes)) == {
+    assert check_agreement(_agreement_summary(**changes)) == {
         "planted_signal": signal_agrees,
         "pure_noise": noise_agrees,
         "overall": False,
@@ -457,12 +458,11 @@ def test_evaluation_skips_undefined_sharpes_and_reports_the_gap(
     # Placeholders with the real four-part shape; the stub ignores them.
     segments = [("market", "raw features", "features", "scaler")] * 3
 
-    result = _evaluate_run(
+    result = evaluate_run(
         # Only num_timesteps is read from the model.
         SimpleNamespace(num_timesteps=128),
         None,
-        "training features",
-        "training market",
+        ("training market", "raw features", "training features", "scaler"),
         segments,
         evaluate,
     )
@@ -482,7 +482,7 @@ def test_scenario_summary_takes_medians_over_defined_values_only() -> None:
     """
 
     def run(scenario: str, sb3: tuple, scratch: tuple) -> dict:
-        """Build a per-seed result with the two fields _summarize reads."""
+        """Build a per-seed result with the two fields summarize reads."""
         return {
             "scenario": scenario,
             "sb3": dict(
@@ -501,7 +501,7 @@ def test_scenario_summary_takes_medians_over_defined_values_only() -> None:
             ),
         }
 
-    summary = _summarize(
+    summary = summarize(
         [
             run("planted_signal", (1.0, 2.0), (None, None)),
             run("planted_signal", (3.0, None), (None, None)),
@@ -534,9 +534,9 @@ def test_implementation_match_is_checked_per_seed() -> None:
         {"sb3": {"oos": [0.0]}, "scratch": {"oos": [0.0]}},
     ]
 
-    assert _matches_sb3(runs)
+    assert matches_sb3(runs)
     runs[1]["scratch"] = {"oos": [0.1]}
-    assert not _matches_sb3(runs)
+    assert not matches_sb3(runs)
 
 
 @pytest.mark.parametrize(

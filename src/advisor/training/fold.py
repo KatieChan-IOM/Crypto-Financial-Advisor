@@ -17,12 +17,10 @@ from advisor.features import FoldScaler, compute_features
 class TrainingData:
     """Market and feature slices for one fold's training and validation.
 
-    The *_market frames are long OHLCV frames that start at
-    window.data_start, so the trailing slippage estimate is defined from
-    the first feature row. The *_features frames are scaled with
-    scaler and indexed by decision day (UTC); validation_features
-    has one row more than there are validation days (see
-    prepare_fold_data).
+    The *_market frames are long OHLCV starting at window.data_start, so
+    trailing slippage is defined from the first feature row. The
+    *_features frames are scaled with scaler and indexed by decision day;
+    validation_features has one more row than there are validation days.
     """
 
     training_market: pd.DataFrame
@@ -37,13 +35,14 @@ def prepare_fold_data(
 ) -> TrainingData:
     """Prepare fold-1 slices, fitting the scaler on training rows only.
 
-    Every slice is the half-open date range [start, end). Features use
-    only data up to each day's close, so computing them once on the whole
-    pre-test history leaks nothing between slices; only the scaler needs to
-    be restricted to the training rows.
+    Slices are half-open date ranges [start, end). Features use data up to
+    each day's close only, so computing them once over the whole pre-test
+    history leaks nothing between slices; only the scaler must be limited
+    to training rows.
 
-    Raises ValueError if the snapshot fails its manifest or coverage
-    checks, or the data guard rejects a date on or after test_start.
+    Raises:
+        ValueError: If the snapshot fails its manifest or coverage checks,
+            or the data guard rejects a date on or after test_start.
     """
     market = load_configured_snapshot(config, snapshot_dir)
     features = compute_features(market)

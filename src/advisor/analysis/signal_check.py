@@ -158,12 +158,12 @@ def check_signals(
 ) -> SignalCheck:
     """Measure signal on the training window of market, using nothing later.
 
-    market is the long OHLCV frame from the snapshot loader. Only rows up to
-    the last training day feed a statistic: the final training day is a
-    decision day whose next-day return would fall in validation, so it is
-    left out of the information coefficients and autocorrelations. The
-    reference strategies decide on the training decision days and pay the
-    config's fee and slippage.
+    The last training day is a decision day whose next-day return falls in
+    validation, so it is left out of the information coefficients and
+    autocorrelations. Reference strategies pay the config's costs.
+
+    Args:
+        market: Long OHLCV frame from the snapshot loader.
 
     Raises:
         ValueError: If the market does not cover the training window.
@@ -182,22 +182,50 @@ def check_signals(
         .transform(np.log)
     )
     log_returns = log_closes.diff().iloc[1:]
+    # The return after each decision day; the last training day's falls in
+    # validation, so it is dropped.
     forward = log_closes.diff().shift(-1).iloc[:-1]
-    block_length = default_block_length(len(forward))
+    return SignalCheck(
+        window_start=features.index[0].date().isoformat(),
+        window_end=features.index[-1].date().isoformat(),
+        n_returns=len(forward),
+        return_correlation=float(
+            log_returns[MARKET_SYMBOLS[0]].corr(log_returns[MARKET_SYMBOLS[1]])
+        ),
+        autocorrelations=_autocorrelation_rows(log_returns),
+        feature_signals=_feature_signals(features, forward),
+        references=_reference_results(training_market, features, config),
+    )
 
-    autocorrelations = [
+
+def _autocorrelation_rows(
+    log_returns: pd.DataFrame,
+) -> list[AutocorrelationRow]:
+    """Return each coin's autocorrelation at every AUTOCORRELATION_LAGS lag."""
+    band = autocorrelation_band(len(log_returns))
+    return [
         AutocorrelationRow(
             coin=_coin(symbol),
             lag=lag,
             autocorrelation=autocorrelation(
                 log_returns[symbol].to_numpy(), lag
             ),
-            band=autocorrelation_band(len(log_returns)),
+            band=band,
         )
         for symbol in MARKET_SYMBOLS
         for lag in AUTOCORRELATION_LAGS
     ]
 
+
+def _feature_signals(
+    features: pd.DataFrame, forward: pd.DataFrame
+) -> list[FeatureSignal]:
+    """Return each feature's rank IC with its coin's next-day log return.
+
+    p-values are Holm-adjusted across all features. The bootstrap is
+    seeded with CHECK_SEED, so the result is reproducible.
+    """
+    block_length = default_block_length(len(forward))
     columns = feature_columns()
     estimates = []
     for column in columns:
@@ -216,7 +244,7 @@ def check_signals(
             )
         )
     adjusted = holm_adjust(np.array([item.p_value for item in estimates]))
-    feature_signals = [
+    return [
         FeatureSignal(
             feature=column,
             ic=item.ic,
@@ -231,6 +259,17 @@ def check_signals(
         )
     ]
 
+
+def _reference_results(
+    training_market: pd.DataFrame,
+    features: pd.DataFrame,
+    config: ExperimentConfig,
+) -> list[ReferenceResult]:
+    """Run the momentum rule (with and without costs) and the baselines.
+
+    Every strategy decides on the training decision days and, except
+    momentum_60d_no_costs, pays the config's fee and slippage.
+    """
     costs: ExecutionSettings = {
         "fee_rate": config.fee_rate,
         "slippage_model": config.slippage_model,
@@ -245,7 +284,7 @@ def check_signals(
     }
     targets = _momentum_targets(features)
     dates = pd.DatetimeIndex(features.index)
-    references = [
+    return [
         _reference(
             "momentum_60d",
             scheduled_allocation(training_market, dates, targets, **costs),
@@ -268,17 +307,6 @@ def check_signals(
         ),
         _reference("cash", hold_cash(training_market, dates, **costs)),
     ]
-    return SignalCheck(
-        window_start=features.index[0].date().isoformat(),
-        window_end=features.index[-1].date().isoformat(),
-        n_returns=len(forward),
-        return_correlation=float(
-            log_returns[MARKET_SYMBOLS[0]].corr(log_returns[MARKET_SYMBOLS[1]])
-        ),
-        autocorrelations=autocorrelations,
-        feature_signals=feature_signals,
-        references=references,
-    )
 
 
 def run_signal_check(

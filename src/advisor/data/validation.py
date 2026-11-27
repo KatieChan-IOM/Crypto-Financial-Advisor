@@ -28,13 +28,15 @@ PRICE_COLUMNS = ("open", "high", "low", "close")
 def validate_ohlcv(data: pd.DataFrame) -> None:
     """Raise ValueError when daily BTC/ETH OHLCV data is invalid.
 
-    data is a long frame with the OHLCV_COLUMNS columns. Extra
-    columns and any row order are accepted and the frame is not modified.
-    timestamp is the candle's open time: UTC-aware and at 00:00, so each
-    bar is one UTC day. Exactly the MARKET_SYMBOLS must be present, each
-    with one row per day and no gaps, and on identical dates. Prices must be
-    positive and finite with low <= open, close <= high; volume is in
-    base-asset units and must be finite and non-negative.
+    The frame is not modified; extra columns and any row order are fine.
+    Requirements:
+
+    * The OHLCV_COLUMNS columns; timestamp is the candle's open time,
+      UTC-aware at 00:00, so each bar is one UTC day.
+    * Exactly MARKET_SYMBOLS, each with one row per day, no gaps, on
+      identical dates.
+    * Prices positive and finite, with low <= open, close <= high.
+    * Volume (base-asset units) finite and non-negative.
     """
     missing_columns = set(OHLCV_COLUMNS) - set(data.columns)
     if missing_columns:

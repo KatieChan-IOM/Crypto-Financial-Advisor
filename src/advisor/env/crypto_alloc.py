@@ -1,4 +1,53 @@
-"""Long-or-cash Gymnasium environment for BTC/ETH allocation."""
+"""Long-or-cash Gymnasium environment for BTC/ETH allocation.
+
+Timing and fills
+    An action chosen at the close of day t is filled at the open of t+1,
+    or fill_delay days later when that setting is positive (open t+2 for
+    1). A delayed order waits in a queue; the portfolio is held, and
+    drifts, until the first order is due, and the observation shows only
+    the weights actually held. Holdings drift overnight before the fill
+    and intraday after it. With w_t the risky weights at close t, w* the
+    new weights, c_t the fill cost and C/O close/open prices, the gross
+    portfolio return is
+
+        [1 + w_t·(O[t+1]/C[t] - 1)] * (1 - c_t)
+            * [1 + w*·(C[t+1]/O[t+1] - 1)] - 1.
+
+    Cash is the uninvested weight.
+
+Observations and actions
+    An observation is the day's scaled features (data up to that close
+    only) followed by the cash, BTC and ETH weights at that close. The
+    four actions are cash, 100% BTC, 100% ETH and 50/50, so the portfolio
+    is never short or leveraged. Every episode starts in cash.
+
+Episodes
+    An episode lasts episode_length steps from a random start (or the
+    first row without random_start). Under episode_sampling
+    "uniform_coverage" the episodes at the two data edges are shorter, at
+    least dsr_burn_in + 1 steps, so every step is equally likely to be
+    visited; with "full_length" the first and last rows are visited far
+    less than the middle (see uniform_coverage_bounds). There is no
+    terminal state: episodes end only by truncation, so learners keep
+    bootstrapping from the final state. The last feature row is only
+    observed, never acted on, so n rows allow n - 1 steps.
+
+Rewards
+    The risk-adjusted rewards use an exponential moving mean A and mean
+    square B of net returns, updated at rate max(dsr_eta, 1/n) after n
+    returns, so the first values are plain sample moments. With variance
+    B - A**2 and net return R (costs included):
+
+    * differential_sharpe (Moody and Saffell):
+      [B(R - A) - A(R**2 - B)/2] / variance**1.5. Zero for the first
+      dsr_burn_in steps and whenever the variance is at most
+      dsr_variance_floor, where B - A**2 is only rounding noise.
+    * volatility_penalized_return: R - vol_penalty * sqrt(variance).
+    * net_log_return: log(1 + R), plain wealth growth.
+
+    The moments restart every episode and are not observed. Every
+    setting above comes from EnvSettings, so the config hash covers it.
+"""
 
 from __future__ import annotations
 
@@ -27,17 +76,12 @@ def uniform_coverage_bounds(
 ) -> tuple[int, int]:
     """Return the inclusive range of virtual starts for uniform coverage.
 
-    An episode of up to length steps is placed by a virtual start v, which
-    may lie before the first step of the data (v < 0) or leave fewer than
-    length steps before the end. It covers steps v to v + length - 1,
-    clipped to the n_steps steps that exist (see episode_span). Allowing v
-    from -(length - shortest) to n_steps - shortest makes every episode at
-    least shortest steps long, and every step covered by exactly length
-    virtual starts, except the first and last shortest - 1 steps, which
-    slightly fewer reach (at worst length - shortest + 1) because shorter
-    episodes are not allowed. With shortest 1 the coverage of every step is
-    exactly equal. A full-length episode is shortest = length, which gives
-    the range 0 to n_steps - length.
+    A virtual start v places an episode over steps v to v + length - 1,
+    clipped to the data (see episode_span), so v may be negative. Allowing
+    v from -(length - shortest) to n_steps - shortest keeps every episode
+    at least shortest steps long and covers every step exactly length
+    times, except the first and last shortest - 1 steps, which are covered
+    slightly less often. shortest = length gives full-length episodes only.
     """
     return -(length - shortest), n_steps - shortest
 
@@ -47,9 +91,8 @@ def episode_span(
 ) -> tuple[int, int]:
     """Return (first step, number of steps) of the episode at virtual_start.
 
-    The episode covers steps virtual_start to virtual_start + length - 1,
-    clipped to the n_steps steps from 0 to n_steps - 1, so near either end of
-    the data it is shorter than length.
+    The episode is clipped to steps 0 to n_steps - 1, so it is shorter
+    than length near either end of the data.
     """
     first = max(virtual_start, 0)
     return first, min(virtual_start + length, n_steps) - first
@@ -58,58 +101,9 @@ def episode_span(
 class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     """Trade BTC/ETH using features known at the close of each UTC day.
 
-    An action chosen at close t is filled at open t+1, or fill_delay days
-    later when that setting is positive (open t+2 for 1): the order then
-    waits in a queue, the portfolio is held (and drifts) until the first one
-    is due, and the observation shows only the weights actually held, not
-    the orders waiting to fill. Holdings drift
-    overnight before that fill and intraday afterwards. With w_t denoting
-    risky weights at close t, w* the new weights, c_t the fill
-    cost, and C/O close/open prices, the portfolio gross return is
-
-    [1 + w_t·(O[t+1]/C[t] - 1)] * (1 - c_t) *
-    [1 + w*·(C[t+1]/O[t+1] - 1)] - 1.
-
-    Cash is implicit in the uninvested weight. features must already be
-    scaled with training-window statistics. market includes the OHLCV
-    warm-up needed to calculate the configured trailing slippage rates.
-
-    An observation holds the scaled features of the current day, which use
-    data up to that day's close only, followed by the cash, BTC and ETH
-    weights at that close. The four discrete actions are cash, 100% BTC, 100%
-    ETH and 50/50, so the portfolio is never short or leveraged. Every
-    episode starts in cash.
-
-    Every episode lasts episode_length steps from a random start (or from
-    the first row when random_start is false), except under
-    episode_sampling "uniform_coverage", where the episodes at the two data
-    edges are shorter (at least dsr_burn_in + 1 steps) so that every step of
-    the data is equally likely to be visited; with the default "full_length"
-    sampling the first and last rows are visited far less than the middle
-    (see uniform_coverage_bounds). There
-    is no terminal state, so an episode only ever ends by truncation at the
-    time limit, which lets learners keep bootstrapping from the final state.
-    The last feature row is only observed, never acted on, so n feature
-    rows allow n - 1 steps.
-
-    Both rewards use an exponential moving mean A and mean square B of
-    net returns, updated with rate max(dsr_eta, 1/n) after n returns
-    so the first values are plain sample moments. With variance
-    B - A**2 and return R, the differential Sharpe ratio (Moody and
-    Saffell) is [B(R - A) - A(R**2 - B)/2] / variance**1.5. It is zero for
-    the first dsr_burn_in steps, and whenever the variance is at most
-    dsr_variance_floor (the ratio divides by variance**1.5, and B - A**2 is
-    only rounding noise when the returns hardly vary). Both are settings,
-    so the config hash identifies them. volatility_penalized_return is
-    R - vol_penalty * sqrt(variance). net_log_return is log(1 + R), plain
-    wealth growth with no risk adjustment and no use of the moments.
-    Costs are already inside R.
-    The moments restart with every episode and are not part of the
-    observation.
-
-    Fees, slippage, reward and episode length come from settings, which is
-    the only way to configure them; from_config builds it from the hashed
-    experiment config.
+    See the module docstring for timing, observations, episodes and
+    rewards. Fees, slippage, reward and episode length come only from
+    settings; from_config builds them from the hashed experiment config.
     """
 
     metadata: dict[str, list[str]] = {"render_modes": []}
@@ -124,15 +118,20 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     ) -> None:
         """Validate the inputs and align prices and slippage to the features.
 
-        features has one row per UTC day (consecutive, indexed by midnight
-        timestamps) and the columns of feature_columns. market is long
-        OHLCV data for BTC and ETH that covers every feature date and, for
-        corwin_schultz slippage, enough earlier days to fill its window.
-        settings defaults to EnvSettings().
+        Args:
+            features: Scaled features, one row per consecutive UTC day
+                (midnight index), with the columns of feature_columns. Scale
+                them with training-window statistics only.
+            market: Long OHLCV data for BTC and ETH covering every feature
+                date and, for corwin_schultz slippage, enough earlier days to
+                fill its window.
+            settings: Environment settings; defaults to EnvSettings().
+            random_start: Start episodes at a random row instead of the first.
 
-        Raises TypeError for a non-bool random_start or a non-frame
-        features, and ValueError for any other invalid input,
-        including an episode_length the feature rows cannot hold.
+        Raises:
+            TypeError: For a non-bool random_start or non-frame features.
+            ValueError: For any other invalid input, including an
+                episode_length the feature rows cannot hold.
         """
         super().__init__()
         self._validate_features(features)
@@ -206,10 +205,10 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     ) -> CryptoAllocEnv:
         """Build the environment from the hashed experiment config.
 
-        This is how hashed runs create environments, so every setting that
-        affects results comes from config and is covered by its hash.
-        episode_length overrides the config for evaluation slices, which
-        are shorter than a training episode; it does not change the hash.
+        Hashed runs create environments this way, so every setting that
+        affects results is covered by the config hash. episode_length
+        overrides the config for evaluation slices, which are shorter than a
+        training episode; it does not change the hash.
         """
         return cls(
             features,
@@ -226,17 +225,16 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     ) -> tuple[np.ndarray, dict[str, object]]:
         """Start a new episode in cash and return its first observation.
 
-        With random_start the episode begins at a random feature row, drawn
-        by the configured episode_sampling: full_length draws a start that
-        leaves room for a whole episode_length steps, so every episode is
-        full; uniform_coverage draws so that every step of the data is
-        equally likely to be visited, which makes episodes at the two data
-        edges shorter (never fewer than dsr_burn_in + 1 steps). Without
-        random_start it begins at the first row and lasts episode_length
-        steps. seed reseeds the environment's generator; options is not
-        supported and must be empty. The info holds date (the UTC day of the
-        observation, whose close the first action is chosen at) and equity
-        (1.0).
+        With random_start the start row is drawn by episode_sampling (see the
+        module docstring); without it the episode starts at the first row.
+
+        Args:
+            seed: Reseeds the environment's generator.
+            options: Not supported; must be empty.
+
+        Returns:
+            The observation and an info dict with date (the UTC day whose
+            close the first action is chosen at) and equity (1.0).
         """
         super().reset(seed=seed)
         if options:
@@ -275,24 +273,22 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     ) -> tuple[np.ndarray, float, bool, bool, dict[str, object]]:
         """Fill action at the next open and advance one day.
 
-        action is chosen at the close of the current day and filled at
-        the next day's open. Returns the next observation, the reward,
-        terminated (always false), truncated (true on the last step
-        of the episode) and an info dict:
+        Returns:
+            The next observation, the reward, terminated (always False),
+            truncated (True on the episode's last step) and an info dict:
 
-        * date, fill_date: the UTC day just reached. It is both the
-          day of the new observation and the day of the fill.
-        * fill_prices: open price of each symbol at the fill.
-        * portfolio_return: net return from the old close to the new one,
-          after fee and slippage.
-        * turnover: sum of the absolute weight changes at the fill.
-        * fee, slippage: costs as fractions of portfolio value.
-        * equity: portfolio value, starting at 1.0 at reset.
-        * weights: risky [BTC, ETH] weights at the new close, after
-          the day's drift; the rest is cash.
+            * date, fill_date: the UTC day just reached (new observation and
+              fill day).
+            * fill_prices: each symbol's open at the fill.
+            * portfolio_return: net return from the old close to the new one.
+            * turnover: sum of absolute weight changes at the fill.
+            * fee, slippage: costs as fractions of portfolio value.
+            * equity: portfolio value, 1.0 at reset.
+            * weights: risky [BTC, ETH] weights at the new close, after drift.
 
-        Raises RuntimeError once the episode has ended and ValueError
-        for an invalid action.
+        Raises:
+            RuntimeError: Once the episode has ended.
+            ValueError: For an invalid action.
         """
         if self._steps >= self._length:
             raise RuntimeError("step called after the episode has ended")
@@ -353,12 +349,11 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
         return self._observation(), reward, False, truncated, info
 
     def _reward(self, portfolio_return: float) -> float:
-        """Return the reward for a net return and update the moments.
+        """Return the reward for a net return, then update the moments.
 
-        The reward uses the moments of the returns *before* this one, as in
-        the differential Sharpe derivation, and the moments are updated
-        afterwards. The variance is the exponentially weighted B - A**2,
-        floored at zero against rounding.
+        The reward uses the moments of the earlier returns, as in the
+        differential Sharpe derivation. The variance B - A**2 is floored at
+        zero against rounding.
         """
         mean = self._mean_return
         second_moment = self._second_moment
@@ -412,9 +407,8 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     def _validate_features(features: pd.DataFrame) -> None:
         """Raise unless features is a finite, consecutive UTC-day frame.
 
-        The checks run in an order that lets later ones assume earlier ones:
-        normalize needs a DatetimeIndex and the consecutive-day test
-        only makes sense for a unique, ordered index.
+        Each check can assume the earlier ones passed (normalize needs a
+        DatetimeIndex; the consecutive-day test needs a unique, ordered index).
         """
         if not isinstance(features, pd.DataFrame):
             raise TypeError("features must be a DataFrame")
@@ -482,12 +476,10 @@ class CryptoAllocEnv(gym.Env[np.ndarray, np.int64]):
     ) -> np.ndarray:
         """Return each asset's slippage rate on each feature date.
 
-        The result has shape (len(dates), 2) with columns in
-        MARKET_SYMBOLS order. Rates are fractions of the traded weight
-        and use bars up to the close of their own date. They are computed on
-        the whole market so the trailing window can reach into the warm-up
-        bars before the first feature date; a date whose window is not yet
-        full is reported as an error.
+        The result has shape (len(dates), 2), columns in MARKET_SYMBOLS order,
+        as fractions of the traded weight using bars up to each date's close.
+        Rates are computed on the whole market so the trailing window can use
+        the warm-up bars; a date whose window is not yet full is an error.
         """
         columns = []
         for symbol in MARKET_SYMBOLS:

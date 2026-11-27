@@ -38,15 +38,16 @@ flowchart LR
 | `training/` | `fold` (data slices), `model` (`build_ppo`), `callback`, `run` (`run_seed`, `run_seeds`, CLI), `references` (the baselines and the five slippage scenarios), `daily` (per-day validation CSV and the statistics computed from it), `null` (the random-policy null), `bundle` (exports a batch as a committable evidence bundle, refusing untraceable ones), `curves` (reads a batch's TensorBoard learning curves into a CSV with provenance, and the median and quartile band across seeds) and `summary`. |
 | `ledger/` | Append-only, file-locked trial ledger with external backups. |
 | `crosscheck/` | A from-scratch PPO used only to cross-check SB3. Never a source of reported results. |
-| `analysis/` | `signal_check` (training-window-only autocorrelation, rank IC and a fixed momentum rule) and `slippage_calibration` (the half-spread measured from Binance trade files). Exploratory; feed no reported result. |
+| `analysis/` | Diagnostics that feed no reported result: `signal_check` (training-window-only autocorrelation, rank IC and a fixed momentum rule), `slippage_calibration` (the half-spread measured from Binance trade files), `env_sanity` (constant-policy equity curves and the buy-and-hold check), `synthetic_check` (SB3 on planted-signal and pure-noise markets), `ppo_crosscheck` (the scratch PPO against SB3) and `shap_smoke` (grouped KernelSHAP runs end to end). |
 | `advice/` | The advisor: `recommend` follows a saved policy through validation to one decision day and returns its action, the contrast (next most likely action), occlusion-based reasons (a low-confidence flag when no concept supports the action) and the track record so far against buy-and-hold BTC; `format_advice` renders it in plain English with the risk warning. Refuses the sealed test period. Reports what a policy does; never trains, selects or scores one. |
-| `synthetic.py` | Planted-signal and pure-noise markets for diagnostics. |
+| `synthetic.py` | Planted-signal and pure-noise markets for diagnostics, and the seeding of training and held-out segments they share. |
 
 `scripts/` holds thin command-line entry points (`advise`, `train_ppo`, `fetch_snapshot`,
 `sanity_env`, `shap_smoke`, `synthetic_learning_check`, `ppo_crosscheck`,
 `signal_check`, `calibrate_slippage`, `export_fold1`, `export_learning_curves`).
-Library code lives in `src/` so it is type-checked, measured by coverage and
-importable by tests.
+Each one parses arguments, calls one function in `src/` and prints or saves
+the result. Library code lives in `src/` so it is type-checked, measured by
+coverage and importable by tests.
 
 ## Dependency direction
 
@@ -88,7 +89,7 @@ recorded in `log.md`.
 
 | To… | Change… |
 |---|---|
-| Add a feature | `features/engineering.py`; update `OBSERVATION_SIZE`'s consumers, the SHAP groups in `scripts/shap_smoke.py` and the advisor's concepts in `advice/advisor.concept_groups` |
+| Add a feature | `features/engineering.py`; update `OBSERVATION_SIZE`'s consumers, and the concept groups in `advice/advisor.concept_groups` (the SHAP smoke test reuses them) |
 | Add a slippage model | `config.SlippageModel`, `costs/models.slippage_rates`, and the table in `methods.md` |
 | Add a reward | `config.RewardType`, `CryptoAllocEnv._reward`, `EnvSettings` validation |
 | Add a performance metric | `eval.metrics.PerformanceMetrics` **and** `ledger.trial.TrialRecord` (a test checks they agree); this changes the ledger header, so migrate `ledger.csv` first |

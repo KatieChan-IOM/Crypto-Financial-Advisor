@@ -7,6 +7,9 @@ produce ledger trials.
 
 from __future__ import annotations
 
+import statistics
+from collections.abc import Iterable
+
 import numpy as np
 import pandas as pd
 
@@ -21,18 +24,64 @@ from advisor.features import FoldScaler, compute_features
 # segment gives the agent as much data as the project's does.
 TRAIN_DAYS = 578
 
+# (market, features, scaled features, scaler), as make_segment returns.
+Segment = tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, FoldScaler]
+
+
+def make_segments(
+    seed: int, signal: float, test_count: int
+) -> tuple[Segment, list[Segment]]:
+    """Build one training segment and test_count held-out segments.
+
+    Args:
+        seed: Run seed. Training uses 100 + seed; test segment i uses
+            200 + test_count * seed + i.
+        signal: BTC lag-1 autocorrelation to plant (0 for pure noise).
+        test_count: Number of held-out segments.
+
+    Returns:
+        The training segment and the held-out segments, each TRAIN_DAYS
+        long. Held-out segments reuse the training scaler.
+    """
+    # Different offsets make each held-out market a draw training never saw,
+    # and the test_count * seed term keeps neighbouring seeds' held-out sets
+    # disjoint. The synthetic check and the PPO cross-check share this, so
+    # for a given seed they see identical markets.
+    training = make_segment(TRAIN_DAYS, 100 + seed, signal)
+    tests = [
+        make_segment(
+            TRAIN_DAYS, 200 + test_count * seed + index, signal, training[3]
+        )
+        for index in range(test_count)
+    ]
+    return training, tests
+
+
+def median_or_none(values: Iterable[float | None]) -> float | None:
+    """Return the median of the values that are not None, or None if none.
+
+    An undefined Sharpe ratio (a policy whose returns never vary) is None,
+    and is skipped rather than counted as zero.
+    """
+    defined = [value for value in values if value is not None]
+    return float(statistics.median(defined)) if defined else None
+
 
 def make_segment(
     days: int, seed: int, signal: float, scaler: FoldScaler | None = None
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, FoldScaler]:
-    """Build a market, its features and the scaled features for days days.
+    """Build a market, its features and its scaled features for days days.
 
-    The market has days + WARMUP_DAYS bars because the features drop the
-    first WARMUP_DAYS; the market keeps them for the slippage window.
-    Without scaler a new FoldScaler is fitted on this segment, which
-    is the training segment. A supplied scaler is applied unchanged, which is
-    what an out-of-sample segment needs so that none of its statistics leak
-    into the scaling. Returns (market, features, scaled, scaler).
+    The market has days + WARMUP_DAYS bars: the features drop the warm-up,
+    the market keeps it for the slippage window.
+
+    Args:
+        scaler: None fits a new FoldScaler (a training segment); a given
+            scaler is applied unchanged (a held-out segment), so none of its
+            statistics leak into the scaling.
+
+    Returns:
+        (market, features, scaled, scaler).
     """
     market = make_market(days + WARMUP_DAYS, seed, signal)
     features = compute_features(market)
@@ -44,14 +93,19 @@ def make_segment(
 def make_market(days: int, seed: int, signal: float) -> pd.DataFrame:
     """Make BTC AR(1) returns with optional signal and noisy ETH returns.
 
-    Returns long OHLCV data for days UTC days from 2017-08-17. Daily log
-    returns are Gaussian noise with a 3% standard deviation. BTC's return
-    also carries signal times the previous return (signal is the
-    lag-1 autocorrelation to plant) and ETH's does not. The same seed
-    always gives the same market, and signal=0 gives the pure-noise
-    market built from the same random draws. Each open equals the previous
-    close, so there are no overnight gaps, and the high-low range is random
-    and unrelated to the returns.
+    Daily log returns are Gaussian noise (3% std); BTC's also carry signal
+    times the previous return, ETH's do not. The same seed always gives the
+    same market, and signal=0 gives the pure-noise market from the same
+    draws. Each open equals the previous close (no overnight gaps), and the
+    high-low range is random and unrelated to returns.
+
+    Args:
+        days: Number of UTC days, starting 2017-08-17.
+        seed: Seed of the one generator behind every draw.
+        signal: BTC lag-1 autocorrelation to plant.
+
+    Returns:
+        Long OHLCV data for BTC and ETH.
     """
     rng = np.random.default_rng(seed)
     # One generator drives every draw below in a fixed order, so a seed

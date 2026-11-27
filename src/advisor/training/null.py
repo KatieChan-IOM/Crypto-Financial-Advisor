@@ -81,14 +81,15 @@ def random_policy_null(
 ) -> RandomPolicyNull:
     """Run NULL_DRAWS random policies on the validation days; summarise them.
 
-    The days, fee and slippage are those of the policy's validation episode
-    (decisions on the validation features' dates). switch_probability is how
-    often a random policy draws a new action (1.0 is a fresh draw every day;
-    see random_policy_draws). policy_sharpe and policy_cumulative_return
-    place the policy in the distribution as a mid rank (the share of random
-    policies it beats, ties counting half); the Sharpe rank is None when the
-    policy's Sharpe ratio is undefined. Random draws whose returns do not
-    vary have no Sharpe ratio and are left out of the Sharpe distribution.
+    Days, fee and slippage are those of the policy's validation episode.
+    The policy is placed by mid rank (share of random policies it beats,
+    ties half). Draws whose returns never vary have no Sharpe ratio and are
+    left out of the Sharpe distribution.
+
+    Args:
+        switch_probability: Chance of a fresh action each day (see
+            random_policy_draws).
+        policy_sharpe: The policy's Sharpe; None leaves its rank undefined.
     """
     simulated = random_policy_draws(
         data.validation_market,

@@ -1,9 +1,10 @@
-"""Tests for the helpers in scripts.shap_smoke.
+"""Tests for advisor.analysis.shap_smoke.
 
 The script is a smoke test only: its SHAP values are never interpreted or
-used to select a policy. Most tests exercise the pure helpers (feature
-groups, group masks, action probabilities and the validation observations)
-with the untrained SB3 model from the model fixture. Only the last test
+used to select a policy. Most tests exercise the pure helpers (group masks
+and the validation observations) with the untrained SB3 model from the
+model fixture; the concept groups and action probabilities it reuses are
+tested in test_advice.py. Only the last test
 needs the optional shap package, and it skips itself when that is missing.
 """
 
@@ -16,16 +17,16 @@ import pytest
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import DummyVecEnv
 
+from advisor.advice import concept_groups
+from advisor.analysis.shap_smoke import (
+    expand_group_mask,
+    explain_observation,
+    run_shap_smoke,
+    validation_observations,
+)
 from advisor.env import OBSERVATION_SIZE, CryptoAllocEnv
 from advisor.features.engineering import feature_columns
 from advisor.training.model import build_ppo
-from scripts.shap_smoke import (
-    action_probabilities,
-    expand_group_mask,
-    explain_observation,
-    feature_groups,
-    validation_observations,
-)
 from tests.test_train_ppo import _small_config, _synthetic_data
 
 
@@ -48,43 +49,13 @@ def model() -> Iterator[PPO]:
     env.close()
 
 
-def test_feature_groups_reject_a_changed_feature_set() -> None:
-    """A feature set other than the expected 12 is rejected.
-
-    Otherwise the groups could quietly cover the wrong observation entries.
-    """
-    with pytest.raises(ValueError, match="12 market features"):
-        feature_groups(feature_columns()[:-1])
-
-
-def test_feature_groups_cover_all_observation_columns() -> None:
-    """The four groups cover every observation entry exactly once.
-
-    There are 8 trend entries (four horizons for two coins), 2 volatility,
-    2 trading-activity and 3 holding weights (cash, BTC, ETH).
-    """
-    groups = feature_groups(feature_columns())
-
-    assert list(groups) == [
-        "recent trend",
-        "volatility",
-        "trading activity",
-        "current holding",
-    ]
-    assert [len(indices) for indices in groups.values()] == [8, 2, 2, 3]
-    grouped_indices = sorted(
-        index for indices in groups.values() for index in indices
-    )
-    assert grouped_indices == list(range(15))
-
-
 def test_expand_group_mask_selects_whole_feature_groups() -> None:
     """A group switched on takes the observation's values, off the baseline's.
 
     The first mask row is all off and so equals the baseline; the second
     switches on only the trend and holding groups.
     """
-    groups = feature_groups(feature_columns())
+    groups = concept_groups(feature_columns())
     # The "feature absent" state: market features at zero (the training mean)
     # and the portfolio in cash, whose weight is observation entry 12.
     baseline = np.zeros(15)
@@ -129,7 +100,7 @@ def test_expand_group_mask_rejects_invalid_inputs(
     observation whose length differs from the baseline's and a baseline
     containing NaN.
     """
-    groups = feature_groups(feature_columns())
+    groups = concept_groups(feature_columns())
 
     with pytest.raises(ValueError, match=message):
         expand_group_mask(masks, baseline, observation, groups)
@@ -141,7 +112,7 @@ def test_expand_group_mask_leaves_its_inputs_unchanged() -> None:
     The result is a fresh copy, so one coalition cannot corrupt the inputs of
     the others.
     """
-    groups = feature_groups(feature_columns())
+    groups = concept_groups(feature_columns())
     baseline = np.zeros(15)
     observation = np.arange(15, dtype=float)
 
@@ -152,30 +123,6 @@ def test_expand_group_mask_leaves_its_inputs_unchanged() -> None:
 
     np.testing.assert_array_equal(baseline, np.zeros(15))
     np.testing.assert_array_equal(observation, np.arange(15, dtype=float))
-
-
-def test_action_probabilities_are_a_distribution_over_the_actions(
-    model: PPO,
-) -> None:
-    """Action probabilities are valid distributions that agree with SB3's pick.
-
-    Each of the six random observations gets four non-negative probabilities
-    summing to 1, and the likeliest one is the action SB3 would take, so SHAP
-    explains the probabilities that drive the policy.
-    """
-    observations = np.random.default_rng(0).normal(size=(6, OBSERVATION_SIZE))
-
-    probabilities = action_probabilities(model, observations)
-
-    assert probabilities.shape == (6, 4)
-    assert (probabilities >= 0).all()
-    # float32 probabilities sum to 1 only up to rounding.
-    np.testing.assert_allclose(probabilities.sum(axis=1), 1.0, rtol=1e-6)
-    # SB3's deterministic action is the likeliest one.
-    chosen = [
-        int(model.predict(row, deterministic=True)[0]) for row in observations
-    ]
-    assert chosen == probabilities.argmax(axis=1).tolist()
 
 
 def test_validation_observations_follow_one_deterministic_episode(
@@ -210,7 +157,7 @@ def test_exact_kernel_shap_returns_values_per_group_and_action(
     """
     # Optional extra (pip install -e .[explain]): skip, do not fail.
     pytest.importorskip("shap")
-    groups = feature_groups(feature_columns())
+    groups = concept_groups(feature_columns())
     baseline = np.zeros(OBSERVATION_SIZE)
     baseline[len(feature_columns())] = 1.0
 
@@ -219,3 +166,20 @@ def test_exact_kernel_shap_returns_values_per_group_and_action(
     )
 
     assert shape == (1, 4, 4)
+
+
+def test_smoke_report_explains_each_validation_day(model: PPO) -> None:
+    """The report has one (1, 4, 4) value shape per explained day.
+
+    It names the four concept groups and says the values are not evidence.
+    Skipped when the optional shap package is not installed.
+    """
+    pytest.importorskip("shap")
+    market, features = _synthetic_data()
+
+    report = run_shap_smoke(model, _small_config(), features, market)
+
+    assert report["validation_days"] == 5
+    assert report["shap_value_shapes"] == [[1, 4, 4]] * 5
+    assert report["feature_groups"] == list(concept_groups(feature_columns()))
+    assert "not interpreted" in report["notice"]

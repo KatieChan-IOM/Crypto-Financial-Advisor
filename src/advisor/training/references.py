@@ -36,12 +36,10 @@ def baseline_frames(
 ) -> dict[str, pd.DataFrame]:
     """Return the references' daily results on the policy's validation dates.
 
-    The frames are buy_and_hold_btc, equal_weight_btc_eth (monthly
-    rebalanced), buy_and_hold_eth and cash, traded with the config's fee,
-    slippage model and fill delay and decided on the same days as the policy,
-    so the comparison covers the same returns. The last two are references
-    rather than competitors: the coin the policy did not hold, and doing
-    nothing.
+    buy_and_hold_btc, equal_weight_btc_eth (monthly), buy_and_hold_eth and
+    cash, with the config's fee, slippage and fill delay, deciding on the
+    policy's days. The last two are references rather than competitors:
+    the coin the policy did not hold, and doing nothing.
     """
     dates = pd.DatetimeIndex(data.validation_features.index)
     settings: ExecutionSettings = {
@@ -87,19 +85,16 @@ def evaluate_baselines(
 def cost_scenarios(config: ExperimentConfig) -> dict[str, ExperimentConfig]:
     """Return the config under each slippage scenario every run reports.
 
-    The scenarios differ only in slippage (the fee, fill delay and everything
-    else are the config's), so the same policy and references can be scored
-    under each:
+    Only slippage differs between scenarios:
 
     * fee_only: no slippage, the optimistic reference.
-    * fixed_bps: a constant half-spread of config.slippage_bps.
-    * fixed_bps_doubled: twice that, the Evaluation Plan's slippage stress.
-    * corwin_schultz: the smoothed daily high-low estimate, over the config's
-      slippage_window. It overstates the measured half-spread on this data by
-      more than an order of magnitude (see the slippage calibration), so it
-      is a stress case.
-    * corwin_schultz_daily: that estimate with each day floored at zero
-      before averaging (window 1), the harshest case.
+    * fixed_bps: constant half-spread of config.slippage_bps.
+    * fixed_bps_doubled: twice that, the Evaluation Plan's stress.
+    * corwin_schultz: smoothed daily high-low estimate over
+      slippage_window; a stress case, as it overstates the measured
+      half-spread by more than tenfold.
+    * corwin_schultz_daily: each day floored at zero before averaging
+      (window 1), the harshest case.
     """
     return {
         "fee_only": replace(config, slippage_model="none"),

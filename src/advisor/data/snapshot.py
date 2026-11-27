@@ -109,10 +109,9 @@ def _verified_parquet_range(
 ) -> tuple[date, date]:
     """Return the first and last UTC date in a snapshot, from its footer.
 
-    Only the Parquet metadata is read, never the rows. The timestamp
-    column must be UTC and every row group must carry complete min/max
-    statistics with no nulls, so that they are exact bounds. window
-    refuses a range that reaches into the test block.
+    Only Parquet metadata is read. The timestamp column must be UTC and
+    every row group needs complete, null-free min/max statistics, so they
+    are exact bounds.
 
     Raises:
         ValueError: If the timestamp column or its statistics are unusable,
@@ -201,19 +200,20 @@ def write_snapshot(
     *,
     revision: int | None = None,
 ) -> Path:
-    """Write a dated snapshot once and append its metadata to the manifest.
+    """Write a dated snapshot once and add it to the manifest.
 
-    The file is binance_1d_<YYYYMMDD>[_<revision>].parquet in
-    snapshot_dir (created if needed), where snapshot_date is the day
-    the data was fetched. A snapshot is never overwritten: to freeze new
-    data on the same day, pass revision of at least 2, which leaves the
-    original untouched so configs pinned to it still verify. data must
-    pass validate_ohlcv. Returns the path of the new file.
+    The file is binance_1d_<YYYYMMDD>[_<revision>].parquet in snapshot_dir
+    (created if needed), dated by snapshot_date, the day of the fetch. A
+    snapshot is never overwritten: to freeze new data on the same day pass
+    revision >= 2, so configs pinned to the original still verify.
+
+    Returns:
+        The path of the new file.
 
     Raises:
-        ValueError: If revision is not an int of at least 2, the data
-            is invalid or the existing manifest is malformed.
-        FileExistsError: If the file or a manifest entry of that name exists.
+        ValueError: If revision is not an int >= 2, data fails
+            validate_ohlcv, or the existing manifest is malformed.
+        FileExistsError: If the file or its manifest entry exists.
     """
     if revision is not None and (type(revision) is not int or revision < 2):
         raise ValueError("snapshot revision must be an integer of at least 2")
@@ -285,24 +285,18 @@ def load_snapshot(
 ) -> pd.DataFrame:
     """Load a verified snapshot that covers [start, end).
 
-    The interval specifies required coverage, not a filter: the complete
-    snapshot is returned. Callers must select their training or validation
-    dates explicitly to avoid mixing data between those windows. The
-    interval is half-open in UTC dates, so end itself is not required.
-
-    The checks run in this order, and the guard-related ones come before any
-    row is read: interval types and the window guard, the manifest entry,
-    the file's SHA-256, the Parquet footer (UTC timestamps, complete
-    statistics, window guard on the date range), the footer range
-    against the manifest and the requested interval, and finally the rows
-    against the manifest.
+    The interval is required coverage, not a filter: the whole snapshot is
+    returned, and callers select training or validation dates explicitly.
+    Every guard check runs before any row is read: interval and window
+    guard, manifest entry, SHA-256, Parquet footer (UTC, complete
+    statistics, guard on its date range), footer against manifest and
+    interval, and finally the rows against the manifest.
 
     Raises:
         TypeError: If start or end is not an exact date.
-        ValueError: If start >= end, window refuses the interval or
-            the snapshot's dates, the snapshot is not in the manifest, or the
-            file, its footer or its rows disagree with the manifest or do
-            not cover the interval.
+        ValueError: If start >= end, the guard refuses the interval or the
+            snapshot's dates, the snapshot is unlisted, or the file, footer
+            or rows disagree with the manifest or miss the interval.
     """
     if type(start) is not date or type(end) is not date:
         raise TypeError("snapshot interval boundaries must be dates")
@@ -359,18 +353,17 @@ def load_configured_snapshot(
 
 
 def select_dates(frame: pd.DataFrame, start: date, end: date) -> pd.DataFrame:
-    """Rows with UTC date in [start, end), with their index labels kept.
+    """Return the rows whose UTC date is in [start, end), keeping their index.
 
-    Works on OHLCV data (timestamp column, which takes precedence) and on
-    feature frames (DatetimeIndex), so each training or validation slice
-    is explicit. The timestamps must be timezone-aware; any zone works, as
-    the bounds are UTC midnights.
+    Works on OHLCV data (timestamp column, preferred) and on feature
+    frames (DatetimeIndex). Timestamps must be timezone-aware; any zone
+    works, as the bounds are UTC midnights.
 
     Raises:
-        TypeError: If start or end is not an exact date, or the
-            timestamps are naive.
-        ValueError: If start >= end or the frame has neither a
-            timestamp column nor a DatetimeIndex.
+        TypeError: If start or end is not an exact date, or timestamps are
+            naive.
+        ValueError: If start >= end, or the frame has neither a timestamp
+            column nor a DatetimeIndex.
     """
     if type(start) is not date or type(end) is not date:
         raise TypeError("selection boundaries must be dates")

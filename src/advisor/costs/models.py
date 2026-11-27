@@ -70,27 +70,29 @@ def corwin_schultz_spread(
 ) -> pd.Series:
     """Estimate the Corwin-Schultz (2012) bid-ask spread from daily bars.
 
-    Returns the full relative spread as a fraction of price (not bps and not
-    the half-spread; :func:`slippage_rates` halves it). high and low
-    are one coin's daily series in date order, without gaps, and share an
-    index. With H and L the day's high and low, the estimate at day t
-    uses days t-1 and t only:
+    With H and L the high and low, the estimate for day t uses days t-1
+    and t only:
 
-    * beta = ln(H_t/L_t)**2 + ln(H_{t-1}/L_{t-1})**2, the squared
-      one-day ranges.
-    * gamma = ln(max(H_t, H_{t-1}) / min(L_t, L_{t-1}))**2, the squared
-      two-day range.
-    * alpha = (sqrt(2*beta) - sqrt(beta)) / K - sqrt(gamma / K) with
-      K = 3 - 2*sqrt(2). This is the spread, in log terms, left once the
-      volatility part of the range is removed: volatility scales with the
-      square root of time while the spread does not, which is also why
-      K = (sqrt(2) - 1)**2.
-    * daily spread = 2 * (exp(alpha) - 1) / (1 + exp(alpha)).
+    * beta = ln(H_t/L_t)**2 + ln(H_{t-1}/L_{t-1})**2
+    * gamma = ln(max(H_t, H_{t-1}) / min(L_t, L_{t-1}))**2
+    * alpha = (sqrt(2*beta) - sqrt(beta)) / K - sqrt(gamma / K), with
+      K = 3 - 2*sqrt(2) = (sqrt(2) - 1)**2. Volatility grows with the
+      square root of time and the spread does not, so this removes the
+      volatility part of the range.
+    * spread = 2 * (exp(alpha) - 1) / (1 + exp(alpha))
 
-    The trailing window mean of the unclipped daily values is then
-    floored at zero (daily values are often negative and must be allowed to
-    cancel before flooring). The first window values are NaN, as are any
-    values whose window contains a NaN bar. window=1 floors each day.
+    The trailing window mean of the daily values is then floored at zero
+    (daily values are often negative and must cancel first; window=1 floors
+    each day). Values are NaN until the window fills, or if it holds a NaN.
+
+    Args:
+        high: One coin's daily highs, in date order without gaps.
+        low: The matching lows, on the same index.
+        window: Days in the trailing mean.
+
+    Returns:
+        The full relative spread as a fraction of price (slippage_rates
+        halves it).
 
     Raises:
         ValueError: If window is not a positive int, or a bar has
@@ -119,13 +121,10 @@ def slippage_rates(
 ) -> pd.Series:
     """Return one asset's per-day slippage rate (half-spread) as a fraction.
 
-    The value at day t is known at day t's close, so it can price the fill of
-    a decision taken at that close. none is zero; fixed_bps is the
-    constant fixed_bps basis points (zero unless given, so pass it
-    explicitly); corwin_schultz is half of
-    :func:`corwin_schultz_spread` over window days and is NaN until the
-    window has filled. EnvSettings caps the window at the 60-day feature
-    warm-up so the rate is defined on every usable day.
+    The rate for day t is known at its close, so it can price the fill of
+    that close's decision. none is zero; fixed_bps is fixed_bps basis
+    points (zero unless passed); corwin_schultz is half of
+    corwin_schultz_spread over window days, NaN until the window fills.
 
     Raises:
         ValueError: If model is not a supported slippage model.
@@ -147,18 +146,19 @@ def compute_costs(
 ) -> TradeCosts:
     """Return the cost of rebalancing from weights_old to weights_new.
 
-    The one cost function shared by the environment and the baselines (via
-    advisor.execution). Both weight vectors are risky-asset weights at
-    the fill, long-or-cash (non-negative, summing to at most 1). The fee is
-    fee_rate on the turnover and slippage charges each asset's traded
-    weight its own half_spreads entry (see :func:`slippage_rates`);
-    None disables slippage.
+    The one cost function shared by the environment and the baselines.
+    The fee is fee_rate on turnover; slippage charges each asset's traded
+    weight its half_spreads entry (None disables slippage).
+
+    Args:
+        weights_old: Risky weights before the fill, long-or-cash.
+        weights_new: Risky weights after the fill, long-or-cash.
 
     Raises:
         ValueError: If the weights are not finite, non-negative, equally
-            shaped 1D arrays summing to at most 1, if fee_rate is not in
-            [0, 1), or if half_spreads does not match the weights'
-            shape or is not finite and non-negative.
+            shaped 1D arrays summing to at most 1, fee_rate is not in
+            [0, 1), or half_spreads does not match the weights or is not
+            finite and non-negative.
     """
     old = np.asarray(weights_old, dtype=float)
     new = np.asarray(weights_new, dtype=float)

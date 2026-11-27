@@ -121,20 +121,24 @@ def _check_matches_run(
 def export_learning_curves(
     summary_path: Path, runs_root: Path, output_path: Path
 ) -> Path:
-    """Write the curves of every run in a summary to output_path (a CSV).
+    """Write the curves of every run in a summary to a CSV.
 
-    summary_path is a summary.json (the one in a bundle, or a
-    summary_<uuid>.json from run_seeds) and runs_root the folder holding each
-    run's TensorBoard folder, named by run id (runs/prototype). The CSV has
-    CURVE_COLUMNS, runs in summary order, LF line endings. Beside it,
-    <name>.provenance.json records the summary's hash, each run's event file
-    and its hash, the tags, the row count and the CSV's hash. Returns the
-    provenance path.
+    The CSV has CURVE_COLUMNS, runs in summary order and LF line endings.
+    Beside it, <name>.provenance.json records the hashes of the summary,
+    each run's event file and the CSV, plus the tags and row count.
+
+    Args:
+        summary_path: A bundle's summary.json or a run_seeds summary.
+        runs_root: Folder holding each run's TensorBoard folder, by run id.
+        output_path: The CSV to write.
+
+    Returns:
+        The provenance path.
 
     Raises:
-        CurveError: If output_path exists (earlier evidence is never
-            overwritten), a run's log is missing, ambiguous or does not match
-            the summary, or the summary has no runs.
+        CurveError: If output_path exists (evidence is never overwritten),
+            a run's log is missing, ambiguous or does not match, or the
+            summary has no runs.
     """
     provenance_path = output_path.with_name(
         f"{output_path.stem}.provenance.json"

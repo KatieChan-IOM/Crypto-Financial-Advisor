@@ -114,13 +114,15 @@ class TrackRecord:
 class Advice:
     """Everything the advisor says about one decision day.
 
-    action is decided at the close of date and filled at the next open
-    (or later under a fill delay). probabilities are the policy's
-    probabilities for the four actions, by index; alternative is the most
-    likely other action. holding is the [cash, BTC, ETH] weights held at
-    the close. low_confidence is true when no concept supports the
-    advice, and then reasons is empty. track_record is None on the first
-    validation day, which has no history.
+    Attributes:
+        action: Decided at the close of date, filled at the next open (or
+            later under a fill delay).
+        probabilities: The policy's probability for each action, by index.
+        alternative: The most likely other action.
+        holding: [cash, BTC, ETH] weights held at the close.
+        low_confidence: True when no concept supports the advice; reasons
+            is then empty.
+        track_record: None on the first validation day (no history yet).
     """
 
     date: pd.Timestamp
@@ -137,10 +139,13 @@ class Advice:
 def concept_groups(columns: list[str]) -> dict[str, tuple[int, ...]]:
     """Map the observation's 15 entries to the four explanation concepts.
 
-    columns is the 12 market feature names in observation order; the
-    three holding weights follow them. Raises ValueError unless the
-    groups together cover every one of the OBSERVATION_SIZE entries
-    exactly once, so a renamed, added or missing feature is caught.
+    Args:
+        columns: The 12 market feature names in observation order; the
+            three holding weights follow them.
+
+    Raises:
+        ValueError: Unless the groups cover every observation entry exactly
+            once, so a renamed, added or missing feature is caught.
     """
     groups = {
         "recent trend": tuple(
@@ -168,10 +173,23 @@ def concept_groups(columns: list[str]) -> dict[str, tuple[int, ...]]:
     return groups
 
 
+def concept_baseline() -> np.ndarray:
+    """Return the 'concept removed' values: training averages and all cash.
+
+    Scaled features are zero at their training mean; the holding entries
+    are [cash, BTC, ETH] weights, set to all cash.
+    """
+    baseline = np.zeros(len(feature_columns()) + HOLDING_COUNT, dtype=float)
+    baseline[len(feature_columns())] = 1.0
+    return baseline
+
+
 def policy_probabilities(model: PPO, observations: np.ndarray) -> np.ndarray:
     """Return the policy's action probabilities, one row per observation.
 
-    Raises ValueError unless the result is a finite (rows, 4) array.
+    Raises:
+        TypeError: If the policy is not categorical (discrete actions).
+        ValueError: Unless the result is a finite (rows, 4) array.
     """
     tensor = torch.as_tensor(
         np.atleast_2d(observations), dtype=torch.float32, device=model.device
@@ -199,13 +217,16 @@ def occlusion_importance(
 ) -> dict[str, float]:
     """Return how much each concept supports action, by removing it.
 
-    Each concept's entries are replaced in turn with baseline (the
-    training average and an all-cash holding), and its importance is the
-    chosen action's probability on observation minus its probability with
-    the concept removed. probabilities maps a (rows, 15) array to
-    (rows, 4) action probabilities. All concepts are scored in one call.
+    A concept's importance is the action's probability on observation minus
+    its probability with that concept's entries set to baseline (training
+    average, all cash). All concepts are scored in one call.
 
-    Raises ValueError for mismatched or non-finite vectors.
+    Args:
+        probabilities: Maps (rows, 15) observations to (rows, 4) action
+            probabilities.
+
+    Raises:
+        ValueError: For mismatched or non-finite vectors.
     """
     observation = np.asarray(observation, dtype=float)
     baseline = np.asarray(baseline, dtype=float)
@@ -243,9 +264,10 @@ def check_advice_date(
 ) -> pd.Timestamp:
     """Return day as a UTC-midnight timestamp, if the advisor may use it.
 
-    Raises ValueError for a day in the sealed test block (checked first,
-    by the project's data guard as well) or outside the validation decision
-    days, naming the days that are available.
+    Raises:
+        ValueError: For a day in the sealed test block (also checked by the
+            data guard) or outside the validation decision days; the
+            message names the days available.
     """
     timestamp = pd.Timestamp(day)
     timestamp = (
@@ -280,10 +302,12 @@ def recommend(
     """Return the advisor's advice for the close of day.
 
     The policy is followed deterministically from the first validation
-    decision up to day, so the advice starts from the holding a user who
-    had followed it would have, and the track record uses no data after
-    day's close. Raises ValueError for a day the advisor may not use
-    (see check_advice_date).
+    decision up to day, so the advice starts from the holding a follower
+    would have, and the track record uses no data after day's close.
+
+    Raises:
+        ValueError: For a day the advisor may not use (see
+            check_advice_date).
     """
     timestamp = check_advice_date(day, config, data)
     # check_advice_date guarantees the day is one of the decision days.
@@ -300,7 +324,7 @@ def recommend(
     importance = occlusion_importance(
         lambda rows: policy_probabilities(model, rows),
         observation,
-        _baseline(),
+        concept_baseline(),
         groups,
         action,
     )
@@ -476,17 +500,6 @@ def _compound(returns: np.ndarray) -> float:
     more; a track record can be one day long.
     """
     return float(np.expm1(np.log1p(np.asarray(returns, dtype=float)).sum()))
-
-
-def _baseline() -> np.ndarray:
-    """The 'concept removed' values: training averages and all cash.
-
-    Scaled features are zero at their training mean; the holding entries
-    are [cash, BTC, ETH] weights, set to all cash.
-    """
-    baseline = np.zeros(len(feature_columns()) + HOLDING_COUNT, dtype=float)
-    baseline[len(feature_columns())] = 1.0
-    return baseline
 
 
 def _coins_in(*actions: int) -> list[str]:

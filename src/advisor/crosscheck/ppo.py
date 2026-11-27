@@ -39,12 +39,11 @@ HIDDEN_SIZES = (64, 64)
 class Rollout:
     """One batch of experience collected from several environments.
 
-    Every array is time-major with shape (n_steps, n_envs); observations
-    add a trailing feature axis. values are the critic's estimates for
-    observations when the actions were chosen. next_values are its
-    estimates for the observation each step led to, taken *before* any reset,
-    so a time-limit truncation can bootstrap from the state it reached.
-    terminated and truncated flag the end of an episode on that step.
+    Arrays are time-major, shape (n_steps, n_envs); observations add a
+    feature axis. values are the critic's estimates when each action was
+    chosen; next_values are its estimates of the state each step reached,
+    taken before any reset, so a truncation can bootstrap from it.
+    terminated and truncated flag an episode ending on that step.
     """
 
     observations: np.ndarray
@@ -57,6 +56,17 @@ class Rollout:
     truncated: np.ndarray
 
 
+@dataclass(frozen=True)
+class _Samples:
+    """A rollout flattened to one row per sample, ready for minibatches."""
+
+    observations: torch.Tensor
+    actions: torch.Tensor
+    old_log_probabilities: torch.Tensor
+    advantages: torch.Tensor
+    returns: torch.Tensor
+
+
 def compute_gae(
     rewards: np.ndarray,
     values: np.ndarray,
@@ -66,17 +76,19 @@ def compute_gae(
     gamma: float,
     gae_lambda: float = GAE_LAMBDA,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Return GAE advantages and targets, bootstrapping truncations.
+    """Return GAE advantages and value targets, bootstrapping truncations.
 
-    Inputs share one shape with time on the first axis. A step's TD error
-    bootstraps from next_values unless the episode terminated; the
-    advantage trace is cut after any episode end, because the next row then
-    belongs to a fresh episode. A truncation (time limit) still bootstraps,
-    since the state it reached is not a real end. Returns the advantages and
-    the value targets (advantages + values).
+    Inputs share one shape, time first. A step's TD error bootstraps from
+    next_values unless the episode terminated, and the advantage trace is
+    cut after any episode end (the next row is a fresh episode). A
+    truncation still bootstraps: hitting the time limit is not a real end.
 
-    Raises ValueError for mismatched shapes, non-finite values, or
-    gamma or gae_lambda outside [0, 1].
+    Returns:
+        The advantages and the targets (advantages + values).
+
+    Raises:
+        ValueError: For mismatched shapes, non-finite values, or gamma or
+            gae_lambda outside [0, 1].
     """
     rewards = np.asarray(rewards, dtype=np.float64)
     values = np.asarray(values, dtype=np.float64)
@@ -147,13 +159,14 @@ def clipped_policy_loss(
     advantages: torch.Tensor,
     clip_range: float,
 ) -> torch.Tensor:
-    """Compute PPO's clipped surrogate policy loss.
+    """Return PPO's clipped surrogate policy loss.
 
-    Returns the negated mean of min(ratio * A, clip(ratio) * A), where the
-    ratio is exp(new - old), so minimising it maximises the objective.
+    The negated mean of min(ratio * A, clip(ratio) * A), with ratio
+    exp(new - old), so minimising it maximises the objective.
 
-    Raises ValueError if the three tensors differ in shape or
-    clip_range is not positive and finite.
+    Raises:
+        ValueError: If the tensors differ in shape or clip_range is not
+            positive and finite.
     """
     if (
         new_log_probabilities.shape != old_log_probabilities.shape
@@ -224,16 +237,16 @@ class _ActorCritic(nn.Module):
 class PPOAgent:
     """Minimal CPU PPO trainer used only for the synthetic cross-check.
 
-    The network is the fixed HIDDEN_SIZES MLP pair; config supplies
-    the learning rate, rollout and minibatch sizes, epochs, gamma and clip
-    range, and ent_coef is passed separately (callers use
-    config.ent_coef). seed fixes the weight initialisation, the
-    action sampling and the minibatch order. Each of those has its own random
-    generator, so none of them touches the global torch or NumPy state, and
-    they follow the streams SB3 draws from when it is seeded identically.
+    The network is the fixed HIDDEN_SIZES MLP pair; config supplies the
+    learning rate, rollout and minibatch sizes, epochs, gamma and clip
+    range. seed fixes weight initialisation, action sampling and minibatch
+    order, each with its own generator that follows the stream SB3 uses
+    when seeded the same way, so the global torch and NumPy state is
+    untouched.
 
-    Raises ValueError for invalid sizes, ent_coef or seed, or a
-    net_arch other than HIDDEN_SIZES.
+    Raises:
+        ValueError: For invalid sizes, ent_coef or seed, or a net_arch
+            other than HIDDEN_SIZES.
     """
 
     def __init__(
@@ -247,9 +260,10 @@ class PPOAgent:
     ) -> None:
         """Validate the setup and seed the three independent generators.
 
-        Raises ValueError for non-positive sizes, a negative or
-        non-finite ent_coef, an invalid seed, or a net_arch
-        other than HIDDEN_SIZES.
+        Raises:
+            ValueError: For non-positive sizes, a negative or non-finite
+                ent_coef, an invalid seed, or a net_arch other than
+                HIDDEN_SIZES.
         """
         if observation_size < 1 or action_count < 2:
             raise ValueError("observation and action sizes must be positive")
@@ -289,10 +303,14 @@ class PPOAgent:
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Choose actions for a batch of observations.
 
-        Returns the actions, their log-probabilities and the state values.
-        deterministic takes the most likely action and leaves the
-        sampling generator untouched; otherwise actions are sampled.
-        Raises ValueError for non-finite or wrongly sized observations.
+        deterministic takes the most likely action and leaves the sampling
+        generator untouched; otherwise actions are sampled.
+
+        Returns:
+            The actions, their log-probabilities and the state values.
+
+        Raises:
+            ValueError: For non-finite or wrongly sized observations.
         """
         tensor = self._observation_tensor(observations)
         with torch.inference_mode():
@@ -341,14 +359,18 @@ class PPOAgent:
         environments: Sequence[gym.Env[np.ndarray, np.int64]],
         total_timesteps: int,
     ) -> int:
-        """Train full PPO rollouts until the requested step budget is met.
+        """Train whole rollouts until total_timesteps is reached.
 
-        Returns the steps trained, a whole number of rollouts of
-        n_steps * n_envs, so it can exceed total_timesteps exactly as
-        in SB3. Environment i is seeded with seed + i, as SB3's
-        DummyVecEnv does, and is reset without a seed after each episode.
-        Raises ValueError unless there are config.n_envs environments
-        and total_timesteps is a positive integer.
+        Environment i is seeded with seed + i, as SB3's DummyVecEnv does,
+        and reset without a seed after each episode.
+
+        Returns:
+            The steps trained, a whole number of n_steps * n_envs rollouts,
+            so it can exceed total_timesteps exactly as in SB3.
+
+        Raises:
+            ValueError: Unless there are config.n_envs environments and
+                total_timesteps is a positive int.
         """
         if not environments:
             raise ValueError("at least one environment is required")
@@ -377,138 +399,152 @@ class PPOAgent:
         return self.num_timesteps
 
     def update(self, rollout: Rollout) -> dict[str, float]:
-        """Apply configured PPO epochs to one fixed rollout.
+        """Apply the configured PPO epochs to one fixed rollout.
 
-        Returns the means over all minibatches of policy_loss,
-        value_loss, entropy and clip_fraction (the share of
-        samples whose probability ratio left the clip range). Raises
-        ValueError if the rollout arrays are not
-        (steps, envs[, observation]) shaped consistently.
+        Returns:
+            Means over all minibatches of policy_loss, value_loss,
+            entropy and clip_fraction (the share of samples whose
+            probability ratio left the clip range).
+
+        Raises:
+            ValueError: If the rollout arrays are not consistently
+                (steps, envs[, observation]) shaped.
+        """
+        samples = self._training_samples(rollout)
+        sample_count = len(samples.actions)
+        totals = dict.fromkeys(
+            ("policy_loss", "value_loss", "entropy", "clip_fraction"), 0.0
+        )
+        batch_count = 0
+        for _ in range(self.config.n_epochs):
+            order = torch.as_tensor(
+                self._batch_rng.permutation(sample_count), dtype=torch.long
+            )
+            for start in range(0, sample_count, self.config.batch_size):
+                indices = order[start : start + self.config.batch_size]
+                for name, value in self._train_minibatch(
+                    samples, indices
+                ).items():
+                    totals[name] += value
+                batch_count += 1
+        return {name: value / batch_count for name, value in totals.items()}
+
+    def _training_samples(self, rollout: Rollout) -> _Samples:
+        """Validate a rollout and flatten it into per-sample tensors.
+
+        Advantages and returns are computed once, from the values the policy
+        had while collecting, and then held fixed for every epoch. Samples
+        are ordered environment by environment, as SB3 orders them.
         """
         observations = np.asarray(rollout.observations, dtype=np.float32)
         if observations.ndim != 3 or observations.shape[2] != (
             self.observation_size
         ):
             raise ValueError("rollout observations have an invalid shape")
-        rollout_shape = observations.shape[:2]
-        arrays = {
-            "actions": np.asarray(rollout.actions),
-            "old_log_probabilities": np.asarray(
-                rollout.old_log_probabilities, dtype=np.float32
-            ),
-            "values": np.asarray(rollout.values, dtype=np.float32),
-            "rewards": np.asarray(rollout.rewards, dtype=np.float32),
-            "next_values": np.asarray(rollout.next_values, dtype=np.float32),
-            "terminated": np.asarray(rollout.terminated, dtype=bool),
-            "truncated": np.asarray(rollout.truncated, dtype=bool),
-        }
-        if any(value.shape != rollout_shape for value in arrays.values()):
+        actions = np.asarray(rollout.actions)
+        old_log_probabilities = np.asarray(
+            rollout.old_log_probabilities, dtype=np.float32
+        )
+        values = np.asarray(rollout.values, dtype=np.float32)
+        rewards = np.asarray(rollout.rewards, dtype=np.float32)
+        next_values = np.asarray(rollout.next_values, dtype=np.float32)
+        terminated = np.asarray(rollout.terminated, dtype=bool)
+        truncated = np.asarray(rollout.truncated, dtype=bool)
+        fields = (
+            actions,
+            old_log_probabilities,
+            values,
+            rewards,
+            next_values,
+            terminated,
+            truncated,
+        )
+        if any(field.shape != observations.shape[:2] for field in fields):
             raise ValueError("rollout fields must have matching shapes")
 
-        # Advantages and targets are computed once, from the values the
-        # policy had while collecting, and then held fixed for every epoch.
         advantages, returns = compute_gae(
-            arrays["rewards"],
-            arrays["values"],
-            arrays["next_values"],
-            arrays["terminated"],
-            arrays["truncated"],
+            rewards,
+            values,
+            next_values,
+            terminated,
+            truncated,
             self.config.gamma,
         )
-        flattened_observations = torch.as_tensor(
-            _flatten_env_major(observations).reshape(-1, self.observation_size)
-        )
-        flattened_actions = torch.as_tensor(
-            _flatten_env_major(arrays["actions"]).reshape(-1),
-            dtype=torch.long,
-        )
-        flattened_old_log_probabilities = torch.as_tensor(
-            _flatten_env_major(arrays["old_log_probabilities"]).reshape(-1)
-        )
-        flattened_advantages = torch.as_tensor(
-            _flatten_env_major(advantages).reshape(-1),
-            dtype=torch.float32,
-        )
-        flattened_returns = torch.as_tensor(
-            _flatten_env_major(returns).reshape(-1),
-            dtype=torch.float32,
+        return _Samples(
+            observations=torch.as_tensor(
+                _flatten_env_major(observations).reshape(
+                    -1, self.observation_size
+                )
+            ),
+            actions=torch.as_tensor(
+                _flatten_env_major(actions).reshape(-1), dtype=torch.long
+            ),
+            old_log_probabilities=torch.as_tensor(
+                _flatten_env_major(old_log_probabilities).reshape(-1)
+            ),
+            advantages=torch.as_tensor(
+                _flatten_env_major(advantages).reshape(-1),
+                dtype=torch.float32,
+            ),
+            returns=torch.as_tensor(
+                _flatten_env_major(returns).reshape(-1), dtype=torch.float32
+            ),
         )
 
-        sample_count = len(flattened_actions)
-        metric_totals = {
-            "policy_loss": 0.0,
-            "value_loss": 0.0,
-            "entropy": 0.0,
-            "clip_fraction": 0.0,
-        }
-        batch_count = 0
-        for _ in range(self.config.n_epochs):
-            order = torch.as_tensor(
-                self._batch_rng.permutation(sample_count),
-                dtype=torch.long,
+    def _train_minibatch(
+        self, samples: _Samples, indices: torch.Tensor
+    ) -> dict[str, float]:
+        """Take one gradient step on the samples at indices.
+
+        Returns:
+            This minibatch's policy loss, value loss, entropy and clip
+            fraction, measured before the step.
+        """
+        old_log_probabilities = samples.old_log_probabilities[indices]
+        advantages = samples.advantages[indices]
+        # Normalised per minibatch, not per rollout, as SB3 does. A single
+        # sample has no standard deviation (it would be NaN), and the
+        # epsilon guards a minibatch of identical advantages.
+        if advantages.numel() > 1:
+            advantages = (advantages - advantages.mean()) / (
+                advantages.std() + 1e-8
             )
-            for start in range(0, sample_count, self.config.batch_size):
-                indices = order[start : start + self.config.batch_size]
-                batch_observations = flattened_observations[indices]
-                batch_actions = flattened_actions[indices]
-                batch_old_log_probabilities = flattened_old_log_probabilities[
-                    indices
-                ]
-                batch_advantages = flattened_advantages[indices]
-                # Normalised per minibatch, not per rollout, as SB3 does. A
-                # single sample has no standard deviation (it would be NaN),
-                # and the epsilon guards a minibatch of identical advantages.
-                if batch_advantages.numel() > 1:
-                    batch_advantages = (
-                        batch_advantages - batch_advantages.mean()
-                    ) / (batch_advantages.std() + 1e-8)
-                batch_returns = flattened_returns[indices]
 
-                logits, predicted_values = self.policy(batch_observations)
-                distribution = Categorical(logits=logits)
-                new_log_probabilities = distribution.log_prob(batch_actions)
-                policy_loss = clipped_policy_loss(
-                    new_log_probabilities,
-                    batch_old_log_probabilities,
-                    batch_advantages,
-                    self.config.clip_range,
-                )
-                # SB3's defaults, so the cross-check compares like with like:
-                # an unclipped value loss weighted by 0.5, and the entropy
-                # bonus subtracted so that higher entropy lowers the loss.
-                value_loss = torch.square(
-                    predicted_values - batch_returns
-                ).mean()
-                entropy = distribution.entropy().mean()
-                loss = (
-                    policy_loss
-                    + VALUE_COEFFICIENT * value_loss
-                    - self.ent_coef * entropy
-                )
+        logits, predicted_values = self.policy(samples.observations[indices])
+        distribution = Categorical(logits=logits)
+        new_log_probabilities = distribution.log_prob(samples.actions[indices])
+        policy_loss = clipped_policy_loss(
+            new_log_probabilities,
+            old_log_probabilities,
+            advantages,
+            self.config.clip_range,
+        )
+        # SB3's defaults, so the cross-check compares like with like: an
+        # unclipped value loss weighted by 0.5, and the entropy bonus
+        # subtracted so that higher entropy lowers the loss.
+        value_loss = torch.square(
+            predicted_values - samples.returns[indices]
+        ).mean()
+        entropy = distribution.entropy().mean()
+        loss = (
+            policy_loss
+            + VALUE_COEFFICIENT * value_loss
+            - self.ent_coef * entropy
+        )
 
-                self.optimizer.zero_grad(set_to_none=True)
-                loss.backward()
-                nn.utils.clip_grad_norm_(
-                    self.policy.parameters(), MAX_GRADIENT_NORM
-                )
-                self.optimizer.step()
+        self.optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        nn.utils.clip_grad_norm_(self.policy.parameters(), MAX_GRADIENT_NORM)
+        self.optimizer.step()
 
-                # Diagnostic only: the ratio of this minibatch before the step.
-                ratio = torch.exp(
-                    new_log_probabilities - batch_old_log_probabilities
-                )
-                metric_totals["policy_loss"] += float(policy_loss.detach())
-                metric_totals["value_loss"] += float(value_loss.detach())
-                metric_totals["entropy"] += float(entropy.detach())
-                metric_totals["clip_fraction"] += float(
-                    ((ratio - 1.0).abs() > self.config.clip_range)
-                    .float()
-                    .mean()
-                )
-                batch_count += 1
-
+        # Diagnostic only: this minibatch's ratio before the step.
+        ratio = torch.exp(new_log_probabilities - old_log_probabilities)
+        clipped = (ratio - 1.0).abs() > self.config.clip_range
         return {
-            name: value / batch_count for name, value in metric_totals.items()
+            "policy_loss": float(policy_loss.detach()),
+            "value_loss": float(value_loss.detach()),
+            "entropy": float(entropy.detach()),
+            "clip_fraction": float(clipped.float().mean()),
         }
 
     def _collect_rollout(

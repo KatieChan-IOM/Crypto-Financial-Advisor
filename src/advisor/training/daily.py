@@ -58,14 +58,17 @@ def build_daily_paths(
 ) -> pd.DataFrame:
     """Return one long frame of the policy's and the baselines' daily rows.
 
-    fill_dates holds the UTC day of each step's fill (the day the return is
-    earned on), one per rollout step. Each baseline frame is as returned by
-    the baseline strategies (indexed by fill date, with portfolio_return,
-    turnover, total_costs and the three weights) and must cover exactly
-    those days. The columns are DAILY_COLUMNS. Returns, turnover, costs and
-    weights are fractions of portfolio value; weights are at the day's close
-    and action (0 cash, 1 BTC, 2 ETH, 3 half and half) is set for the policy
-    only.
+    Args:
+        fill_dates: UTC day of each rollout step's fill (the day its return
+            is earned).
+        rollout: The policy's validation rollout.
+        baseline_frames: Frames from the baseline strategies, each
+            covering exactly fill_dates.
+
+    Returns:
+        A frame with DAILY_COLUMNS: returns, turnover, costs and close
+        weights as fractions of portfolio value, and action (0 cash, 1 BTC,
+        2 ETH, 3 half and half) for the policy only.
 
     Raises:
         ValueError: If the rollout or a baseline does not match fill_dates.

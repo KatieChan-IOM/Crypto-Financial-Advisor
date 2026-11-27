@@ -1,8 +1,25 @@
 """SB3 callback for diagnostics, validation and checkpoints.
 
 Everything is aligned to rollout boundaries so that each logged value and
-each saved checkpoint describes a policy that has trained exactly the number
-of steps recorded next to it.
+each saved checkpoint describes a policy that has trained exactly the
+number of steps recorded next to it.
+
+Timing
+    Validation and checkpoints happen at the start of a rollout, plus
+    once when training ends. SB3 calls on_rollout_start before it
+    collects, so num_timesteps then equals the steps already trained.
+    Rollouts overshoot round numbers, so a milestone is saved at the
+    first rollout start at or after it; the sidecar JSON keeps both
+    requested_timestep and trained_timesteps.
+
+Two sets of tallies
+    Actions, turnover and costs are tallied over the whole run, which is
+    dominated by early near-random exploration, and over the latest
+    rollout only, which describes the policy as it ends. Only the latter
+    can show a collapse, or a calm policy, at the end.
+
+Validation is descriptive only. The fold-1 slice is 92 days (Sharpe
+standard error about 2), so it never ranks seeds or selects a checkpoint.
 """
 
 from __future__ import annotations
@@ -28,34 +45,26 @@ COLLAPSE_SHARE = 0.99
 class PPOTrainingCallback(BaseCallback):
     """Log training diagnostics, validate the policy and save checkpoints.
 
-    Every step it tallies the chosen actions and the turnover and cost of the
-    training transitions, logged as actions/* and training/* scalars
-    and summarised by diagnostics. The tallies are kept twice: over the
-    whole run, which is dominated by the early near-random exploration, and
-    over the latest rollout only, which describes the policy as it ends. Only
-    the latest rollout can show a collapse or a calm policy at the end.
+    Logs actions/* and training/* scalars every step (see the module
+    docstring for timing). Checkpoints are written to checkpoint_dir as
+    checkpoint_<milestone>.zip with a .json sidecar.
 
-    Validation and checkpoints happen at the *start* of a rollout, plus once
-    more when training ends. SB3 calls on_rollout_start before it
-    collects, so num_timesteps then equals the steps already trained and
-    the evaluated or saved policy is exactly that one. Rollouts overshoot
-    round numbers, so a milestone is saved at the first rollout start at or
-    after it; the sidecar JSON keeps both requested_timestep and
-    trained_timesteps.
+    Args:
+        validation_env: Runs the whole validation slice as one episode.
+        checkpoint_dir: Where checkpoints are saved.
+        validation_frequency: Steps between validations, summed over all
+            environments.
+        checkpoint_milestones: Step counts (summed over environments) at
+            which to save.
 
-    Validation is descriptive only. The fold-1 validation slice is 92 days
-    (Sharpe standard error about 2), so it is never used to rank seeds or to
-    select a checkpoint.
+    Attributes:
+        validation_evaluations: One (trained_steps, metrics) pair per
+            validation.
+        final_policy_entropy: Mean entropy (nats; at most ln 4, about 1.39)
+            of the action distribution on the last rollout, set at the end.
 
-    validation_frequency and checkpoint_milestones count environment
-    steps summed over all environments. validation_env must run the whole
-    validation slice as one episode. validation_evaluations collects a
-    (trained_steps, metrics) pair per validation. Checkpoints are written
-    to checkpoint_dir as checkpoint_<milestone>.zip with a .json
-    sidecar. final_policy_entropy is the mean entropy of the policy's action
-    distribution (in nats; the maximum for four actions is ln 4, about 1.39)
-    on the last rollout's observations, set when training ends. Raises
-    ValueError for a non-positive frequency or milestone.
+    Raises:
+        ValueError: For a non-positive frequency or milestone.
     """
 
     def __init__(
@@ -68,7 +77,8 @@ class PPOTrainingCallback(BaseCallback):
     ) -> None:
         """Set up the tallies and the validation and checkpoint schedule.
 
-        Raises ValueError for a non-positive frequency or milestone.
+        Raises:
+            ValueError: For a non-positive frequency or milestone.
         """
         super().__init__(verbose=0)
         if validation_frequency < 1:
@@ -96,8 +106,8 @@ class PPOTrainingCallback(BaseCallback):
     def _on_step(self) -> bool:
         """Tally actions, turnover and costs of the transitions just taken.
 
-        Raises ValueError if PPO returns an action outside the
-        environment's action space.
+        Raises:
+            ValueError: If PPO returns an action outside the action space.
         """
         actions = np.asarray(self.locals["actions"], dtype=np.int64).reshape(
             -1
@@ -243,18 +253,15 @@ class PPOTrainingCallback(BaseCallback):
     def diagnostics(self) -> dict[str, object]:
         """Summarise the training transitions seen so far.
 
-        Whole-run keys: action_frequencies (share of each action over all
-        training steps, indexed by action), training_mean_turnover_per_day
-        (mean traded weight per step, as a fraction of equity) and
-        training_mean_cost_bps_per_day (mean fee plus slippage per step, in
-        basis points). These are dominated by the early near-random
-        exploration, so they cannot show how the policy ends.
+        Whole-run keys (dominated by early exploration):
+        action_frequencies, training_mean_turnover_per_day (fraction of
+        equity) and training_mean_cost_bps_per_day.
 
-        Latest-rollout keys describe the policy as it ends:
+        Latest-rollout keys (the policy as it ends):
         final_rollout_action_frequencies, final_rollout_turnover_per_day,
         final_rollout_cost_bps_per_day, policy_collapse (one action took at
-        least 99% of the latest rollout) and final_policy_entropy (None until
-        training ends). The means are None before the first step.
+        least 99% of the rollout) and final_policy_entropy (None until
+        training ends). Means are None before the first step.
         """
         frequencies = shares_from_counts(self.action_counts)
         final_frequencies = shares_from_counts(self.rollout_action_counts)

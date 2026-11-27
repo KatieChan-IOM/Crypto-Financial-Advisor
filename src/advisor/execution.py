@@ -29,12 +29,13 @@ ACTION_WEIGHTS = np.array(
 class ExecutionResult:
     """Outcome of one decision, from close t to close t+1.
 
-    * portfolio_return: net return over the step, after fee and slippage.
-    * weights_at_fill: risky weights just before the fill, after the
-      overnight drift from close t to open t+1.
-    * weights_at_close: risky weights at close t+1, after the target
-      has drifted through the day. These carry into the next step.
-    * costs: turnover, fee and slippage as fractions of portfolio value.
+    Attributes:
+        portfolio_return: Net return over the step, after fee and slippage.
+        weights_at_fill: Risky weights just before the fill, after drifting
+            from close t to open t+1.
+        weights_at_close: Risky weights at close t+1; carried into the next
+            step.
+        costs: Turnover, fee and slippage as fractions of portfolio value.
     """
 
     portfolio_return: float
@@ -52,20 +53,21 @@ def execute_trade_step(
     fee_rate: float,
     half_spreads: np.ndarray | None = None,
 ) -> ExecutionResult:
-    """Execute a close-time target at the next open and mark to next close.
+    """Fill a close-time target at the next open and mark to the next close.
 
-    weights_at_close are the risky weights held at close t and the
-    three price arrays hold one price per asset. half_spreads are the
-    per-asset slippage rates known at close t and None means no
-    slippage. The portfolio first drifts from close t to open t+1,
-    then trades to the target at that open, paying costs, and finally drifts
-    to close t+1.
+    The portfolio drifts from close t to open t+1, trades to the target at
+    that open (paying costs), then drifts to close t+1.
 
-    target_weights=None holds the portfolio through the fill, allowing
-    strategies to avoid rebalancing while still accounting for overnight drift.
+    Args:
+        weights_at_close: Risky weights held at close t.
+        target_weights: Target risky weights; None holds through the fill
+            (still drifting overnight).
+        half_spreads: Per-asset slippage rates known at close t; None means
+            no slippage.
 
-    Raises ValueError for mismatched shapes, invalid weights or prices, or
-    costs that would consume the whole portfolio.
+    Raises:
+        ValueError: For mismatched shapes, invalid weights or prices, or
+            costs that would consume the whole portfolio.
     """
     old_weights = np.asarray(weights_at_close, dtype=float)
     closes = np.asarray(close_prices, dtype=float)

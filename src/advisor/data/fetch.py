@@ -95,25 +95,24 @@ def _fetch_symbol(
 ) -> list[Sequence[float]]:
     """Fetch every daily candle of one symbol for [start, end) in UTC.
 
-    Pages forward from start and keeps only candles inside the interval.
-    The result is raw [open_time_ms, open, high, low, close, volume]
-    rows and must run from start to end - 1 day; gaps in between are
-    left to validate_ohlcv. retry_on names the transient exception
-    types to retry, and pause replaces time.sleep so tests need not
-    wait.
+    Pages forward from start, keeping only candles inside the interval.
+    Gaps in between are left to validate_ohlcv.
+
+    Args:
+        retry_on: Transient exception types to retry.
+        pause: Replaces time.sleep, so tests need not wait.
+
+    Returns:
+        Raw [open_time_ms, open, high, low, close, volume] rows from start
+        to the day before end.
 
     Raises:
-        ValueError: If a page starts in the test block, the exchange has no
-            candles, or its history does not start on start or end on the
-            day before end (a coin listed late or data that stops early).
+        ValueError: If a page starts in the test block, or the history does
+            not run from start to the day before end.
         RuntimeError: If pagination stops advancing.
     """
-    start_ms = int(
-        datetime.combine(start, time.min, tzinfo=UTC).timestamp() * 1000
-    )
-    end_ms = int(
-        datetime.combine(end, time.min, tzinfo=UTC).timestamp() * 1000
-    )
+    start_ms = _utc_midnight_ms(start)
+    end_ms = _utc_midnight_ms(end)
     cursor = start_ms
     candles: list[Sequence[float]] = []
 
@@ -156,24 +155,38 @@ def _fetch_symbol(
             )
         cursor = next_cursor
 
-    # Without these checks a coin listed after start or data that stops
-    # early would give a short but self-consistent frame and silently shrink
-    # the research window.
+    _check_coverage(candles, symbol, start, end)
+    return candles
+
+
+def _utc_midnight_ms(day: date) -> int:
+    """Return the UTC midnight that starts day, in epoch milliseconds."""
+    return int(datetime.combine(day, time.min, tzinfo=UTC).timestamp() * 1000)
+
+
+def _check_coverage(
+    candles: list[Sequence[float]], symbol: str, start: date, end: date
+) -> None:
+    """Raise ValueError unless candles run from start to the day before end.
+
+    Without this a coin listed after start, or data that stops early,
+    would give a short but self-consistent frame and silently shrink the
+    research window.
+    """
     if not candles:
         raise ValueError(f"Binance returned no daily candles for {symbol}")
-    if min(int(candle[0]) for candle in candles) != start_ms:
+    open_times = [int(candle[0]) for candle in candles]
+    if min(open_times) != _utc_midnight_ms(start):
         raise ValueError(
             f"Binance history for {symbol} does not start on "
             f"{start.isoformat()}"
         )
-    expected_last_ms = end_ms - MILLISECONDS_PER_DAY
-    if max(int(candle[0]) for candle in candles) != expected_last_ms:
+    if max(open_times) != _utc_midnight_ms(end) - MILLISECONDS_PER_DAY:
         expected_last_date = (end - timedelta(days=1)).isoformat()
         raise ValueError(
             f"Binance history for {symbol} does not end on "
             f"{expected_last_date}"
         )
-    return candles
 
 
 def fetch_binance_ohlcv(
@@ -183,22 +196,19 @@ def fetch_binance_ohlcv(
 ) -> pd.DataFrame:
     """Fetch BTC/ETH daily candles for [start, end) in UTC.
 
-    The exclusive end lets callers use the configured test-start date without
-    requesting any candle in the test block. volume is Binance's volume in
-    the base asset (BTC or ETH), not in USDT. Transient ccxt network errors
-    are retried with exponential backoff before the fetch fails.
+    The exclusive end lets callers pass the test-start date without
+    requesting any test candle. Binance stamps candles with their open time
+    and today's is unfinished, so end should not be after today (UTC).
+    Transient ccxt network errors are retried with exponential backoff.
 
-    The result is a long frame with the OHLCV_COLUMNS columns (one row
-    per coin per day), sorted by timestamp then symbol and checked by
-    validate_ohlcv. Binance stamps a candle with its open time, and the
-    current day's candle is unfinished, so end should not be later than
-    today (UTC).
+    Returns:
+        A long frame with OHLCV_COLUMNS (volume in the base coin, not USDT),
+        sorted by timestamp then symbol and checked by validate_ohlcv.
 
     Raises:
         TypeError: If start or end is not an exact date.
-        ValueError: If start >= end, window refuses either end of the
-            interval, a coin is not listed on Binance, or its history is not
-            complete over the interval.
+        ValueError: If start >= end, the guard refuses the interval, or a
+            coin's history is missing or incomplete.
     """
     if type(start) is not date or type(end) is not date:
         raise TypeError("fetch interval boundaries must be dates")
