@@ -91,13 +91,23 @@ def _run(env: CryptoAllocEnv, actions) -> list[tuple]:
     return results
 
 
+# The observation space is unbounded on purpose: FoldScaler does not clip
+# the scaled features, and the derived cash weight can sit a rounding error
+# below zero. Disregarding these two advisory warnings specifically.
+@pytest.mark.filterwarnings(
+    "ignore:.*Box observation space minimum value is -infinity:UserWarning"
+)
+@pytest.mark.filterwarnings(
+    "ignore:.*Box observation space maximum value is infinity:UserWarning"
+)
 def test_env_checker_passes() -> None:
     """The environment satisfies Gymnasium's API contract (check_env).
 
     SB3 relies on that contract: space membership, dtypes and the reset and
-    step signatures.
+    step signatures. The render check is skipped because the environment
+    declares no render modes, so there is nothing for it to test.
     """
-    check_env(_environment())
+    check_env(_environment(), skip_render_check=True)
 
 
 def test_observation_shape_dtype_and_action_space() -> None:
