@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.15"
+          cache: pip
+      - name: Install project
+        run: python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu -e ".[dev]"
+      - name: Lint
+        run: ruff check .
+      - name: Check formatting
+        run: ruff format --check src tests scripts
+      - name: Type check
+        run: mypy
+      - name: Test
+        run: pytest --cov=advisor --cov-report=term-missing --cov-fail-under=85
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build image
+        run: docker build -t crypto-advisor .
+      # Lint, type checking and the test suite run in the test job. Here
+      # only confirm the image built from requirements-lock.txt works: the
+      # locked dependencies are consistent, the whole package (torch, SB3,
+      # gymnasium included) imports, and the experiment config loads.
+      - name: Smoke check inside the image
+        run: >-
+          docker run --rm crypto-advisor sh -c
+          'python -m pip check
+          && python scripts/train_ppo.py --help > /dev/null
+          && python -c "from advisor.config import load_config;
+          load_config(\"configs/proto.yaml\")"'
+      - name: Git tree inside the image is clean (no +dirty ledger commits)
+        run: >-
+          docker run --rm crypto-advisor sh -c
+          'test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }'

@@ -56,8 +56,9 @@ docker run --rm -v "${PWD}/models:/app/models" -v "${PWD}/runs:/app/runs" crypto
 outputs stay inside the container and are removed with it, as is the ledger
 it appends to. The committed evidence for the reported results is in
 `reports/` and needs no rerun. `docker run --rm -it crypto-advisor bash` opens
-a shell in the environment. Continuous integration builds the image and runs
-the checks inside it on every push.
+a shell in the environment. Continuous integration builds the image on every
+push and runs a quick smoke check inside it (dependency consistency, imports
+and config loading); the full checks run in the main CI job.
 
 ## Setup
 
