@@ -1,4 +1,17 @@
-"""Date guard that keeps prototype-phase code out of the test block."""
+"""Date guard that keeps development code out of the test blocks.
+
+Three phases share one guard:
+
+* prototype: refuses test_start (fold 1's test block) and every later date.
+* development: refuses SEALED_PATH_START and every later date, so folds 1
+  to 4 may read their own validation and test blocks (they are the
+  development period) but nothing on the sealed out-of-sample path.
+* full_evaluation: the single sealed run; the guard is off.
+
+The development boundary is a constant rather than a setting, so no
+config can move it: the sealed path stays closed until the one phase that
+is meant to read it.
+"""
 
 from __future__ import annotations
 
@@ -7,7 +20,11 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Literal
 
-Phase = Literal["prototype", "full_evaluation"]
+Phase = Literal["prototype", "development", "full_evaluation"]
+PHASES: tuple[Phase, ...] = ("prototype", "development", "full_evaluation")
+# First day of the sealed out-of-sample path: the test block of fold 5
+# (Preliminary Report, Section 3.4). Only full_evaluation may read it.
+SEALED_PATH_START = date(2020, 8, 17)
 
 
 def _as_utc_date(value: date | datetime | str) -> date:
@@ -46,17 +63,19 @@ def _as_utc_date(value: date | datetime | str) -> date:
 
 @dataclass(frozen=True)
 class DataWindow:
-    """Reject prototype data access at or beyond the test boundary.
+    """Reject data access at or beyond the phase's boundary.
 
-    Every loader and fetcher asks this guard first, so the test block
+    Every loader and fetcher asks this guard first, so a test block
     cannot be opened by accident during development. Frozen, so the
     boundary cannot move once the guard is handed out.
 
     Attributes:
-        phase: "prototype" enforces the boundary; "full_evaluation" turns
-            the guard off entirely.
-        test_start: First UTC date of the test block; it and every later
-            date are refused.
+        phase: "prototype" refuses test_start onwards; "development"
+            refuses SEALED_PATH_START onwards; "full_evaluation" turns the
+            guard off entirely.
+        test_start: First UTC date of the configured test block. In the
+            prototype phase it and every later date are refused; the
+            development phase ignores it.
     """
 
     phase: Phase
@@ -66,11 +85,22 @@ class DataWindow:
         """Raise ValueError for an unknown phase, TypeError for a
         test_start that is not exactly a date.
         """
-        if self.phase not in ("prototype", "full_evaluation"):
+        if self.phase not in PHASES:
             raise ValueError(f"unsupported data-access phase: {self.phase}")
         # type(...) is date also rejects datetimes, which subclass date.
         if type(self.test_start) is not date:
             raise TypeError("test_start must be a date")
+
+    @property
+    def boundary(self) -> date:
+        """Return the first refused date (meaningless in full_evaluation).
+
+        The prototype phase stops at test_start, the development phase at
+        SEALED_PATH_START.
+        """
+        if self.phase == "prototype":
+            return self.test_start
+        return SEALED_PATH_START
 
     def ensure_allowed(
         self,
@@ -79,7 +109,7 @@ class DataWindow:
         | str
         | Iterable[date | datetime | str],
     ) -> None:
-        """Raise if a prototype loader requests any test-block date.
+        """Raise if a loader requests a date the phase may not read.
 
         Args:
             requested_dates: One value or an iterable; each is reduced to its
@@ -87,12 +117,13 @@ class DataWindow:
                 full_evaluation phase nothing is checked.
 
         Raises:
-            ValueError: If a date is on or after test_start, a datetime is
+            ValueError: If a date is on or after boundary, a datetime is
                 naive, or a string cannot be parsed.
             TypeError: If an element is not a date, datetime or string.
         """
-        if self.phase != "prototype":
+        if self.phase == "full_evaluation":
             return
+        boundary = self.boundary
         # A string is itself iterable, so without this branch a single ISO
         # string would be checked one character at a time.
         values = (
@@ -102,9 +133,9 @@ class DataWindow:
         )
         for value in values:
             requested_date = _as_utc_date(value)
-            if requested_date >= self.test_start:
+            if requested_date >= boundary:
                 raise ValueError(
-                    f"prototype data request {requested_date.isoformat()} "
+                    f"{self.phase} data request {requested_date.isoformat()} "
                     f"is on or after the test boundary "
-                    f"{self.test_start.isoformat()}"
+                    f"{boundary.isoformat()}"
                 )

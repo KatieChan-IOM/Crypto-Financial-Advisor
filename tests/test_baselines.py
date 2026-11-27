@@ -9,6 +9,7 @@ from advisor.baselines import (
     buy_and_hold_eth,
     hold_cash,
     monthly_equal_weight,
+    monthly_static_mix,
     random_policy_draws,
     scheduled_allocation,
 )
@@ -586,3 +587,35 @@ def test_entry_slippage_uses_only_bars_up_to_the_decision_day() -> None:
     assert expected > 0
     assert entry_slippage(market) == pytest.approx(expected)
     assert entry_slippage(wider) == pytest.approx(expected)
+
+
+def test_static_mix_holds_its_weights_and_rebalances_monthly() -> None:
+    """A 30/20 mix enters once, drifts, and trades again only at month
+    starts; the equal-weight baseline is the 50/50 case of the same rule.
+    """
+    market = random_market(70, seed=8)
+    dates = daily_index(70)
+
+    mix = monthly_static_mix(market, dates, np.array([0.3, 0.2]))
+    equal = monthly_equal_weight(market, dates)
+    half = monthly_static_mix(market, dates, np.array([0.5, 0.5]))
+
+    pd.testing.assert_frame_equal(equal, half)
+    np.testing.assert_allclose(
+        mix[["btc_weight", "eth_weight"]].iloc[0], [0.3, 0.2], atol=0.05
+    )
+    traded = mix.index[mix["turnover"] > 0]
+    assert traded[0] == dates[1]
+    assert all(day.day == 1 for day in traded[1:])
+    assert (mix["cash_weight"] > 0.4).all()
+
+
+@pytest.mark.parametrize(
+    "weights", [[0.6, 0.6], [-0.1, 0.5], [0.5], [np.nan, 0.1]]
+)
+def test_static_mix_refuses_weights_that_are_not_long_or_cash(weights):
+    """Leverage, shorting, a wrong length or NaN are refused."""
+    with pytest.raises(ValueError, match="long-or-cash"):
+        monthly_static_mix(
+            random_market(10), daily_index(10), np.array(weights)
+        )

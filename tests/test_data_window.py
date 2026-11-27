@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 
-from advisor.data.window import DataWindow
+from advisor.data.window import SEALED_PATH_START, DataWindow
 
 # An arbitrary boundary: the guard's behaviour must not depend on the
 # configured test start.
@@ -190,7 +190,7 @@ def test_unsupported_scalar_is_rejected_rather_than_allowed(bad) -> None:
 
 
 def test_unsupported_phase_is_rejected() -> None:
-    """A phase other than the two known ones cannot be constructed.
+    """A phase other than the three known ones cannot be constructed.
 
     Any phase that is not prototype skips the check, so a typo such as
     production would silently switch the guard off.
@@ -211,3 +211,22 @@ def test_test_start_must_be_a_plain_date(test_start) -> None:
     """
     with pytest.raises(TypeError, match="test_start must be a date"):
         DataWindow("prototype", test_start)
+
+
+def test_development_window_reads_folds_1_to_4_but_not_the_sealed_path() -> (
+    None
+):
+    """The development phase opens folds 1-4 and nothing after them.
+
+    Its boundary is the sealed path's first day whatever test_start says,
+    so the development folds' own test blocks stay usable while the sealed
+    out-of-sample path cannot be read before the single final run.
+    """
+    window = DataWindow("development", TEST_START)
+
+    window.ensure_allowed(["2019-08-01", "2020-08-16", date(2020, 8, 16)])
+    assert window.boundary == SEALED_PATH_START
+    with pytest.raises(ValueError, match="on or after the test boundary"):
+        window.ensure_allowed(SEALED_PATH_START)
+    with pytest.raises(ValueError, match="development data request"):
+        window.ensure_allowed("2024-01-01")

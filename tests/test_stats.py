@@ -26,7 +26,9 @@ from advisor.eval.stats import (
     expected_max_sharpe,
     has_variation,
     holm_adjust,
+    minimum_detectable_difference,
     probabilistic_sharpe_ratio,
+    rescaled_standard_error,
     sharpe_difference_test,
     sharpe_ratio,
     sharpe_standard_error,
@@ -548,3 +550,96 @@ def test_difference_without_a_standard_error_is_refused(monkeypatch):
             block_length=1,
             seed=1,
         )
+
+
+def test_one_sided_test_only_rewards_a_difference_in_its_direction():
+    """With alternative "greater", a strong first strategy gives a small p
+    and a weak one a large p; one-sided p is about half the two-sided one.
+    """
+    strong = _normal(0.002, 0.01, 400, seed=31)
+    weak = _normal(0.0, 0.01, 400, seed=32)
+    settings = {"block_length": 1, "seed": 4, "n_boot": 999}
+
+    two_sided = sharpe_difference_test(strong, weak, **settings)
+    greater = sharpe_difference_test(
+        strong, weak, alternative="greater", **settings
+    )
+    wrong_way = sharpe_difference_test(
+        weak, strong, alternative="greater", **settings
+    )
+
+    assert greater.alternative == "greater"
+    assert two_sided.alternative == "two-sided"
+    assert greater.statistic == pytest.approx(two_sided.statistic)
+    assert greater.p_value < two_sided.p_value
+    assert greater.p_value == pytest.approx(two_sided.p_value / 2, abs=0.03)
+    assert wrong_way.p_value > 0.9
+
+
+def test_one_sided_test_is_calibrated_under_the_null():
+    """A true null is rejected at about the nominal 5% rate, one-sided too."""
+    rejections = 0
+    for index in range(40):
+        result = sharpe_difference_test(
+            _normal(0.001, 0.01, 250, seed=300 + index),
+            _normal(0.001, 0.01, 250, seed=400 + index),
+            block_length=1,
+            seed=index,
+            n_boot=199,
+            alternative="greater",
+        )
+        rejections += result.p_value < 0.05
+    assert rejections <= 8
+
+
+def test_an_unknown_alternative_is_refused():
+    """Only "two-sided" and "greater" are tests the Evaluation Plan names."""
+    with pytest.raises(ValueError, match="alternative"):
+        sharpe_difference_test(
+            _normal(0.001, 0.01, 50, seed=1),
+            _normal(0.0, 0.01, 50, seed=2),
+            block_length=1,
+            seed=1,
+            alternative="less",  # type: ignore[arg-type]
+        )
+
+
+def test_minimum_detectable_difference_matches_the_normal_formula():
+    """(z(1 - a) + z(power)) * SE, with a shrunk by the comparison count.
+
+    The textbook one-sided 5%, 80% multiplier is 1.645 + 0.842 = 2.486;
+    two-sided it is 1.960 + 0.842 = 2.802; Holm over three comparisons
+    tests the smallest p-value at 5% / 3.
+    """
+    assert minimum_detectable_difference(1.0) == pytest.approx(2.486, abs=1e-3)
+    assert minimum_detectable_difference(
+        1.0, alternative="two-sided"
+    ) == pytest.approx(2.802, abs=1e-3)
+    three = minimum_detectable_difference(0.5, comparisons=3)
+    assert three == pytest.approx(0.5 * (2.128 + 0.842), abs=1e-3)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"standard_error": 0.0},
+        {"standard_error": math.nan},
+        {"standard_error": 1.0, "alpha": 1.0},
+        {"standard_error": 1.0, "power": 0.0},
+        {"standard_error": 1.0, "comparisons": 0},
+        {"standard_error": 1.0, "alternative": "less"},
+    ],
+)
+def test_minimum_detectable_difference_rejects_invalid_settings(kwargs):
+    """Settings that define no test raise instead of returning a number."""
+    with pytest.raises(ValueError):
+        minimum_detectable_difference(**kwargs)
+
+
+def test_rescaled_standard_error_follows_the_square_root_law():
+    """Four times the days halves the standard error."""
+    assert rescaled_standard_error(2.0, 92, 368) == pytest.approx(1.0)
+    with pytest.raises(ValueError):
+        rescaled_standard_error(2.0, 0, 368)
+    with pytest.raises(ValueError):
+        rescaled_standard_error(-1.0, 92, 368)

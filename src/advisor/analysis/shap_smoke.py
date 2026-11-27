@@ -1,19 +1,25 @@
-"""KernelSHAP smoke test on PPO validation action probabilities.
+"""Grouped Shapley smoke test on PPO validation action probabilities.
 
-Only checks that SHAP runs on a trained model and returns well-formed values
-(four concept groups by four actions). The values are not interpreted and
-are never used to select a model. SHAP is an optional dependency
-(pip install -e .[explain]).
+Checks that grouped Shapley values can be computed for a trained model and
+times them against the advisor's five-second latency budget. The values
+are not interpreted and are never used to select a model.
 
-Why groups rather than the 15 raw inputs: exact Shapley values need every
-subset of the players, which is 2**15 = 32,768 policy calls per explained
-day for 15 inputs but only 2**4 = 16 for four groups. The groups (from
-advisor.advice.concept_groups) also read better ("recent trend") than raw
-feature names.
+The values are exact: with seven concept groups (advisor.advice
+.concept_groups) every one of the 2**7 = 128 coalitions is evaluated in one
+batched policy call (advisor.advice.shapley). An earlier version ran
+shap.KernelExplainer over the same coalitions; its time per day was almost
+all library overhead, not policy calls. When the optional shap package is
+installed, KernelSHAP is still run once per day as a cross-check and the
+largest difference is reported.
+
+Why groups rather than the 15 raw inputs: exact values need every subset
+of the players, 2**15 = 32,768 policy calls for 15 inputs, and the groups
+read better ("ETH's trading volume") than raw feature names.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import time
 from typing import Any
 
@@ -26,6 +32,7 @@ from advisor.advice import (
     concept_groups,
     policy_probabilities,
 )
+from advisor.advice.shapley import expand_group_mask, group_shapley_values
 from advisor.config import ExperimentConfig
 from advisor.env import ACTION_COUNT, CryptoAllocEnv
 from advisor.eval.rollout import rollout_policy
@@ -33,6 +40,15 @@ from advisor.features.engineering import feature_columns
 
 EXPLANATION_DAYS = 5
 Groups = dict[str, tuple[int, ...]]
+
+__all__ = [
+    "EXPLANATION_DAYS",
+    "expand_group_mask",
+    "explain_observation",
+    "kernel_shap_values",
+    "run_shap_smoke",
+    "validation_observations",
+]
 
 
 def run_shap_smoke(
@@ -50,79 +66,53 @@ def run_shap_smoke(
         market: Validation market.
 
     Returns:
-        The report: method, groups, the shape of each day's SHAP values
-        and timing. Needs the optional shap package.
+        The report: method, groups, the shape of each day's values, timing
+        of the exact computation and, if shap is installed, the largest
+        difference from KernelSHAP.
     """
     observations = validation_observations(model, config, features, market)
     groups = concept_groups(feature_columns())
     baseline = concept_baseline()
+    # One untimed call so one-off start-up costs (torch kernels) are not
+    # charged to the first explained day.
+    explain_observation(model, observations[0], baseline, groups)
     start = time.perf_counter()
-    shapes = [
+    values = [
         explain_observation(model, observation, baseline, groups)
         for observation in observations
     ]
     elapsed = time.perf_counter() - start
-    return {
+    report: dict[str, Any] = {
         "status": "ok",
-        "method": "KernelSHAP",
+        "method": "exact grouped Shapley values (all coalitions)",
         "output": "action probabilities",
         "validation_days": len(observations),
         "feature_groups": list(groups),
-        "shap_value_shapes": [list(shape) for shape in shapes],
-        "elapsed_seconds": round(elapsed, 3),
-        "seconds_per_day": round(elapsed / len(observations), 3),
+        "coalitions_per_day": 2 ** len(groups),
+        "shap_value_shapes": [list(value.shape) for value in values],
+        "elapsed_seconds": round(elapsed, 6),
+        "seconds_per_day": round(elapsed / len(observations), 6),
         "notice": (
-            "Smoke test only; SHAP values are not interpreted as "
+            "Smoke test only; Shapley values are not interpreted as "
             "model-selection evidence."
         ),
     }
-
-
-def expand_group_mask(
-    masks: np.ndarray,
-    baseline: np.ndarray,
-    observation: np.ndarray,
-    groups: Groups,
-) -> np.ndarray:
-    """Turn binary group masks into full policy observations.
-
-    Args:
-        masks: One row per coalition, one 0/1 column per group.
-        baseline: Values for a group switched off.
-        observation: Values for a group switched on.
-        groups: Observation indices of each group.
-
-    Returns:
-        One full observation per mask row.
-
-    Raises:
-        ValueError: For non-binary masks or mismatched vectors.
-    """
-    masks = np.atleast_2d(np.asarray(masks, dtype=float))
-    baseline = np.asarray(baseline, dtype=float)
-    observation = np.asarray(observation, dtype=float)
-    if (
-        masks.ndim != 2
-        or masks.shape[1] != len(groups)
-        or not np.isin(masks, (0.0, 1.0)).all()
-    ):
-        raise ValueError("masks must contain one binary column per group")
-    if (
-        baseline.ndim != 1
-        or observation.shape != baseline.shape
-        or not np.isfinite(baseline).all()
-        or not np.isfinite(observation).all()
-    ):
-        raise ValueError("baseline and observation must be matching vectors")
-
-    # broadcast_to returns a read-only view, hence the copy. np.ix_ selects
-    # the coalitions with the group on and that group's columns together,
-    # so each group is overwritten as a block.
-    expanded = np.broadcast_to(baseline, (len(masks), len(baseline))).copy()
-    for group_index, indices in enumerate(groups.values()):
-        selected = masks[:, group_index].astype(bool)
-        expanded[np.ix_(selected, indices)] = observation[list(indices)]
-    return expanded
+    if importlib.util.find_spec("shap") is not None:
+        differences = [
+            float(
+                np.max(
+                    np.abs(
+                        kernel_shap_values(
+                            model, observation, baseline, groups
+                        )
+                        - value
+                    )
+                )
+            )
+            for observation, value in zip(observations, values, strict=True)
+        ]
+        report["kernel_shap_max_abs_difference"] = max(differences)
+    return report
 
 
 def explain_observation(
@@ -130,17 +120,43 @@ def explain_observation(
     observation: np.ndarray,
     baseline: np.ndarray,
     groups: Groups,
-) -> tuple[int, ...]:
-    """Run exact grouped KernelSHAP for one observation.
-
-    All 2**groups coalitions are enumerated, so the attribution is exact
-    rather than sampled. Needs the optional shap package.
+) -> np.ndarray:
+    """Return exact grouped Shapley values for one observation.
 
     Returns:
-        The shape of the SHAP values, (1, groups, actions).
+        A (groups, actions) array; each action's column sums to its
+        probability on observation minus its probability with every group
+        at baseline.
 
     Raises:
         ValueError: If the values have another shape or are not finite.
+    """
+    values, _ = group_shapley_values(
+        lambda rows: policy_probabilities(model, rows),
+        observation,
+        baseline,
+        groups,
+    )
+    expected_shape = (len(groups), ACTION_COUNT)
+    if values.shape != expected_shape or not np.isfinite(values).all():
+        raise ValueError(f"unexpected Shapley values: shape={values.shape}")
+    return values
+
+
+def kernel_shap_values(
+    model: PPO,
+    observation: np.ndarray,
+    baseline: np.ndarray,
+    groups: Groups,
+) -> np.ndarray:
+    """Return KernelSHAP's grouped values, as a cross-check of the exact ones.
+
+    All 2**groups coalitions are enumerated (nsamples) with no feature
+    selection, so the result should match explain_observation up to
+    rounding. Needs the optional shap package.
+
+    Returns:
+        A (groups, actions) array.
     """
     # Imported here so the module works without the optional extra.
     import shap
@@ -159,18 +175,13 @@ def explain_observation(
         np.zeros((1, group_count), dtype=float),
         feature_names=list(groups),
     )
-    # nsamples = 2**groups enumerates every coalition (exact values);
     # l1_reg=0 turns off feature selection so every group gets a value.
     values = explainer.shap_values(
         np.ones((1, group_count), dtype=float),
         nsamples=2**group_count,
         l1_reg=0.0,
     )
-    values = _stack_per_action(values)
-    expected_shape = (1, group_count, ACTION_COUNT)
-    if values.shape != expected_shape or not np.isfinite(values).all():
-        raise ValueError(f"unexpected KernelSHAP values: shape={values.shape}")
-    return values.shape
+    return _stack_per_action(values)[0]
 
 
 def validation_observations(

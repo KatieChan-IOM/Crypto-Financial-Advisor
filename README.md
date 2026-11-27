@@ -15,7 +15,10 @@ cost model, the trading environment, evaluation and baselines, the trial ledger,
 a command-line advisor (`scripts/advise.py`) and the fold-1 PPO pipeline (10 seeds, statistics, null baselines and cost
 scenarios; the evidence is in [reports/fold1](reports/fold1), with a one-day
 fill-delay sensitivity in [reports/fold1_fill_delay1](reports/fold1_fill_delay1)), plus the
-optional SHAP smoke test and scratch-PPO cross-check. Fold-1 validation results
+exact grouped-Shapley smoke test (with an optional KernelSHAP cross-check),
+fold-1 diagnostics (an exposure-matched reference and the sealed test's power,
+in [reports/fold1_diagnostics.json](reports/fold1_diagnostics.json)) and the
+scratch-PPO cross-check. Fold-1 validation results
 are descriptive only (see [methods](docs/methods.md#training)). Later phases
 (walk-forward evaluation, reward ablation, the advisor interface) have not
 started.
@@ -97,7 +100,8 @@ mypy
 pytest -q --cov=advisor --cov-fail-under=85
 ```
 
-Install the optional SHAP dependency when needed:
+Install the optional SHAP dependency to run the KernelSHAP cross-check (the
+Shapley values themselves need no extra package):
 
 ```powershell
 python -m pip install --extra-index-url https://download.pytorch.org/whl/cpu -e ".[explain]"
@@ -153,15 +157,20 @@ The fill-timing sensitivity uses `configs\proto_fill_delay1.yaml` (the same as
 with its own bundle directory, for example
 `python scripts\export_fold1.py --summary models\prototype\summary_<id>.json --output reports\fold1_fill_delay1`.
 
-Ask a saved policy for one day's advice (any fold-1 validation day, 16 May
-to 15 August 2019; the sealed test period is refused). It prints the
-recommendation against the next most likely alternative, the reasons, the
+Ask a saved policy for one day's advice (any fold-1 validation decision day,
+16 May to 15 August 2019; the sealed test period is refused). It prints the
+recommendation against the next most likely alternative, up to two reasons
+(each naming one coin's trend, volatility or volume, or the holding), the
 holding it starts from, the track record so far against buy-and-hold BTC and
-the risk warning; add `--json` for the same advice as JSON:
+the risk warning; add `--json` for the same advice as JSON. The seed-7 policy
+is committed in [demo](demo/README.md), so this works straight after cloning:
 
 ```powershell
-python scripts\advise.py --model models\prototype\<run-id>\final_policy.zip --date 2019-08-01
+python scripts\advise.py --model demo\fold1_seed7_policy.zip --date 2019-08-01
 ```
+
+Any trained run works the same way with
+`--model models\prototype\<run-id>\final_policy.zip`.
 
 Other useful commands:
 
@@ -171,7 +180,8 @@ python scripts\signal_check.py
 python scripts\calibrate_slippage.py
 python scripts\synthetic_learning_check.py --timesteps 10000 --seeds 11 12 13
 python scripts\ppo_crosscheck.py --output reports\ppo_crosscheck.json
-python scripts\shap_smoke.py --config configs\proto.yaml --model models\prototype\<run-id>\final_policy.zip
+python scripts\shap_smoke.py --config configs\proto.yaml --model demo\fold1_seed7_policy.zip
+python scripts\fold1_diagnostics.py > reports\fold1_diagnostics.json
 tensorboard --logdir runs\prototype
 ```
 

@@ -1,11 +1,12 @@
 """Tests for advisor.analysis.shap_smoke.
 
-The script is a smoke test only: its SHAP values are never interpreted or
-used to select a policy. Most tests exercise the pure helpers (group masks
-and the validation observations) with the untrained SB3 model from the
-model fixture; the concept groups and action probabilities it reuses are
-tested in test_advice.py. Only the last test
-needs the optional shap package, and it skips itself when that is missing.
+The script is a smoke test only: its Shapley values are never interpreted
+or used to select a policy. Most tests exercise the pure helpers (group
+masks and the validation observations) with the untrained SB3 model from
+the model fixture; the concept groups and action probabilities it reuses
+are tested in test_advice.py and the exact Shapley computation in
+test_shapley.py. The KernelSHAP cross-check needs the optional shap
+package and skips itself when that is missing.
 """
 
 from __future__ import annotations
@@ -17,10 +18,11 @@ import pytest
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import DummyVecEnv
 
-from advisor.advice import concept_groups
+from advisor.advice import concept_baseline, concept_groups
 from advisor.analysis.shap_smoke import (
     expand_group_mask,
     explain_observation,
+    kernel_shap_values,
     run_shap_smoke,
     validation_observations,
 )
@@ -53,7 +55,7 @@ def test_expand_group_mask_selects_whole_feature_groups() -> None:
     """A group switched on takes the observation's values, off the baseline's.
 
     The first mask row is all off and so equals the baseline; the second
-    switches on only the trend and holding groups.
+    switches on only BTC's trend and the holding.
     """
     groups = concept_groups(feature_columns())
     # The "feature absent" state: market features at zero (the training mean)
@@ -61,31 +63,29 @@ def test_expand_group_mask_selects_whole_feature_groups() -> None:
     baseline = np.zeros(15)
     baseline[12] = 1
     observation = np.arange(15, dtype=float) + 10
-    masks = np.array([[0, 0, 0, 0], [1, 0, 0, 1]])
+    masks = np.array([[0] * 7, [1, 0, 0, 0, 0, 0, 1]])
 
     expanded = expand_group_mask(masks, baseline, observation, groups)
 
     np.testing.assert_array_equal(expanded[0], baseline)
-    trend = list(groups["recent trend"])
-    holdings = list(groups["current holding"])
-    np.testing.assert_array_equal(
-        expanded[1, trend + holdings], observation[trend + holdings]
-    )
-    volatility = list(groups["volatility"])
-    activity = list(groups["trading activity"])
-    np.testing.assert_array_equal(
-        expanded[1, volatility + activity],
-        baseline[volatility + activity],
-    )
+    on = list(groups["BTC recent trend"]) + list(groups["current holding"])
+    np.testing.assert_array_equal(expanded[1, on], observation[on])
+    off = [index for index in range(15) if index not in on]
+    np.testing.assert_array_equal(expanded[1, off], baseline[off])
 
 
 @pytest.mark.parametrize(
     ("masks", "baseline", "observation", "message"),
     [
-        (np.array([[0, 0.5, 0, 0]]), np.zeros(15), np.ones(15), "binary"),
+        (
+            np.array([[0, 0.5, 0, 0, 0, 0, 0]]),
+            np.zeros(15),
+            np.ones(15),
+            "binary",
+        ),
         (np.array([[0, 1, 0]]), np.zeros(15), np.ones(15), "binary column"),
-        (np.ones((1, 4)), np.zeros(15), np.ones(14), "matching vectors"),
-        (np.ones((1, 4)), np.full(15, np.nan), np.ones(15), "matching"),
+        (np.ones((1, 7)), np.zeros(15), np.ones(14), "matching vectors"),
+        (np.ones((1, 7)), np.full(15, np.nan), np.ones(15), "matching"),
     ],
 )
 def test_expand_group_mask_rejects_invalid_inputs(
@@ -117,7 +117,7 @@ def test_expand_group_mask_leaves_its_inputs_unchanged() -> None:
     observation = np.arange(15, dtype=float)
 
     expanded = expand_group_mask(
-        np.ones((1, 4)), baseline, observation, groups
+        np.ones((1, 7)), baseline, observation, groups
     )
     expanded[:] = -1
 
@@ -147,39 +147,92 @@ def test_validation_observations_follow_one_deterministic_episode(
     assert (observations[1] != 99.0).all()
 
 
-def test_exact_kernel_shap_returns_values_per_group_and_action(
-    model: PPO,
-) -> None:
-    """Exact KernelSHAP over four groups gives values of shape (1, 4, 4).
+def test_exact_values_have_one_row_per_group_and_add_up(model: PPO) -> None:
+    """Exact grouped values are (7 groups, 4 actions) and sum to the change.
 
-    That is one observation, four feature groups and four actions. The test
-    is skipped when the optional shap package is not installed.
+    Each action's values add up to its probability on the observation minus
+    its probability with every group at the baseline (efficiency).
+    """
+    groups = concept_groups(feature_columns())
+    baseline = concept_baseline()
+    observation = np.ones(OBSERVATION_SIZE)
+
+    values = explain_observation(model, observation, baseline, groups)
+
+    assert values.shape == (7, 4)
+    from advisor.advice import policy_probabilities
+
+    change = (
+        policy_probabilities(model, observation)[0]
+        - policy_probabilities(model, baseline)[0]
+    )
+    np.testing.assert_allclose(values.sum(axis=0), change, atol=1e-6)
+
+
+def test_exact_values_match_kernel_shap(model: PPO) -> None:
+    """KernelSHAP over all coalitions gives the same values, to rounding.
+
+    This is the cross-check that the hand-written computation is SHAP.
+    Skipped when the optional shap package is not installed.
     """
     # Optional extra (pip install -e .[explain]): skip, do not fail.
     pytest.importorskip("shap")
     groups = concept_groups(feature_columns())
-    baseline = np.zeros(OBSERVATION_SIZE)
-    baseline[len(feature_columns())] = 1.0
+    baseline = concept_baseline()
+    observation = np.random.default_rng(3).normal(size=OBSERVATION_SIZE)
 
-    shape = explain_observation(
-        model, np.ones(OBSERVATION_SIZE), baseline, groups
-    )
+    exact = explain_observation(model, observation, baseline, groups)
+    kernel = kernel_shap_values(model, observation, baseline, groups)
 
-    assert shape == (1, 4, 4)
+    np.testing.assert_allclose(exact, kernel, atol=1e-5)
 
 
 def test_smoke_report_explains_each_validation_day(model: PPO) -> None:
-    """The report has one (1, 4, 4) value shape per explained day.
+    """The report has one (7, 4) value shape per explained day.
 
-    It names the four concept groups and says the values are not evidence.
-    Skipped when the optional shap package is not installed.
+    It names the seven concept groups, counts the 128 coalitions and says
+    the values are not evidence. Runs without the optional shap package;
+    with it, the KernelSHAP difference is reported and tiny.
     """
-    pytest.importorskip("shap")
     market, features = _synthetic_data()
 
     report = run_shap_smoke(model, _small_config(), features, market)
 
     assert report["validation_days"] == 5
-    assert report["shap_value_shapes"] == [[1, 4, 4]] * 5
+    assert report["shap_value_shapes"] == [[7, 4]] * 5
+    assert report["coalitions_per_day"] == 128
     assert report["feature_groups"] == list(concept_groups(feature_columns()))
     assert "not interpreted" in report["notice"]
+    if "kernel_shap_max_abs_difference" in report:
+        assert report["kernel_shap_max_abs_difference"] < 1e-5
+
+
+def test_non_finite_values_are_refused(model: PPO, monkeypatch) -> None:
+    """A computation that returns NaN is an error, not a smoke-test pass."""
+    from advisor.analysis import shap_smoke
+
+    monkeypatch.setattr(
+        shap_smoke,
+        "group_shapley_values",
+        lambda *_args: (np.full((7, 4), np.nan), np.zeros(4)),
+    )
+
+    with pytest.raises(ValueError, match="unexpected Shapley values"):
+        explain_observation(
+            model,
+            np.ones(OBSERVATION_SIZE),
+            concept_baseline(),
+            concept_groups(feature_columns()),
+        )
+
+
+def test_kernel_shap_output_is_stacked_per_action_in_every_layout() -> None:
+    """Old shap returns one array per action, new shap one array; a single
+    output may drop the action axis. All become (rows, groups, actions).
+    """
+    from advisor.analysis.shap_smoke import _stack_per_action
+
+    per_action = [np.zeros((1, 7)), np.ones((1, 7))]
+    assert _stack_per_action(per_action).shape == (1, 7, 2)
+    assert _stack_per_action(np.zeros((1, 7, 4))).shape == (1, 7, 4)
+    assert _stack_per_action(np.zeros((1, 7))).shape == (1, 7, 1)

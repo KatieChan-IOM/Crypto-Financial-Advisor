@@ -34,6 +34,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from statistics import NormalDist
+from typing import Literal
 
 import numpy as np
 
@@ -41,6 +42,7 @@ DEFAULT_PERIODS_PER_YEAR = 365
 # Euler-Mascheroni constant, used by the expected maximum of N Sharpe ratios.
 EULER_GAMMA = 0.5772156649015329
 _STANDARD_NORMAL = NormalDist()
+Alternative = Literal["two-sided", "greater"]
 
 
 def _validated_returns(returns: np.ndarray) -> np.ndarray:
@@ -374,11 +376,12 @@ def bootstrap_sharpe_interval(
 
 @dataclass(frozen=True)
 class SharpeDifferenceTest:
-    """Result of the Ledoit-Wolf test of SR_a - SR_b = 0 (two-sided).
+    """Result of the Ledoit-Wolf test of SR_a - SR_b = 0.
 
     difference and standard_error are annualised; statistic is their unit-free
     ratio; p_value is the bootstrap p-value (never exactly 0, at least
-    1 / (n_boot + 1)). block_length and n_boot record the resampling used.
+    1 / (n_boot + 1)). block_length and n_boot record the resampling used;
+    alternative is "two-sided" or "greater" (SR_a > SR_b, as in H1).
     """
 
     difference: float
@@ -387,6 +390,7 @@ class SharpeDifferenceTest:
     p_value: float
     block_length: int
     n_boot: int
+    alternative: Alternative = "two-sided"
 
 
 def _difference_standard_error(
@@ -445,17 +449,20 @@ def sharpe_difference_test(
     seed: int,
     n_boot: int = 999,
     periods_per_year: int = DEFAULT_PERIODS_PER_YEAR,
+    alternative: Alternative = "two-sided",
 ) -> SharpeDifferenceTest:
     """Test whether two strategies have equal Sharpe ratios (Ledoit-Wolf).
 
     The statistic is (SR_a - SR_b) over its delta-method standard error.
     Its null distribution comes from a studentised circular block bootstrap
     of the paired returns: each resample contributes
-    |SR*_a - SR*_b - (SR_a - SR_b)| over that resample's standard error,
-    and the two-sided p-value is (1 + resamples at least as large as the
-    observed |statistic|) / (n_boot + 1). This is the published algorithm
-    (Ledoit and Wolf 2008, ratio form); the Evaluation Plan's H1 applies it
-    with Holm correction across baselines.
+    SR*_a - SR*_b - (SR_a - SR_b) over that resample's standard error.
+    The two-sided p-value is (1 + resamples whose absolute value is at least
+    the observed |statistic|) / (n_boot + 1). This is the published
+    algorithm (Ledoit and Wolf 2008, ratio form). With alternative
+    "greater" (H1: SR_a exceeds SR_b) the p-value counts resamples at least
+    as large as the signed statistic instead; the Evaluation Plan's H1
+    applies it with Holm correction across baselines.
 
     Args:
         returns_a: Daily returns of the first strategy.
@@ -463,9 +470,12 @@ def sharpe_difference_test(
 
     Raises:
         ValueError: If the series are invalid, differ in length or do not
-            vary, the resampling settings are invalid, or the Sharpe ratios
-            differ but the difference has no standard error.
+            vary, the resampling settings are invalid, alternative is
+            unknown, or the Sharpe ratios differ but the difference has no
+            standard error.
     """
+    if alternative not in ("two-sided", "greater"):
+        raise ValueError("alternative must be 'two-sided' or 'greater'")
     first = _validated_returns(returns_a)
     second = _validated_returns(returns_b)
     periods = _validated_periods(periods_per_year)
@@ -482,8 +492,9 @@ def sharpe_difference_test(
     scale = math.sqrt(periods)
     if observed == 0.0:
         # The observed statistic is 0, so every resample is at least as
-        # extreme and p is 1 (identical series also have a standard error
-        # of 0, which would make the statistic 0 / 0).
+        # extreme in the two-sided test and p is 1 (identical series also
+        # have a standard error of 0, which would make the statistic
+        # 0 / 0). One-sided, no difference is no evidence either: p is 1.
         return SharpeDifferenceTest(
             difference=0.0,
             standard_error=standard_error * scale,
@@ -491,6 +502,7 @@ def sharpe_difference_test(
             p_value=1.0,
             block_length=block_length,
             n_boot=n_boot,
+            alternative=alternative,
         )
     if standard_error == 0.0:
         raise ValueError("the Sharpe difference has no standard error")
@@ -502,10 +514,14 @@ def sharpe_difference_test(
         resampled_x, resampled_y, block_length
     )
     resampled_statistic = (
-        np.abs(_sharpe_difference(resampled_x, resampled_y) - observed)
-        / resampled_error
-    )
-    exceedances = int(np.sum(resampled_statistic >= abs(statistic)))
+        _sharpe_difference(resampled_x, resampled_y) - observed
+    ) / resampled_error
+    if alternative == "greater":
+        exceedances = int(np.sum(resampled_statistic >= statistic))
+    else:
+        exceedances = int(
+            np.sum(np.abs(resampled_statistic) >= abs(statistic))
+        )
     return SharpeDifferenceTest(
         difference=observed * scale,
         standard_error=standard_error * scale,
@@ -513,4 +529,68 @@ def sharpe_difference_test(
         p_value=(exceedances + 1) / (n_boot + 1),
         block_length=block_length,
         n_boot=n_boot,
+        alternative=alternative,
     )
+
+
+def minimum_detectable_difference(
+    standard_error: float,
+    *,
+    alpha: float = 0.05,
+    power: float = 0.8,
+    alternative: Alternative = "greater",
+    comparisons: int = 1,
+) -> float:
+    """Return the smallest true Sharpe difference detected with this power.
+
+    For a test statistic that is approximately normal with the given
+    standard error, the minimum detectable difference is
+    (z(1 - a) + z(power)) * standard_error, where a is alpha / comparisons
+    for a one-sided test and alpha / (2 * comparisons) for a two-sided one.
+    Dividing alpha by the number of comparisons is Holm's threshold for the
+    smallest p-value, so the result is the edge needed to pass Holm
+    correction against every baseline in the worst case. It is in the units
+    of standard_error (annualised Sharpe for this module).
+
+    Raises:
+        ValueError: For a non-positive or non-finite standard error, alpha
+            or power outside (0, 1), an unknown alternative or a
+            non-positive comparison count.
+    """
+    if not math.isfinite(standard_error) or standard_error <= 0:
+        raise ValueError("standard_error must be positive and finite")
+    if not 0 < alpha < 1 or not 0 < power < 1:
+        raise ValueError("alpha and power must be between 0 and 1")
+    if alternative not in ("two-sided", "greater"):
+        raise ValueError("alternative must be 'two-sided' or 'greater'")
+    if type(comparisons) is not int or comparisons < 1:
+        raise ValueError("comparisons must be a positive integer")
+    tail = alpha / comparisons
+    if alternative == "two-sided":
+        tail /= 2
+    z_alpha = _STANDARD_NORMAL.inv_cdf(1 - tail)
+    z_power = _STANDARD_NORMAL.inv_cdf(power)
+    return float((z_alpha + z_power) * standard_error)
+
+
+def rescaled_standard_error(
+    standard_error: float, observed_days: int, target_days: int
+) -> float:
+    """Return a Sharpe standard error rescaled to another sample length.
+
+    The asymptotic standard error shrinks with the square root of the
+    number of observations, so an estimate from observed_days predicts the
+    error over target_days as standard_error * sqrt(observed / target). Use
+    it to plan, not to report: it assumes the return process does not
+    change between the two periods.
+
+    Raises:
+        ValueError: For a non-positive or non-finite standard error or
+            non-positive day counts.
+    """
+    if not math.isfinite(standard_error) or standard_error <= 0:
+        raise ValueError("standard_error must be positive and finite")
+    for days in (observed_days, target_days):
+        if type(days) is not int or days < 1:
+            raise ValueError("day counts must be positive integers")
+    return float(standard_error * math.sqrt(observed_days / target_days))

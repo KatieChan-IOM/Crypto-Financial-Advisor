@@ -1,6 +1,7 @@
 """Reference strategies run through the shared execution engine.
 
-The buy-and-hold, monthly equal-weight, cash and random-policy references
+The buy-and-hold, monthly equal-weight (and any monthly static mix), cash
+and random-policy references
 all use advisor.execution.execute_trade_step and the same cost model as
 the environment, so their results compare with the policy's after fees
 and slippage. Like the policy, they decide at the close of day t and fill
@@ -103,6 +104,48 @@ def monthly_equal_weight(
     at the next open (later with a fill delay); between rebalances the
     portfolio drifts. Arguments and result are as for buy_and_hold_btc.
     """
+    return monthly_static_mix(
+        market,
+        dates,
+        np.array([0.5, 0.5]),
+        fee_rate=fee_rate,
+        slippage_model=slippage_model,
+        slippage_bps=slippage_bps,
+        slippage_window=slippage_window,
+        fill_delay=fill_delay,
+    )
+
+
+def monthly_static_mix(
+    market: pd.DataFrame,
+    dates: pd.DatetimeIndex,
+    weights: np.ndarray,
+    *,
+    fee_rate: float = 0.001,
+    slippage_model: SlippageModel = "none",
+    slippage_bps: float = 5.0,
+    slippage_window: int = 30,
+    fill_delay: int = 0,
+) -> pd.DataFrame:
+    """Hold fixed [BTC, ETH] weights, rebalanced at each month start.
+
+    The rest is cash. With a policy's average holdings this is an
+    exposure-matched reference: the same average risk, but no timing, so
+    beating it is evidence of timing rather than of holding less of a
+    rising coin. Timing is as in monthly_equal_weight.
+
+    Raises:
+        ValueError: Unless weights is two non-negative values summing to at
+            most 1.
+    """
+    target = np.asarray(weights, dtype=float)
+    if (
+        target.shape != (2,)
+        or not np.isfinite(target).all()
+        or (target < 0).any()
+        or target.sum() > 1 + 1e-9
+    ):
+        raise ValueError("weights must be two long-or-cash [BTC, ETH] weights")
     # The step's decision is at the close of day i, filled at day i+1's open,
     # so a month change between i and i+1 means the fill is the first open of
     # a new month. None holds (and drifts) through the fill.
@@ -110,7 +153,7 @@ def monthly_equal_weight(
         market,
         dates,
         target_for_step=lambda i, all_dates: (
-            np.array([0.5, 0.5])
+            target.copy()
             if i == 0 or all_dates[i + 1].month != all_dates[i].month
             else None
         ),

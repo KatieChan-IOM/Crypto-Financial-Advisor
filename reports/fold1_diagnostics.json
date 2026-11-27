@@ -1,0 +1,112 @@
+{
+  "notice": "Descriptive only: nothing here ranks or selects a policy.",
+  "exposure_matched": {
+    "runs": {
+      "2112308a544b464c88227a63f592e300": {
+        "seed": 8,
+        "average_btc_weight": 0.1956521739130435,
+        "average_eth_weight": 0.07608695652173914,
+        "policy_sharpe": 1.1688887223614612,
+        "matched_sharpe": 0.6660699823231679,
+        "policy_return": 0.12520760703074507,
+        "matched_return": 0.03535210994897797
+      },
+      "388a9d68c6b6468d81577647caf0e195": {
+        "seed": 14,
+        "average_btc_weight": 0.3921898077639442,
+        "average_eth_weight": 0.3795493226708384,
+        "policy_sharpe": -0.061518185250495475,
+        "matched_sharpe": 0.262296914542875,
+        "policy_return": -0.08872132365836694,
+        "matched_return": -0.013487136296282065
+      },
+      "3bbd9c8e61424818b4ead243a9b13424": {
+        "seed": 10,
+        "average_btc_weight": 0.30009840514509195,
+        "average_eth_weight": 0.42816246442012545,
+        "policy_sharpe": -0.23821999235063757,
+        "matched_sharpe": -0.024868670754079496,
+        "policy_return": -0.10669116881416785,
+        "matched_return": -0.053952241240555976
+      },
+      "4c2e34e9d2c34e439f31c0f9db4c8b41": {
+        "seed": 9,
+        "average_btc_weight": 0.18019395378219522,
+        "average_eth_weight": 0.24371908969606565,
+        "policy_sharpe": -1.5836612784486994,
+        "matched_sharpe": -0.07058423471419575,
+        "policy_return": -0.222660575468291,
+        "matched_return": -0.024080668782477388
+      },
+      "51f8808ad985473580583a1267560b9e": {
+        "seed": 11,
+        "average_btc_weight": 0.20111033379914933,
+        "average_eth_weight": 0.17932444880954632,
+        "policy_sharpe": -0.40147087458051056,
+        "matched_sharpe": 0.20459663075136436,
+        "policy_return": -0.0965944223292885,
+        "matched_return": 0.0029366085618940385
+      },
+      "8696749d601e49de9353eeabad4ed790": {
+        "seed": 15,
+        "average_btc_weight": 0.2506181511080323,
+        "average_eth_weight": 0.12981663150066336,
+        "policy_sharpe": 0.19708367772271132,
+        "matched_sharpe": 0.5502184157892804,
+        "policy_return": -0.015428119637457383,
+        "matched_return": 0.03373193797288021
+      },
+      "adbcf8da846b45f8b8e4c6294cbe0ad2": {
+        "seed": 13,
+        "average_btc_weight": 0.23968924086879576,
+        "average_eth_weight": 0.249441193913813,
+        "policy_sharpe": 1.0327654528445454,
+        "matched_sharpe": 0.13018551549526022,
+        "policy_return": 0.1235184147286561,
+        "matched_return": -0.009515076393022959
+      },
+      "ccf04c8c434c4d67bc8a5ae85428540f": {
+        "seed": 7,
+        "average_btc_weight": 0.2774841521165969,
+        "average_eth_weight": 0.11382019570949002,
+        "policy_sharpe": 0.5995890975948542,
+        "matched_sharpe": 0.6827809318674358,
+        "policy_return": 0.04661920284678067,
+        "matched_return": 0.04703067902231495
+      },
+      "cf439f9cd6264a24996d900fe2aab9a6": {
+        "seed": 12,
+        "average_btc_weight": 0.3434480915018834,
+        "average_eth_weight": 0.384812778063334,
+        "policy_sharpe": 0.5344373122532718,
+        "matched_sharpe": 0.14600962672546045,
+        "policy_return": 0.028378242772368445,
+        "matched_return": -0.027947283026887093
+      },
+      "d231215b2b8a4af9b831215b537e5e01": {
+        "seed": 16,
+        "average_btc_weight": 0.26704606704218825,
+        "average_eth_weight": 0.3090408894795509,
+        "policy_sharpe": 1.1323357442252115,
+        "matched_sharpe": 0.08045011397680031,
+        "policy_return": 0.14741593709422607,
+        "matched_return": -0.022107996928117934
+      }
+    },
+    "median_policy_sharpe": 0.36576049498799157,
+    "median_matched_sharpe": 0.17530312873841242,
+    "median_sharpe_gap": -0.14827157793456983,
+    "runs_beating_matched": 4
+  },
+  "power": {
+    "runs": 10,
+    "validation_days": 92,
+    "median_difference_standard_error": 1.3184378837953508,
+    "min_difference_standard_error": 0.6924177930473523,
+    "max_difference_standard_error": 2.080392132513676,
+    "sealed_path_days": 2190,
+    "sealed_difference_standard_error": 0.27022873594974395,
+    "minimum_detectable_difference": 0.8024892157745579,
+    "minimum_detectable_difference_single_test": 0.6719169585303206
+  }
+}

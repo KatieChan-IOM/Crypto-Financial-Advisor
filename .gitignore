@@ -26,6 +26,8 @@ venv/
 
 # Models and outputs
 *.zip
+# The one committed policy, so the advisor runs without training first.
+!/demo/fold1_seed7_policy.zip
 /models/
 /runs/
 

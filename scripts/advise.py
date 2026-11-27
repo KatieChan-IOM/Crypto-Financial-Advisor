@@ -7,7 +7,7 @@ refused. --json prints the same advice as JSON, for the planned chat
 interface's get_recommendation function.
 
 Example:
-    python scripts/advise.py --model models/prototype/<run-id>/final_policy.zip
+    python scripts/advise.py --model demo/fold1_seed7_policy.zip
         --date 2019-08-01
 """
 

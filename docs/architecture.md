@@ -28,7 +28,7 @@ flowchart LR
 |---|---|
 | `config.py` | Typed, validated experiment config (`ExperimentConfig`, `WindowConfig`, `PPOConfig`, `EnvSettings`) and its stable hashes. The single source of truth for anything that changes a run. |
 | `_validation.py`, `reproducibility.py` | One seed-range check; `seed_everything` for deterministic CPU runs. |
-| `data/` | `fetch` (ccxt, retries, pagination), `validation` (`validate_ohlcv`), `window` (the test-block `DataWindow` guard), `snapshot` (frozen Parquet + manifest, hash-verified loading, `select_dates`). |
+| `data/` | `fetch` (ccxt, retries, pagination), `validation` (`validate_ohlcv`), `window` (the `DataWindow` guard: the prototype phase stops at the configured test start, the development phase at the sealed path's start, 17 August 2020, and only `full_evaluation` reads past it), `snapshot` (frozen Parquet + manifest, hash-verified loading, `select_dates`). |
 | `features/` | `engineering` (the 12 features, 60-day warm-up) and `scaler` (`FoldScaler`, fitted on training rows only). |
 | `costs/` | The only cost model: Corwin–Schultz spread, slippage rates, `compute_costs`. |
 | `execution.py` | `ACTION_WEIGHTS` (what each action means) and `execute_trade_step`: drift → fill → cost → intraday return. Shared by the environment and the baselines. |
@@ -38,13 +38,14 @@ flowchart LR
 | `training/` | `fold` (data slices), `model` (`build_ppo`), `callback`, `run` (`run_seed`, `run_seeds`, CLI), `references` (the baselines and the five slippage scenarios), `daily` (per-day validation CSV and the statistics computed from it), `null` (the random-policy null), `bundle` (exports a batch as a committable evidence bundle, refusing untraceable ones), `curves` (reads a batch's TensorBoard learning curves into a CSV with provenance, and the median and quartile band across seeds) and `summary`. |
 | `ledger/` | Append-only, file-locked trial ledger with external backups. |
 | `crosscheck/` | A from-scratch PPO used only to cross-check SB3. Never a source of reported results. |
-| `analysis/` | Diagnostics that feed no reported result: `signal_check` (training-window-only autocorrelation, rank IC and a fixed momentum rule), `slippage_calibration` (the half-spread measured from Binance trade files), `env_sanity` (constant-policy equity curves and the buy-and-hold check), `synthetic_check` (SB3 on planted-signal and pure-noise markets), `ppo_crosscheck` (the scratch PPO against SB3) and `shap_smoke` (grouped KernelSHAP runs end to end). |
-| `advice/` | The advisor: `recommend` follows a saved policy through validation to one decision day and returns its action, the contrast (next most likely action), occlusion-based reasons (a low-confidence flag when no concept supports the action) and the track record so far against buy-and-hold BTC; `format_advice` renders it in plain English with the risk warning. Refuses the sealed test period. Reports what a policy does; never trains, selects or scores one. |
+| `analysis/` | Diagnostics that feed no reported result: `signal_check` (training-window-only autocorrelation, rank IC and a fixed momentum rule), `slippage_calibration` (the half-spread measured from Binance trade files), `env_sanity` (constant-policy equity curves and the buy-and-hold check), `synthetic_check` (SB3 on planted-signal and pure-noise markets), `ppo_crosscheck` (the scratch PPO against SB3), `shap_smoke` (exact grouped Shapley values end to end, timed, with KernelSHAP as an optional cross-check) and `fold1_diagnostics` (an exposure-matched static-mix reference per run and the sealed test's minimum detectable Sharpe difference). |
+| `advice/` | The advisor: `recommend` follows a saved policy through validation to one decision day and returns its action, the contrast (next most likely action), occlusion-based reasons over seven per-coin concepts (a low-confidence flag when no concept supports the action) and the track record so far against buy-and-hold BTC; `format_advice` renders it in plain English with the risk warning. Refuses the sealed test period. Reports what a policy does; never trains, selects or scores one. `shapley` computes exact grouped Shapley values from all coalitions in one batch; `ensemble` (`SeedEnsemble`) averages the seeds' action probabilities, the single "PPO" policy H1 tests. |
 | `synthetic.py` | Planted-signal and pure-noise markets for diagnostics, and the seeding of training and held-out segments they share. |
 
 `scripts/` holds thin command-line entry points (`advise`, `train_ppo`, `fetch_snapshot`,
 `sanity_env`, `shap_smoke`, `synthetic_learning_check`, `ppo_crosscheck`,
-`signal_check`, `calibrate_slippage`, `export_fold1`, `export_learning_curves`).
+`signal_check`, `calibrate_slippage`, `export_fold1`, `export_learning_curves`,
+`fold1_diagnostics`).
 Each one parses arguments, calls one function in `src/` and prints or saves
 the result. Library code lives in `src/` so it is type-checked, measured by
 coverage and importable by tests.

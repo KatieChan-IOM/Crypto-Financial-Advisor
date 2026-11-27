@@ -1,14 +1,14 @@
-"""Run a small KernelSHAP smoke test on PPO validation action probabilities.
+"""Run a grouped Shapley smoke test on PPO validation action probabilities.
 
-Only checks that SHAP runs on a trained model and returns well-formed
-values; see advisor.analysis.shap_smoke. The values are not interpreted.
-SHAP is an optional dependency (pip install -e .[explain]).
+Computes exact grouped Shapley values for five validation days of a saved
+model and times them; see advisor.analysis.shap_smoke. The values are not
+interpreted. If the optional shap package is installed
+(pip install -e .[explain]), KernelSHAP is run as a cross-check.
 """
 
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 from pathlib import Path
 
@@ -25,8 +25,7 @@ def main() -> None:
     """Explain five validation days of a saved model; print a JSON report.
 
     Relative --config and --model paths are resolved against the
-    repository root. Exits with a message if the model file is missing or
-    shap is not installed.
+    repository root. Exits with a message if the model file is missing.
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -48,11 +47,6 @@ def main() -> None:
     model_path = args.model if args.model.is_absolute() else ROOT / args.model
     if not model_path.is_file():
         parser.error(f"model file does not exist: {model_path}")
-    if importlib.util.find_spec("shap") is None:
-        raise SystemExit(
-            "SHAP is optional; install it with "
-            "`python -m pip install -e .[explain]`."
-        )
 
     config = load_config(config_path)
     data = prepare_fold_data(config, ROOT / "data" / "snapshots")

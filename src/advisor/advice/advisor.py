@@ -8,11 +8,15 @@ day in a fold's validation slice:
   starts from is the one a user who had followed it would have.
 * The contrast is the policy's next most likely action, so the advice reads
   "X rather than Y" (Miller, 2019).
-* The reasons come from an occlusion check: each of the four concepts
-  (recent trend, volatility, trading activity, current holding) is reset in
-  turn to its training average, and the concepts whose removal most lowers
-  the chosen action's probability are named. If no concept lowers it, the
-  advice is flagged as low confidence rather than given an invented reason.
+* The reasons come from an occlusion check over seven concepts: recent
+  trend, volatility and trading activity for each coin separately, plus the
+  current holding. Each is reset in turn to its training average (all cash
+  for the holding), and the concepts whose removal most lowers the chosen
+  action's probability are named. Concepts are per coin so that a reason
+  names the coin whose features were actually reset: a shared "trading
+  activity" concept could be supported by ETH's volume while the text
+  described BTC's. If no concept lowers the probability, the advice is
+  flagged as low confidence rather than given an invented reason.
 * The track record covers only days up to and including the decision day,
   after fees and slippage, beside buy-and-hold BTC on the same days and
   costs.
@@ -45,7 +49,6 @@ from advisor.env import (
     CryptoAllocEnv,
 )
 from advisor.eval import calculate_metrics
-from advisor.execution import ACTION_WEIGHTS
 from advisor.features.engineering import feature_columns
 from advisor.training.fold import TrainingData
 
@@ -59,11 +62,25 @@ _ADVICE_PHRASES = (
 )
 _CONTRAST_PHRASES = ("cash", "BTC", "ETH", "a 50/50 mix")
 _COINS = ("BTC", "ETH")
+# The market themes, each split per coin, and the feature-name suffix that
+# selects a theme's columns. The words describe a value against training.
+_MARKET_THEMES = (
+    ("recent trend", "_ret_", "recent trend", "stronger", "weaker"),
+    ("volatility", "_vol_20d", "volatility", "higher", "lower"),
+    (
+        "trading activity",
+        "_volume_change",
+        "trading volume",
+        "higher",
+        "lower",
+    ),
+)
+HOLDING_CONCEPT = "current holding"
+# Explanation concepts in observation order: each coin's three market
+# themes, then the holding.
 CONCEPTS = (
-    "recent trend",
-    "volatility",
-    "trading activity",
-    "current holding",
+    *(f"{coin} {theme[0]}" for coin in _COINS for theme in _MARKET_THEMES),
+    HOLDING_CONCEPT,
 )
 # The wording every screen shows (Preliminary Report, Section 3.6).
 RISK_WARNING = (
@@ -84,7 +101,9 @@ class Reason:
 
     importance is the fall in the chosen action's probability when the
     concept is reset to its training average (positive means the concept
-    supports the advice); text describes the concept's value today.
+    supports the advice); text describes the concept's value today, as a
+    clause such as "ETH's trading volume is lower than its training-period
+    average".
     """
 
     concept: str
@@ -96,8 +115,9 @@ class Reason:
 class TrackRecord:
     """Results of following the advisor, beside buy-and-hold BTC.
 
-    Both cover the same days, from the first validation decision (start)
-    to the close of the decision day, after the configured fees, slippage
+    Both cover the same days: start is the first day a return is earned
+    (the first fill, the validation start), and the record runs to the
+    close of the decision day, after the configured fees, slippage
     and fill delay. Returns are compounded and drawdowns are the worst
     peak-to-trough falls, all as fractions (a drawdown is never positive).
     """
@@ -137,7 +157,12 @@ class Advice:
 
 
 def concept_groups(columns: list[str]) -> dict[str, tuple[int, ...]]:
-    """Map the observation's 15 entries to the four explanation concepts.
+    """Map the observation's 15 entries to the seven explanation concepts.
+
+    Each coin's return windows form its "recent trend", its 20-day
+    volatility its "volatility" and its volume change its "trading
+    activity"; the three holding weights form "current holding". Keys
+    follow CONCEPTS.
 
     Args:
         columns: The 12 market feature names in observation order; the
@@ -147,26 +172,22 @@ def concept_groups(columns: list[str]) -> dict[str, tuple[int, ...]]:
         ValueError: Unless the groups cover every observation entry exactly
             once, so a renamed, added or missing feature is caught.
     """
-    groups = {
-        "recent trend": tuple(
-            index for index, name in enumerate(columns) if "_ret_" in name
-        ),
-        "volatility": tuple(
-            index
-            for index, name in enumerate(columns)
-            if name.endswith("_vol_20d")
-        ),
-        "trading activity": tuple(
-            index
-            for index, name in enumerate(columns)
-            if name.endswith("_volume_change")
-        ),
-        "current holding": tuple(
-            range(len(columns), len(columns) + HOLDING_COUNT)
-        ),
-    }
+    groups: dict[str, tuple[int, ...]] = {}
+    for coin in _COINS:
+        prefix = f"{coin.lower()}_"
+        for theme, suffix, *_ in _MARKET_THEMES:
+            groups[f"{coin} {theme}"] = tuple(
+                index
+                for index, name in enumerate(columns)
+                if name.startswith(prefix) and suffix in name
+            )
+    groups[HOLDING_CONCEPT] = tuple(
+        range(len(columns), len(columns) + HOLDING_COUNT)
+    )
     indices = sorted(index for group in groups.values() for index in group)
-    if indices != list(range(OBSERVATION_SIZE)):
+    if indices != list(range(OBSERVATION_SIZE)) or any(
+        not group for group in groups.values()
+    ):
         raise ValueError(
             "the concepts must cover every observation entry exactly once"
         )
@@ -219,7 +240,9 @@ def occlusion_importance(
 
     A concept's importance is the action's probability on observation minus
     its probability with that concept's entries set to baseline (training
-    average, all cash). All concepts are scored in one call.
+    average, all cash). All concepts are scored in one call. This is the
+    single-removal version of the grouped Shapley values in
+    advisor.advice.shapley, which also average over the other concepts.
 
     Args:
         probabilities: Maps (rows, 15) observations to (rows, 4) action
@@ -328,7 +351,6 @@ def recommend(
         groups,
         action,
     )
-    coins = _coins_in(action, alternative)
     holding = tuple(float(value) for value in observation[-HOLDING_COUNT:])
     supporting = sorted(
         (item for item in importance.items() if item[1] > 0),
@@ -339,7 +361,7 @@ def recommend(
         Reason(
             concept=concept,
             importance=value,
-            text=_describe(concept, observation, groups, coins, holding),
+            text=_describe(concept, observation, groups, holding),
         )
         for concept, value in supporting
     )
@@ -384,9 +406,9 @@ def format_advice(advice: Advice) -> str:
         )
     else:
         main, *others = advice.reasons
-        why = f"Why: mainly {main.concept} ({main.text})"
+        why = f"Why: mainly because {main.text}"
         for reason in others:
-            why += f"; also {reason.concept} ({reason.text})"
+            why += f"; also because {reason.text}"
         lines.append(why + ".")
     lines.append(f"You currently hold {_holding_text(advice.holding)}.")
     lines.append("")
@@ -484,7 +506,9 @@ def _track_record(
         btc[["btc_weight", "eth_weight"]].to_numpy(dtype=float),
     )
     return TrackRecord(
-        start=dates[0],
+        # dates[0] is the first decision (the last training close); its
+        # fill, and the first return, fall on dates[1].
+        start=dates[1],
         days=steps,
         advisor_return=_compound(past["returns"]),
         advisor_max_drawdown=advisor.max_drawdown,
@@ -502,49 +526,29 @@ def _compound(returns: np.ndarray) -> float:
     return float(np.expm1(np.log1p(np.asarray(returns, dtype=float)).sum()))
 
 
-def _coins_in(*actions: int) -> list[str]:
-    """Return the coins any of actions holds, in BTC, ETH order."""
-    held = np.asarray(ACTION_WEIGHTS)[list(actions)].sum(axis=0) > 0
-    return [coin for coin, flag in zip(_COINS, held, strict=True) if flag]
-
-
 def _describe(
     concept: str,
     observation: np.ndarray,
     groups: dict[str, tuple[int, ...]],
-    coins: list[str],
     holding: tuple[float, ...],
 ) -> str:
     """Describe a concept's value today in words, relative to training.
 
-    Market concepts are averaged over the scaled features of the coins the
-    advice and its alternative involve, so zero is the training average.
+    A market concept belongs to one coin, so the text names exactly the
+    features the occlusion reset; their scaled values are averaged, and
+    zero is the training average.
     """
-    if concept == "current holding":
+    if concept == HOLDING_CONCEPT:
         return f"you hold {_holding_text(holding)}"
-    columns = feature_columns()
-    prefixes = tuple(f"{coin.lower()}_" for coin in coins)
-    values = [
-        observation[index]
-        for index in groups[concept]
-        if columns[index].startswith(prefixes)
-    ]
-    above = float(np.mean(values)) > 0
-    noun, higher, lower = {
-        "recent trend": ("recent trend", "stronger", "weaker"),
-        "volatility": ("volatility", "higher", "lower"),
-        "trading activity": ("trading volume", "higher", "lower"),
-    }[concept]
-    comparison = higher if above else lower
-    if len(coins) == 1:
-        return (
-            f"{coins[0]}'s {noun} is {comparison} than its "
-            "training-period average"
-        )
-    return (
-        f"the {noun} of {' and '.join(coins)} is {comparison} than their "
-        "training-period average"
+    coin, theme = concept.split(" ", 1)
+    noun, higher, lower = next(
+        (words, up, down)
+        for name, _, words, up, down in _MARKET_THEMES
+        if name == theme
     )
+    above = float(np.mean(observation[list(groups[concept])])) > 0
+    comparison = higher if above else lower
+    return f"{coin}'s {noun} is {comparison} than its training-period average"
 
 
 def _holding_text(holding: tuple[float, ...]) -> str:

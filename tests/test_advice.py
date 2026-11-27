@@ -24,6 +24,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv
 
 from advisor.advice import (
     CLOSE_CALL_GAP,
+    CONCEPTS,
     RISK_WARNING,
     Advice,
     Reason,
@@ -119,13 +120,13 @@ def _advice(**overrides: object) -> Advice:
         "probabilities": (0.6, 0.2, 0.1, 0.1),
         "holding": (0.0, 1.0, 0.0),
         "reasons": (
-            Reason("volatility", 0.2, "BTC's volatility is higher"),
-            Reason("recent trend", 0.1, "BTC's recent trend is weaker"),
+            Reason("BTC volatility", 0.2, "BTC's volatility is higher"),
+            Reason("ETH recent trend", 0.1, "ETH's recent trend is weaker"),
         ),
-        "importance": {"volatility": 0.2, "recent trend": 0.1},
+        "importance": {"BTC volatility": 0.2, "ETH recent trend": 0.1},
         "low_confidence": False,
         "track_record": TrackRecord(
-            start=pd.Timestamp("2019-05-16", tz="UTC"),
+            start=pd.Timestamp("2019-05-17", tz="UTC"),
             days=77,
             advisor_return=0.075,
             advisor_max_drawdown=-0.233,
@@ -138,19 +139,42 @@ def _advice(**overrides: object) -> Advice:
 
 
 def test_concepts_cover_every_observation_entry_exactly_once() -> None:
-    """The four concepts partition the 12 features and three weights."""
+    """The seven concepts partition the 12 features and three weights."""
     groups = concept_groups(feature_columns())
 
-    assert list(groups) == [
-        "recent trend",
-        "volatility",
-        "trading activity",
-        "current holding",
-    ]
+    assert (
+        list(groups)
+        == list(CONCEPTS)
+        == [
+            "BTC recent trend",
+            "BTC volatility",
+            "BTC trading activity",
+            "ETH recent trend",
+            "ETH volatility",
+            "ETH trading activity",
+            "current holding",
+        ]
+    )
     covered = sorted(index for group in groups.values() for index in group)
     assert covered == list(range(OBSERVATION_SIZE))
-    # Four return windows for each of two coins.
-    assert len(groups["recent trend"]) == 8
+    # Four return windows per coin.
+    assert len(groups["BTC recent trend"]) == 4
+
+
+def test_each_market_concept_holds_one_coins_features_only() -> None:
+    """A market concept never mixes coins, so its reason names one coin.
+
+    With a shared concept, removing it could reset ETH's volume while the
+    text described BTC's, an explanation that does not match the check.
+    """
+    columns = feature_columns()
+    groups = concept_groups(columns)
+
+    for concept, indices in groups.items():
+        if concept == "current holding":
+            continue
+        coin = concept.split(" ")[0].lower()
+        assert all(columns[index].startswith(f"{coin}_") for index in indices)
 
 
 def test_concepts_reject_a_changed_feature_set() -> None:
@@ -263,7 +287,9 @@ def test_the_track_record_matches_the_validation_rollout(
 
     assert record.track_record is not None
     assert record.track_record.days == step
-    assert record.track_record.start == advice_dates(data)[0]
+    # The first return is earned at the first fill, the day after the
+    # first decision.
+    assert record.track_record.start == advice_dates(data)[1]
     assert record.track_record.advisor_return == pytest.approx(
         np.prod(1 + rollout.daily_returns[:step]) - 1
     )
@@ -300,9 +326,9 @@ def test_advice_uses_no_data_after_the_decision_day(
 
 
 def test_occlusion_names_only_the_concept_the_policy_responds_to() -> None:
-    """A policy that reads only volatility is explained only by volatility."""
+    """A policy that reads only ETH's volatility is explained by it alone."""
     groups = concept_groups(feature_columns())
-    volatility = list(groups["volatility"])
+    volatility = list(groups["ETH volatility"])
 
     def probabilities(rows: np.ndarray) -> np.ndarray:
         """Favour action 2 (ETH) more the higher the volatility entries."""
@@ -318,11 +344,11 @@ def test_occlusion_names_only_the_concept_the_policy_responds_to() -> None:
         probabilities, observation, baseline, groups, action=2
     )
 
-    assert importance["volatility"] > 0
+    assert importance["ETH volatility"] > 0
     assert all(
         value == 0
         for concept, value in importance.items()
-        if concept != "volatility"
+        if concept != "ETH volatility"
     )
 
 
@@ -394,22 +420,31 @@ def test_concepts_are_described_against_the_training_average() -> None:
     """Above zero (the training mean) reads as higher or stronger."""
     groups = concept_groups(feature_columns())
     observation = np.zeros(OBSERVATION_SIZE)
-    observation[list(groups["volatility"])] = 1.0
-    observation[list(groups["recent trend"])] = -1.0
+    observation[list(groups["BTC volatility"])] = 1.0
+    observation[list(groups["ETH trading activity"])] = -1.0
+    # ETH's trend is above average even though BTC's is not, so a text
+    # that pooled the coins could describe the wrong one.
+    observation[list(groups["ETH recent trend"])] = 1.0
+    observation[list(groups["BTC recent trend"])] = -2.0
     holding = (0.0, 1.0, 0.0)
 
-    def describe(concept: str, coins: list[str]) -> str:
-        """Describe concept for coins on the observation above."""
-        return _describe(concept, observation, groups, coins, holding)
+    def describe(concept: str) -> str:
+        """Describe concept on the observation above."""
+        return _describe(concept, observation, groups, holding)
 
-    assert describe("volatility", ["BTC"]) == (
+    assert describe("BTC volatility") == (
         "BTC's volatility is higher than its training-period average"
     )
-    assert describe("recent trend", ["BTC", "ETH"]) == (
-        "the recent trend of BTC and ETH is weaker than their "
-        "training-period average"
+    assert describe("ETH trading activity") == (
+        "ETH's trading volume is lower than its training-period average"
     )
-    assert describe("current holding", ["BTC"]) == "you hold 100% BTC"
+    assert describe("ETH recent trend") == (
+        "ETH's recent trend is stronger than its training-period average"
+    )
+    assert describe("BTC recent trend") == (
+        "BTC's recent trend is weaker than its training-period average"
+    )
+    assert describe("current holding") == "you hold 100% BTC"
 
 
 def test_formatted_advice_has_every_part_and_the_risk_warning() -> None:
@@ -420,10 +455,10 @@ def test_formatted_advice_has_every_part_and_the_risk_warning() -> None:
     assert "Recommendation: Hold cash rather than BTC." in text
     assert "cash 60% and BTC 20%" in text
     assert "close call" not in text
-    assert "Why: mainly volatility (BTC's volatility is higher)" in text
-    assert "; also recent trend" in text
+    assert "Why: mainly because BTC's volatility is higher" in text
+    assert "; also because ETH's recent trend is weaker." in text
     assert "You currently hold 100% BTC." in text
-    assert "from 16 May 2019 (77 days" in text
+    assert "from 17 May 2019 (77 days" in text
     assert "+7.5%, worst fall -23.3%" in text
     assert "+31.7%, worst fall -27.9%" in text
     assert text.endswith(RISK_WARNING)

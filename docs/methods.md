@@ -476,11 +476,14 @@ period:
   walk-forward does; what is closed is choosing design questions from the
   sealed blocks. Fold 5's validation slice (17 May to 17 August 2020) is
   development data, so no sealed block is read to select anything.
-- **Code consequence.** The data guard still refuses every date on or after
-  the prototype's `test_start` (17 August 2019), because the prototype uses
-  fold 1 only. The multi-fold tasks (9 and 10) will need a phase whose guard
-  opens fold 1 to 4's blocks but still refuses everything from 17 August
-  2020; that phase does not exist yet.
+- **Code consequence.** The prototype phase still refuses every date on or
+  after the prototype's `test_start` (17 August 2019), because the prototype
+  uses fold 1 only. `DataWindow` now also has a `development` phase whose
+  boundary is the constant `SEALED_PATH_START` (17 August 2020), whatever
+  the config's `test_start` says, so folds 1 to 4 can be read but the sealed
+  path cannot. Only `full_evaluation` reads past it. `ExperimentConfig`
+  still accepts only `prototype`; allowing `development` is part of tasks 9
+  and 10.
 
 **Proposed amendment wording for the Evaluation Plan** (the .docx is left as
 submitted; apply or cite this, and log it as a deviation):
@@ -512,6 +515,14 @@ runs unchanged):
 2. A minimum holding period of 5 days (action persistence), only if the best
    penalty still leaves the policy trading more than twice the momentum rule's
    rate.
+3. Added 27/11/2026, before any development-fold run: a switching margin.
+   The deterministic policy takes the most likely action even when it leads
+   by a point (seed 7 on 1 August 2019: cash 36%, BTC 35%), so small input
+   changes flip the advice and the holding. With a margin m the policy keeps
+   its current action unless another is more likely by at least m, with m
+   in {0, 0.05, 0.10} (0.10 is the advisor's close-call threshold). It is an
+   evaluation-time rule, applied to the same trained policies, so it costs
+   no training; it is judged by the same rule, after the turnover penalty.
 
 Both are judged by the choices rule above, with turnover, costs and the
 matched-switching null rank reported beside the Sharpe ratio. The plain
@@ -519,21 +530,84 @@ matched-switching null rank reported beside the Sharpe ratio. The plain
 reward: if risk adjustment cannot beat plain growth on the synthetic bed, there
 is no reason to keep it.
 
+### Decisions fixed before the development folds (27/11/2026)
+
+Recorded after the fold-1 batch and before any development-fold run, so none
+of them can be fitted to the sealed path.
+
+- **Which "PPO" H1 and H1b test.** The probability-averaged seed ensemble
+  (`advisor.advice.SeedEnsemble`): each day the seeds' action probabilities
+  are averaged and the most likely action is taken. It is one policy a user
+  could follow; the median seed changes from day to day and an average of
+  the seeds' returns is not something one advisor earns. Seed spread is
+  still reported as a median and interval over the individual seeds, and
+  the deflated Sharpe ratio still counts every seed as a trial.
+- **H1 is one-sided.** The hypothesis is that PPO's Sharpe ratio exceeds
+  each baseline's, so the Ledoit-Wolf test is run with
+  `alternative="greater"` and Holm-corrected across the three baselines
+  (buy-and-hold BTC, equal weight, momentum). The fold-1 per-seed tests
+  were two-sided and Holm-corrected across all 30 seed-baseline pairs;
+  they are descriptive.
+- **What a null result can rule out.** From fold 1, the median standard
+  error of the policy-minus-BTC Sharpe difference is 1.32 over 92 days;
+  rescaled to the sealed path's six years it is about 0.27, so the sealed
+  test detects an annualised Sharpe edge of about 0.80 with 80% power
+  after Holm (0.67 for a single test). A smaller true edge would usually
+  go undetected, and the report says "not shown" rather than "shown not to
+  work". `scripts/fold1_diagnostics.py` recomputes this
+  (`reports/fold1_diagnostics.json`); it assumes the sealed period behaves
+  like fold 1 and is a planning figure.
+- **Exposure-matched reference.** Every run is also compared with a
+  monthly-rebalanced static mix of its own average BTC and ETH weights
+  (`monthly_static_mix`), which has the same average exposure and no
+  timing. On fold 1 the median seed's Sharpe ratio is 0.37 against 0.18
+  for its matched mix, but only 4 of 10 seeds beat their own mix and the
+  median per-seed gap is -0.15: the large gap to buy-and-hold BTC (1.62)
+  comes mostly from holding cash and ETH in a rising BTC market, not from
+  poor timing, and there is no evidence of timing skill either.
+- **Per-coin explanation concepts.** The four concepts were shared by both
+  coins, so resetting "trading activity" reset BTC's and ETH's volume while
+  the text described only the coins in the advice. On seed 7's 1 August
+  2019 advice the stated reason, "BTC's trading volume is lower", came
+  entirely from ETH's volume: resetting ETH's lowers the cash probability
+  by 0.31, while resetting BTC's alone raises it by 0.09. The
+  advisor now uses seven concepts, the three market themes per coin plus
+  the holding, so a reason names exactly the features its check reset.
+- **Exact Shapley values.** With seven groups all 128 coalitions are one
+  batched policy call, so `advisor.advice.shapley` computes exact grouped
+  Shapley values in under a millisecond a day; KernelSHAP over the same
+  coalitions agrees to 2e-8 and is kept only as an optional cross-check.
+  The 3.3 s a day measured on 16/11 was KernelSHAP's overhead, so
+  explanation latency is no longer a risk for the five-second budget.
+- **Faithfulness check, not circular.** The deletion test in the
+  Evaluation Plan ranks concepts by Shapley value and removes the top one by
+  replacing it with draws from the training rows (a different perturbation
+  from the mean replacement behind the ranking), so passing it is not
+  guaranteed by construction. Direction consistency is checked against the
+  Shapley sign, not assumed from the template.
+- **Timing assumption.** Binance daily bars close at 00:00 UTC, the same
+  instant the next bar opens, so the primary next-open fill is
+  instantaneous execution at the close. The one-day delay (open of t+2) is
+  the pessimistic bound; both are reported, and an intermediate delay of a
+  few hours needs hourly bars, which the project does not hold.
+
 ## Diagnostics
 
 All three are synthetic or optional and are never a source of reported results.
 
-- **SHAP smoke test** (`pip install -e ".[explain]"`): `python
-  scripts\shap_smoke.py --config configs\proto.yaml --model
-  models\prototype\<run-id>\final_policy.zip` explains action probabilities for
-  the first five fold-1 validation decisions, grouped as recent trend,
-  volatility, trading activity and current holding. It reports runtime only; the
-  SHAP values are not interpreted or used to select a policy. **Latency risk:**
-  it took 3.3 s per decision, and the Project Design Document requires a
-  recommendation with its explanation, LLM rephrasing included, in under 5 s on
-  a laptop. That leaves under 2 s for everything else, so the advisor phase
-  should budget for fewer background samples, a cached explainer or a faster
-  attribution method.
+- **Shapley smoke test**: `python scripts\shap_smoke.py --config
+  configs\proto.yaml --model demo\fold1_seed7_policy.zip` computes exact
+  grouped Shapley values of the action probabilities for the first five
+  fold-1 validation decisions, over the seven per-coin concepts (each coin's
+  recent trend, volatility and trading activity, and the current holding).
+  It reports runtime only; the values are not interpreted or used to select
+  a policy. With `pip install -e ".[explain]"` it also runs KernelSHAP and
+  reports the largest difference (2e-8 on seed 7). **Latency:** the exact
+  values take about 0.4 ms per decision, against the Project Design
+  Document's under-5-seconds budget for a recommendation with its
+  explanation and LLM rephrasing. The 3.3 s measured on 16/11 was
+  KernelSHAP's own overhead, not policy calls, so explanation latency is no
+  longer a risk.
 - **Scratch-PPO cross-check** (`python scripts\ppo_crosscheck.py --output
   reports\ppo_crosscheck.json`): compares paired seeds 7, 8 and 9 on
   planted-signal and pure-noise markets with the fixed PPO configuration
