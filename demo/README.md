@@ -10,5 +10,5 @@ so the command-line advisor can be tried without training first. Its SHA-256,
 python scripts\advise.py --model demo\fold1_seed7_policy.zip --date 2019-08-01
 ```
 
-It is the policy behind Figure 4.2 of the Preliminary Report. It is a
+It is the policy behind Figure 4.1 of the Preliminary Report. It is a
 demonstration only.

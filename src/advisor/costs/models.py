@@ -9,13 +9,12 @@ Conventions (fixed for the prototype):
   portfolio value, not percentages; BPS converts basis points.
 * Slippage per asset is a half-spread applied to the weight traded in that
   asset. The primary model is fixed_bps, a constant half-spread (3 bp), set
-  from trade data (see docs/methods.md and
-  reports/slippage_calibration.json). corwin_schultz, half the Corwin-Schultz
-  spread estimated from days t-1 and t and averaged over a trailing window,
-  is kept as a stress case: on the training days it averaged about 35 bp
-  against 2 to 3 bp measured. The decision is made at the close of day t and
-  filled at the open of day t+1 (or later with a fill delay), so only data up
-  to day t is used.
+  from trade data (reports/slippage_calibration.json). corwin_schultz, half
+  the Corwin-Schultz spread estimated from days t-1 and t and averaged over a
+  trailing window, is kept as a stress case: on the training days it averaged
+  about 35 bp against 2 to 3 bp measured. The decision is made at the close of
+  day t and filled at the open of day t+1 (or later with a fill delay), so only
+  data up to day t is used.
 * For corwin_schultz, daily estimates are averaged *before* negative values
   are floored at zero. Flooring each day first inflates the average about
   threefold on the prototype snapshot (mean slippage of about 81/98 bps

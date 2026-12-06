@@ -184,7 +184,7 @@ def test_select_dates_gives_explicit_half_open_slices() -> None:
         data, config.window.validation_start, config.window.validation_end
     )
 
-    # Literal dates from docs/methods.md, so a silent change to the fold
+    # Literal fold-1 dates, written out so a silent change to the fold
     # boundaries in the config is noticed here.
     assert train["timestamp"].max().date() == date(2019, 5, 16)
     assert validation["timestamp"].min().date() == date(2019, 5, 17)

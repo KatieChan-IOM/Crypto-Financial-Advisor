@@ -75,9 +75,10 @@ from advisor.training.summary import (
 ROOT = Path(__file__).resolve().parents[3]
 VALIDATION_FREQUENCY = 5_000  # environment steps between validations
 DEFAULT_SEED_COUNT = 3
-# Three seeds are enough for a smoke run; the selection rules in
-# docs/methods.md call for at least 10 on project data. The upper bound only
-# guards against a mistyped command, since every seed is a counted trial.
+# Three seeds are enough for a smoke run; the selection rules
+# (docs/log.md, 25/11/2026) call for at least 10 on project data. The upper
+# bound only guards against a mistyped command, since every seed is a counted
+# trial.
 MIN_SEEDS = 3
 MAX_SEEDS = 20
 

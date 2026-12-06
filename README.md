@@ -19,19 +19,17 @@ exact grouped-Shapley smoke test (with an optional KernelSHAP cross-check),
 fold-1 diagnostics (an exposure-matched reference and the sealed test's power,
 in [reports/fold1_diagnostics.json](reports/fold1_diagnostics.json)) and the
 scratch-PPO cross-check. Fold-1 validation results
-are descriptive only (see [methods](docs/methods.md#training)). Later phases
-(walk-forward evaluation, reward ablation, the advisor interface) have not
-started.
+are descriptive only: 92 days give a Sharpe standard error of about 2. Later
+phases (walk-forward evaluation, reward ablation, the advisor interface) have
+not started.
 
 ## Documentation
 
 - [Architecture](docs/architecture.md): data flow, module map, invariants and
   where to change things
-- [Methods and design decisions](docs/methods.md): data handling, features,
-  cost model, environment, metrics, ledger and training, with their limitations
 - [Iteration log](docs/log.md): dated decisions and review findings
-- [Project Design Document](docs/Project%20Design%20Document.docx) and
-  [Evaluation Plan](docs/Evaluation%20Plan.docx)
+- [Project Design Document](docs/notes/Project%20Design%20Document.pdf) and
+  [Evaluation Plan](docs/notes/Evaluation%20Plan.pdf)
 
 ## Run with Docker (no Python 3.15 needed)
 
@@ -199,7 +197,8 @@ the optional correctness cross-check.
 - `scripts/`: runnable experiment commands
 - `notebooks/`: exploratory analysis
 - `data/snapshots/`: selected frozen market snapshots and their manifest
-- `docs/`: architecture, methods, design documents and iteration log
+- `docs/`: architecture and iteration log, with the design documents in
+  `docs/notes/`
 
 ## CI
 

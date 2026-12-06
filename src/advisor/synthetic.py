@@ -123,8 +123,7 @@ def make_market(days: int, seed: int, signal: float) -> pd.DataFrame:
             returns[index] = coefficient * returns[index - 1] + noise[index]
         close = 100.0 * np.exp(np.cumsum(returns))
         # Open equals the previous close: crypto trades around the clock,
-        # so there are no overnight gaps (see the next-open fill limitation
-        # in docs/methods.md).
+        # so there are no overnight gaps, which the next-open fill relies on.
         open_prices = np.concatenate(([100.0], close[:-1]))
         # Random padding makes high >= max(open, close) and
         # low <= min(open, close) hold by construction, and carries no

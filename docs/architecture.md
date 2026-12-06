@@ -1,8 +1,7 @@
 # Architecture
 
-A map of the code for anyone changing it. For *why* the methods are what they
-are, see [methods.md](methods.md); for the history of decisions, see
-[log.md](log.md).
+A map of the code for anyone changing it. For the history of decisions and
+why the methods are what they are, see [log.md](log.md).
 
 ## Data flow
 
@@ -91,7 +90,7 @@ recorded in `log.md`.
 | To… | Change… |
 |---|---|
 | Add a feature | `features/engineering.py`; update `OBSERVATION_SIZE`'s consumers, and the concept groups in `advice/advisor.concept_groups` (the SHAP smoke test reuses them) |
-| Add a slippage model | `config.SlippageModel`, `costs/models.slippage_rates`, and the table in `methods.md` |
+| Add a slippage model | `config.SlippageModel`, `costs/models.slippage_rates` |
 | Add a reward | `config.RewardType`, `CryptoAllocEnv._reward`, `EnvSettings` validation |
 | Add a performance metric | `eval.metrics.PerformanceMetrics` **and** `ledger.trial.TrialRecord` (a test checks they agree); this changes the ledger header, so migrate `ledger.csv` first |
 | Add a PPO hyperparameter | `config.PPOConfig`, `configs/proto.yaml`, `training/model.build_ppo` (it changes `config_hash`) |
