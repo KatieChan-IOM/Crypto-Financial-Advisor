@@ -38,3 +38,6 @@ venv/
 
 # note
 todo.md
+
+# Console logs written by the .cmd helper scripts.
+/*.log

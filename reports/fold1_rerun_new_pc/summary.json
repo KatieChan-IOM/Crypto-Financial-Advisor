@@ -1,0 +1,4698 @@
+{
+  "notice": "Fold-1 validation is descriptive only (92 days; Sharpe standard error about 2). Do not rank runs or select checkpoints by it.",
+  "runs": [
+    {
+      "run_id": "331e2997b5fe42e0957f597c253c1c60",
+      "seed": 7,
+      "config_hash": "63fd4f99723d6c4f535d36b1130eafd508a7ed3eb97a43ec780986f630ae06ef",
+      "experiment_hash": "920e76aa182cdb44b511afce5dbd3f9f43454ccfa499d8fcf764455e518cf93d",
+      "trained_timesteps": 50176,
+      "checkpoint": 50000,
+      "validation_days": 92,
+      "policy": {
+        "annualized_return": 0.6475909107260989,
+        "sharpe": 1.0747265697579391,
+        "sortino": 1.58485550119704,
+        "max_drawdown": -0.24802709440427284,
+        "turnover": 39.08914889561586,
+        "total_costs": 0.05081589356430062,
+        "time_in_market": 0.5543478260869565
+      },
+      "baselines": {
+        "buy_and_hold_btc": {
+          "annualized_return": 1.9306038345102654,
+          "sharpe": 1.6224620273406902,
+          "sortino": 2.3846533293668766,
+          "max_drawdown": -0.2790794116299318,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "equal_weight_btc_eth": {
+          "annualized_return": -0.11310304976252078,
+          "sharpe": 0.3048055645161268,
+          "sortino": 0.41213877479286604,
+          "max_drawdown": -0.3462264638870718,
+          "turnover": 1.2186957442783135,
+          "total_costs": 0.0015843044675618076,
+          "time_in_market": 1.0
+        },
+        "buy_and_hold_eth": {
+          "annualized_return": -0.7591953456137219,
+          "sharpe": -1.1609480929163432,
+          "sortino": -1.4727397547332655,
+          "max_drawdown": -0.45525796281563957,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "cash": {
+          "annualized_return": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "max_drawdown": 0.0,
+          "turnover": 0.0,
+          "total_costs": 0.0,
+          "time_in_market": 0.0
+        }
+      },
+      "diagnostics": {
+        "action_frequencies": [
+          0.2802734375,
+          0.2917530293367347,
+          0.14076450892857142,
+          0.28720902423469385
+        ],
+        "training_mean_turnover_per_day": 0.7238080743921833,
+        "training_mean_cost_bps_per_day": 9.409504967100467,
+        "final_rollout_action_frequencies": [
+          0.2734375,
+          0.365234375,
+          0.1103515625,
+          0.2509765625
+        ],
+        "final_rollout_turnover_per_day": 0.6469811235813228,
+        "final_rollout_cost_bps_per_day": 8.410754606557182,
+        "policy_collapse": false,
+        "final_policy_entropy": 0.9267768859863281,
+        "validation_action_frequencies": [
+          0.44565217391304346,
+          0.30434782608695654,
+          0.0,
+          0.25
+        ],
+        "validation_turnover_per_day": 0.4248820532132158,
+        "equal_weight_turnover_per_day": 0.013246692872590364,
+        "validation_turnover_vs_equal_weight": 32.07457569219924,
+        "train_minus_validation_sharpe": 1.0312208651381396
+      },
+      "model_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\models\\prototype\\331e2997b5fe42e0957f597c253c1c60",
+      "tensorboard_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\runs\\prototype\\331e2997b5fe42e0957f597c253c1c60",
+      "strategy_statistics": {
+        "ppo": {
+          "cumulative_return": 0.1341171759581775,
+          "sharpe": 1.0747265697579391,
+          "sharpe_standard_error": 2.011795381687263,
+          "sharpe_ci_low": -2.6434425935953034,
+          "sharpe_ci_high": 5.217235094719018
+        },
+        "buy_and_hold_btc": {
+          "cumulative_return": 0.31129009070147745,
+          "sharpe": 1.6224620273406902,
+          "sharpe_standard_error": 2.0262314482554715,
+          "sharpe_ci_low": -1.837024171019604,
+          "sharpe_ci_high": 5.666914778008556
+        },
+        "equal_weight_btc_eth": {
+          "cumulative_return": -0.029800200739858892,
+          "sharpe": 0.3048055645161268,
+          "sharpe_standard_error": 2.0108023643933968,
+          "sharpe_ci_low": -2.9842999243054753,
+          "sharpe_ci_high": 4.137899965393633
+        },
+        "buy_and_hold_eth": {
+          "cumulative_return": -0.30153336107433304,
+          "sharpe": -1.1609480929163432,
+          "sharpe_standard_error": 1.9661276470310163,
+          "sharpe_ci_low": -4.247088240575121,
+          "sharpe_ci_high": 2.5738135588317324
+        },
+        "cash": {
+          "cumulative_return": 0.0,
+          "sharpe": null,
+          "sharpe_standard_error": null,
+          "sharpe_ci_low": null,
+          "sharpe_ci_high": null
+        }
+      },
+      "paired_tests": {
+        "buy_and_hold_btc": {
+          "difference": -0.547735457582751,
+          "standard_error": 1.3132469467406849,
+          "p_value": 0.696
+        },
+        "equal_weight_btc_eth": {
+          "difference": 0.7699210052418123,
+          "standard_error": 1.393894942439945,
+          "p_value": 0.623
+        },
+        "buy_and_hold_eth": {
+          "difference": 2.235674662674282,
+          "standard_error": 1.6081890878656275,
+          "p_value": 0.206
+        }
+      },
+      "random_nulls": {
+        "uniform": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 1.0,
+          "sharpe_percentiles": {
+            "p05": -2.089653064555064,
+            "p25": -1.0428884422444749,
+            "p50": -0.31500851101263916,
+            "p75": 0.4554031696818468,
+            "p95": 1.5981396387239526
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.38389157505863364,
+            "p25": -0.24939305256914163,
+            "p50": -0.12678836784297992,
+            "p75": 0.014613966676568802,
+            "p95": 0.2554475125760219
+          },
+          "turnover_percentiles": {
+            "p05": 71.02147627149625,
+            "p25": 76.9549062368306,
+            "p50": 80.96414426925826,
+            "p75": 84.90583289336075,
+            "p95": 90.09470540258035
+          },
+          "total_costs_percentiles": {
+            "p05": 0.09232791915294512,
+            "p25": 0.10004137810787975,
+            "p50": 0.10525338755003572,
+            "p75": 0.11037758276136894,
+            "p95": 0.11712311702335444
+          },
+          "policy_sharpe_rank": 0.883,
+          "policy_cumulative_return_rank": 0.879
+        },
+        "matched_switching": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 0.5567765567765568,
+          "sharpe_percentiles": {
+            "p05": -1.7190550125319624,
+            "p25": -0.7195647047841065,
+            "p50": -0.12279538775098164,
+            "p75": 0.5802714686224436,
+            "p95": 1.7413525798660425
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.33789890632543096,
+            "p25": -0.19876507877477395,
+            "p50": -0.09789000290131816,
+            "p75": 0.036579871647832246,
+            "p95": 0.2920466659057599
+          },
+          "turnover_percentiles": {
+            "p05": 36.15099719708127,
+            "p25": 42.02946409356298,
+            "p50": 46.064148421746786,
+            "p75": 49.24397757430775,
+            "p95": 56.05301863952777
+          },
+          "total_costs_percentiles": {
+            "p05": 0.04699629635620564,
+            "p25": 0.054638303321631866,
+            "p50": 0.05988339294827082,
+            "p75": 0.06401717084660007,
+            "p95": 0.07286892423138609
+          },
+          "policy_sharpe_rank": 0.864,
+          "policy_cumulative_return_rank": 0.856
+        }
+      },
+      "cost_scenarios": {
+        "fee_only": {
+          "policy": {
+            "annualized_return": 0.7261476828065614,
+            "sharpe": 1.1432788461783905,
+            "sortino": 1.6906491629376028,
+            "max_drawdown": -0.24665921413983338,
+            "turnover": 39.08914889561586,
+            "total_costs": 0.039089148895615856,
+            "time_in_market": 0.5543478260869565
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9340979874510742,
+              "sharpe": 1.623810509789279,
+              "sortino": 2.386857570629075,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.111814421020267,
+              "sharpe": 0.30639623240206837,
+              "sortino": 0.41432507432762955,
+              "max_drawdown": -0.3462118928629585,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0012186957442783136,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps": {
+          "policy": {
+            "annualized_return": 0.6475909107260989,
+            "sharpe": 1.0747265697579391,
+            "sortino": 1.58485550119704,
+            "max_drawdown": -0.24802709440427284,
+            "turnover": 39.08914889561586,
+            "total_costs": 0.05081589356430062,
+            "time_in_market": 0.5543478260869565
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9306038345102654,
+              "sharpe": 1.6224620273406902,
+              "sortino": 2.3846533293668766,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11310304976252078,
+              "sharpe": 0.3048055645161268,
+              "sortino": 0.41213877479286604,
+              "max_drawdown": -0.3462264638870718,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0015843044675618076,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7591953456137219,
+              "sharpe": -1.1609480929163432,
+              "sortino": -1.4727397547332655,
+              "max_drawdown": -0.45525796281563957,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps_doubled": {
+          "policy": {
+            "annualized_return": 0.572587308830026,
+            "sharpe": 1.0060423859191996,
+            "sortino": 1.4794232629772526,
+            "max_drawdown": -0.25048849288794817,
+            "turnover": 39.08914889561586,
+            "total_costs": 0.06254263823298538,
+            "time_in_market": 0.5543478260869565
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.927112794786404,
+              "sharpe": 1.6211132194897573,
+              "sortino": 2.3824481215480655,
+              "max_drawdown": -0.2790794116299321,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.1143901318484148,
+              "sharpe": 0.3032151095406396,
+              "sortino": 0.4099530197461724,
+              "max_drawdown": -0.3462410349111852,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0019499131908453018,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7594822006994397,
+              "sharpe": -1.1620706010042277,
+              "sortino": -1.4740618020660168,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz": {
+          "policy": {
+            "annualized_return": 0.3311739040583862,
+            "sharpe": 0.7591693823837588,
+            "sortino": 1.1070129628665235,
+            "max_drawdown": -0.270345745664782,
+            "turnover": 39.08914889561586,
+            "total_costs": 0.10442970713251766,
+            "time_in_market": 0.5543478260869565
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9185440056549359,
+              "sharpe": 1.6177960771592736,
+              "sortino": 2.3770229990250513,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0023374889769327695,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11597449517671934,
+              "sharpe": 0.30117965133827473,
+              "sortino": 0.40718565803015744,
+              "max_drawdown": -0.34623257126451634,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.002401017418940727,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz_daily": {
+          "policy": {
+            "annualized_return": -0.6051104044843778,
+            "sharpe": -1.0326491770667712,
+            "sortino": -1.39583000558351,
+            "max_drawdown": -0.4001766087809693,
+            "turnover": 39.08914889561586,
+            "total_costs": 0.406852448457731,
+            "time_in_market": 0.5543478260869565
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.7338894946148589,
+              "sharpe": 1.5440275498077445,
+              "sortino": 2.2558244662908034,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.01863852564444518,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.15029671353119498,
+              "sharpe": 0.2581377459917754,
+              "sortino": 0.34815311079048733,
+              "max_drawdown": -0.3472364949926666,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.012333419645079636,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "run_id": "0742645066ec40bd95e743710a31b991",
+      "seed": 8,
+      "config_hash": "b2b2e49593d454bec388e6ebc1db1f1943d7b0b5981405cb64dc62658c26fa57",
+      "experiment_hash": "920e76aa182cdb44b511afce5dbd3f9f43454ccfa499d8fcf764455e518cf93d",
+      "trained_timesteps": 50176,
+      "checkpoint": 50000,
+      "validation_days": 92,
+      "policy": {
+        "annualized_return": 0.1483108524359988,
+        "sharpe": 0.5267602381963155,
+        "sortino": 0.7443817188274927,
+        "max_drawdown": -0.26469359641432366,
+        "turnover": 22.0,
+        "total_costs": 0.0286,
+        "time_in_market": 0.2717391304347826
+      },
+      "baselines": {
+        "buy_and_hold_btc": {
+          "annualized_return": 1.9306038345102654,
+          "sharpe": 1.6224620273406902,
+          "sortino": 2.3846533293668766,
+          "max_drawdown": -0.2790794116299318,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "equal_weight_btc_eth": {
+          "annualized_return": -0.11310304976252078,
+          "sharpe": 0.3048055645161268,
+          "sortino": 0.41213877479286604,
+          "max_drawdown": -0.3462264638870718,
+          "turnover": 1.2186957442783135,
+          "total_costs": 0.0015843044675618076,
+          "time_in_market": 1.0
+        },
+        "buy_and_hold_eth": {
+          "annualized_return": -0.7591953456137219,
+          "sharpe": -1.1609480929163432,
+          "sortino": -1.4727397547332655,
+          "max_drawdown": -0.45525796281563957,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "cash": {
+          "annualized_return": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "max_drawdown": 0.0,
+          "turnover": 0.0,
+          "total_costs": 0.0,
+          "time_in_market": 0.0
+        }
+      },
+      "diagnostics": {
+        "action_frequencies": [
+          0.28244579081632654,
+          0.27933673469387754,
+          0.21251195790816327,
+          0.22570551658163265
+        ],
+        "training_mean_turnover_per_day": 0.7121572515868958,
+        "training_mean_cost_bps_per_day": 9.258044270631967,
+        "final_rollout_action_frequencies": [
+          0.3662109375,
+          0.2529296875,
+          0.212890625,
+          0.16796875
+        ],
+        "final_rollout_turnover_per_day": 0.5980115854024771,
+        "final_rollout_cost_bps_per_day": 7.7741506102322155,
+        "policy_collapse": false,
+        "final_policy_entropy": 0.7468560934066772,
+        "validation_action_frequencies": [
+          0.7282608695652174,
+          0.18478260869565216,
+          0.08695652173913043,
+          0.0
+        ],
+        "validation_turnover_per_day": 0.2391304347826087,
+        "equal_weight_turnover_per_day": 0.013246692872590364,
+        "validation_turnover_vs_equal_weight": 18.05208568528148,
+        "train_minus_validation_sharpe": 2.163941326451995
+      },
+      "model_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\models\\prototype\\0742645066ec40bd95e743710a31b991",
+      "tensorboard_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\runs\\prototype\\0742645066ec40bd95e743710a31b991",
+      "strategy_statistics": {
+        "ppo": {
+          "cumulative_return": 0.03547180322856915,
+          "sharpe": 0.5267602381963155,
+          "sharpe_standard_error": 2.020391789251187,
+          "sharpe_ci_low": -4.079829117336559,
+          "sharpe_ci_high": 4.951384291702705
+        },
+        "buy_and_hold_btc": {
+          "cumulative_return": 0.31129009070147745,
+          "sharpe": 1.6224620273406902,
+          "sharpe_standard_error": 2.0262314482554715,
+          "sharpe_ci_low": -1.837024171019604,
+          "sharpe_ci_high": 5.666914778008556
+        },
+        "equal_weight_btc_eth": {
+          "cumulative_return": -0.029800200739858892,
+          "sharpe": 0.3048055645161268,
+          "sharpe_standard_error": 2.0108023643933968,
+          "sharpe_ci_low": -2.9842999243054753,
+          "sharpe_ci_high": 4.137899965393633
+        },
+        "buy_and_hold_eth": {
+          "cumulative_return": -0.30153336107433304,
+          "sharpe": -1.1609480929163432,
+          "sharpe_standard_error": 1.9661276470310163,
+          "sharpe_ci_low": -4.247088240575121,
+          "sharpe_ci_high": 2.5738135588317324
+        },
+        "cash": {
+          "cumulative_return": 0.0,
+          "sharpe": null,
+          "sharpe_standard_error": null,
+          "sharpe_ci_low": null,
+          "sharpe_ci_high": null
+        }
+      },
+      "paired_tests": {
+        "buy_and_hold_btc": {
+          "difference": -1.0957017891443748,
+          "standard_error": 1.9039155329088386,
+          "p_value": 0.586
+        },
+        "equal_weight_btc_eth": {
+          "difference": 0.22195467368018867,
+          "standard_error": 1.7866400188648113,
+          "p_value": 0.903
+        },
+        "buy_and_hold_eth": {
+          "difference": 1.6877083311126588,
+          "standard_error": 1.760813275486138,
+          "p_value": 0.371
+        }
+      },
+      "random_nulls": {
+        "uniform": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 1.0,
+          "sharpe_percentiles": {
+            "p05": -2.089653064555064,
+            "p25": -1.0428884422444749,
+            "p50": -0.31500851101263916,
+            "p75": 0.4554031696818468,
+            "p95": 1.5981396387239526
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.38389157505863364,
+            "p25": -0.24939305256914163,
+            "p50": -0.12678836784297992,
+            "p75": 0.014613966676568802,
+            "p95": 0.2554475125760219
+          },
+          "turnover_percentiles": {
+            "p05": 71.02147627149625,
+            "p25": 76.9549062368306,
+            "p50": 80.96414426925826,
+            "p75": 84.90583289336075,
+            "p95": 90.09470540258035
+          },
+          "total_costs_percentiles": {
+            "p05": 0.09232791915294512,
+            "p25": 0.10004137810787975,
+            "p50": 0.10525338755003572,
+            "p75": 0.11037758276136894,
+            "p95": 0.11712311702335444
+          },
+          "policy_sharpe_rank": 0.772,
+          "policy_cumulative_return_rank": 0.78
+        },
+        "matched_switching": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 0.21978021978021978,
+          "sharpe_percentiles": {
+            "p05": -1.575725557726598,
+            "p25": -0.6148345897340242,
+            "p50": 0.09049645217412373,
+            "p75": 0.7832751570997005,
+            "p95": 1.8527234046218501
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.3126048777784828,
+            "p25": -0.1807871621547255,
+            "p50": -0.060201526125908386,
+            "p75": 0.07805425611884911,
+            "p95": 0.29010825710018545
+          },
+          "turnover_percentiles": {
+            "p05": 11.957177774373267,
+            "p25": 15.274907748733877,
+            "p50": 18.199711683386447,
+            "p75": 21.173363426197355,
+            "p95": 26.15928409684079
+          },
+          "total_costs_percentiles": {
+            "p05": 0.015544331106685247,
+            "p25": 0.01985738007335404,
+            "p50": 0.02365962518840238,
+            "p75": 0.027525372454056563,
+            "p95": 0.03400706932589303
+          },
+          "policy_sharpe_rank": 0.675,
+          "policy_cumulative_return_rank": 0.686
+        }
+      },
+      "cost_scenarios": {
+        "fee_only": {
+          "policy": {
+            "annualized_return": 0.1788312136973183,
+            "sharpe": 0.5774390583547977,
+            "sortino": 0.8179655401882951,
+            "max_drawdown": -0.26203662029990393,
+            "turnover": 22.0,
+            "total_costs": 0.022,
+            "time_in_market": 0.2717391304347826
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9340979874510742,
+              "sharpe": 1.623810509789279,
+              "sortino": 2.386857570629075,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.111814421020267,
+              "sharpe": 0.30639623240206837,
+              "sortino": 0.41432507432762955,
+              "max_drawdown": -0.3462118928629585,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0012186957442783136,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps": {
+          "policy": {
+            "annualized_return": 0.1483108524359988,
+            "sharpe": 0.5267602381963155,
+            "sortino": 0.7443817188274927,
+            "max_drawdown": -0.26469359641432366,
+            "turnover": 22.0,
+            "total_costs": 0.0286,
+            "time_in_market": 0.2717391304347826
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9306038345102654,
+              "sharpe": 1.6224620273406902,
+              "sortino": 2.3846533293668766,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11310304976252078,
+              "sharpe": 0.3048055645161268,
+              "sortino": 0.41213877479286604,
+              "max_drawdown": -0.3462264638870718,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0015843044675618076,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7591953456137219,
+              "sharpe": -1.1609480929163432,
+              "sortino": -1.4727397547332655,
+              "max_drawdown": -0.45525796281563957,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps_doubled": {
+          "policy": {
+            "annualized_return": 0.11856703405402418,
+            "sharpe": 0.4760270875242742,
+            "sortino": 0.6710681196616634,
+            "max_drawdown": -0.2673423312859159,
+            "turnover": 22.0,
+            "total_costs": 0.0352,
+            "time_in_market": 0.2717391304347826
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.927112794786404,
+              "sharpe": 1.6211132194897573,
+              "sortino": 2.3824481215480655,
+              "max_drawdown": -0.2790794116299321,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.1143901318484148,
+              "sharpe": 0.3032151095406396,
+              "sortino": 0.4099530197461724,
+              "max_drawdown": -0.3462410349111852,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0019499131908453018,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7594822006994397,
+              "sharpe": -1.1620706010042277,
+              "sortino": -1.4740618020660168,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz": {
+          "policy": {
+            "annualized_return": -0.032576706730729814,
+            "sharpe": 0.19326527068904148,
+            "sortino": 0.2700291743432643,
+            "max_drawdown": -0.2763006464719858,
+            "turnover": 22.0,
+            "total_costs": 0.07160681566959962,
+            "time_in_market": 0.2717391304347826
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9185440056549359,
+              "sharpe": 1.6177960771592736,
+              "sortino": 2.3770229990250513,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0023374889769327695,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11597449517671934,
+              "sharpe": 0.30117965133827473,
+              "sortino": 0.40718565803015744,
+              "max_drawdown": -0.34623257126451634,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.002401017418940727,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz_daily": {
+          "policy": {
+            "annualized_return": -0.530625803258477,
+            "sharpe": -1.0993445571044427,
+            "sortino": -1.445914268523199,
+            "max_drawdown": -0.3794666165134123,
+            "turnover": 22.0,
+            "total_costs": 0.25039640887794956,
+            "time_in_market": 0.2717391304347826
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.7338894946148589,
+              "sharpe": 1.5440275498077445,
+              "sortino": 2.2558244662908034,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.01863852564444518,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.15029671353119498,
+              "sharpe": 0.2581377459917754,
+              "sortino": 0.34815311079048733,
+              "max_drawdown": -0.3472364949926666,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.012333419645079636,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "run_id": "69a29d99f2b24620af0109b53b1d4911",
+      "seed": 9,
+      "config_hash": "6ece23969eda11f4537a2bc3c7768d22a864b34ae07a73527233211e9a23b34f",
+      "experiment_hash": "920e76aa182cdb44b511afce5dbd3f9f43454ccfa499d8fcf764455e518cf93d",
+      "trained_timesteps": 50176,
+      "checkpoint": 50000,
+      "validation_days": 92,
+      "policy": {
+        "annualized_return": -0.5158488629089701,
+        "sharpe": -0.9258804005626086,
+        "sortino": -1.226826135809228,
+        "max_drawdown": -0.31372629410438546,
+        "turnover": 35.08334068726542,
+        "total_costs": 0.04560834289344504,
+        "time_in_market": 0.44565217391304346
+      },
+      "baselines": {
+        "buy_and_hold_btc": {
+          "annualized_return": 1.9306038345102654,
+          "sharpe": 1.6224620273406902,
+          "sortino": 2.3846533293668766,
+          "max_drawdown": -0.2790794116299318,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "equal_weight_btc_eth": {
+          "annualized_return": -0.11310304976252078,
+          "sharpe": 0.3048055645161268,
+          "sortino": 0.41213877479286604,
+          "max_drawdown": -0.3462264638870718,
+          "turnover": 1.2186957442783135,
+          "total_costs": 0.0015843044675618076,
+          "time_in_market": 1.0
+        },
+        "buy_and_hold_eth": {
+          "annualized_return": -0.7591953456137219,
+          "sharpe": -1.1609480929163432,
+          "sortino": -1.4727397547332655,
+          "max_drawdown": -0.45525796281563957,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "cash": {
+          "annualized_return": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "max_drawdown": 0.0,
+          "turnover": 0.0,
+          "total_costs": 0.0,
+          "time_in_market": 0.0
+        }
+      },
+      "diagnostics": {
+        "action_frequencies": [
+          0.284000318877551,
+          0.22285554846938777,
+          0.25753348214285715,
+          0.23561065051020408
+        ],
+        "training_mean_turnover_per_day": 0.7344063021148388,
+        "training_mean_cost_bps_per_day": 9.547281927495197,
+        "final_rollout_action_frequencies": [
+          0.294921875,
+          0.26171875,
+          0.2666015625,
+          0.1767578125
+        ],
+        "final_rollout_turnover_per_day": 0.5954055141687602,
+        "final_rollout_cost_bps_per_day": 7.740271684193882,
+        "policy_collapse": false,
+        "final_policy_entropy": 0.8265256881713867,
+        "validation_action_frequencies": [
+          0.5543478260869565,
+          0.13043478260869565,
+          0.08695652173913043,
+          0.22826086956521738
+        ],
+        "validation_turnover_per_day": 0.38134065964418934,
+        "equal_weight_turnover_per_day": 0.013246692872590364,
+        "validation_turnover_vs_equal_weight": 28.787612373292607,
+        "train_minus_validation_sharpe": 3.244015806119255
+      },
+      "model_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\models\\prototype\\69a29d99f2b24620af0109b53b1d4911",
+      "tensorboard_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\runs\\prototype\\69a29d99f2b24620af0109b53b1d4911",
+      "strategy_statistics": {
+        "ppo": {
+          "cumulative_return": -0.16709026208725786,
+          "sharpe": -0.9258804005626086,
+          "sharpe_standard_error": 1.9883795640348634,
+          "sharpe_ci_low": -4.2970472754780396,
+          "sharpe_ci_high": 2.566682940253191
+        },
+        "buy_and_hold_btc": {
+          "cumulative_return": 0.31129009070147745,
+          "sharpe": 1.6224620273406902,
+          "sharpe_standard_error": 2.0262314482554715,
+          "sharpe_ci_low": -1.837024171019604,
+          "sharpe_ci_high": 5.666914778008556
+        },
+        "equal_weight_btc_eth": {
+          "cumulative_return": -0.029800200739858892,
+          "sharpe": 0.3048055645161268,
+          "sharpe_standard_error": 2.0108023643933968,
+          "sharpe_ci_low": -2.9842999243054753,
+          "sharpe_ci_high": 4.137899965393633
+        },
+        "buy_and_hold_eth": {
+          "cumulative_return": -0.30153336107433304,
+          "sharpe": -1.1609480929163432,
+          "sharpe_standard_error": 1.9661276470310163,
+          "sharpe_ci_low": -4.247088240575121,
+          "sharpe_ci_high": 2.5738135588317324
+        },
+        "cash": {
+          "cumulative_return": 0.0,
+          "sharpe": null,
+          "sharpe_standard_error": null,
+          "sharpe_ci_low": null,
+          "sharpe_ci_high": null
+        }
+      },
+      "paired_tests": {
+        "buy_and_hold_btc": {
+          "difference": -2.548342427903299,
+          "standard_error": 1.5130824583788198,
+          "p_value": 0.118
+        },
+        "equal_weight_btc_eth": {
+          "difference": -1.2306859650787352,
+          "standard_error": 1.4312001113908028,
+          "p_value": 0.411
+        },
+        "buy_and_hold_eth": {
+          "difference": 0.23506769235373465,
+          "standard_error": 1.45099303881165,
+          "p_value": 0.87
+        }
+      },
+      "random_nulls": {
+        "uniform": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 1.0,
+          "sharpe_percentiles": {
+            "p05": -2.089653064555064,
+            "p25": -1.0428884422444749,
+            "p50": -0.31500851101263916,
+            "p75": 0.4554031696818468,
+            "p95": 1.5981396387239526
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.38389157505863364,
+            "p25": -0.24939305256914163,
+            "p50": -0.12678836784297992,
+            "p75": 0.014613966676568802,
+            "p95": 0.2554475125760219
+          },
+          "turnover_percentiles": {
+            "p05": 71.02147627149625,
+            "p25": 76.9549062368306,
+            "p50": 80.96414426925826,
+            "p75": 84.90583289336075,
+            "p95": 90.09470540258035
+          },
+          "total_costs_percentiles": {
+            "p05": 0.09232791915294512,
+            "p25": 0.10004137810787975,
+            "p50": 0.10525338755003572,
+            "p75": 0.11037758276136894,
+            "p95": 0.11712311702335444
+          },
+          "policy_sharpe_rank": 0.297,
+          "policy_cumulative_return_rank": 0.414
+        },
+        "matched_switching": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 0.4981684981684982,
+          "sharpe_percentiles": {
+            "p05": -1.6602756896164728,
+            "p25": -0.7016383307938084,
+            "p50": -0.045567094910268974,
+            "p75": 0.626398114711632,
+            "p95": 1.7596677406592296
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.32839919077111906,
+            "p25": -0.19400670107078133,
+            "p50": -0.0800273940721458,
+            "p75": 0.047507414234711484,
+            "p95": 0.2909913908903763
+          },
+          "turnover_percentiles": {
+            "p05": 31.191439705000622,
+            "p25": 37.116603111099636,
+            "p50": 41.10957201053694,
+            "p75": 45.13212257898654,
+            "p95": 50.178519924978225
+          },
+          "total_costs_percentiles": {
+            "p05": 0.0405488716165008,
+            "p25": 0.04825158404442953,
+            "p50": 0.05344244361369803,
+            "p75": 0.05867175935268252,
+            "p95": 0.06523207590247168
+          },
+          "policy_sharpe_rank": 0.18,
+          "policy_cumulative_return_rank": 0.312
+        }
+      },
+      "cost_scenarios": {
+        "fee_only": {
+          "policy": {
+            "annualized_return": -0.4951800295271635,
+            "sharpe": -0.855219468345743,
+            "sortino": -1.135774196490201,
+            "max_drawdown": -0.31103288649093475,
+            "turnover": 35.08334068726542,
+            "total_costs": 0.035083340687265416,
+            "time_in_market": 0.44565217391304346
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9340979874510742,
+              "sharpe": 1.623810509789279,
+              "sortino": 2.386857570629075,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.111814421020267,
+              "sharpe": 0.30639623240206837,
+              "sortino": 0.41432507432762955,
+              "max_drawdown": -0.3462118928629585,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0012186957442783136,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps": {
+          "policy": {
+            "annualized_return": -0.5158488629089701,
+            "sharpe": -0.9258804005626086,
+            "sortino": -1.226826135809228,
+            "max_drawdown": -0.31372629410438546,
+            "turnover": 35.08334068726542,
+            "total_costs": 0.04560834289344504,
+            "time_in_market": 0.44565217391304346
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9306038345102654,
+              "sharpe": 1.6224620273406902,
+              "sortino": 2.3846533293668766,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11310304976252078,
+              "sharpe": 0.3048055645161268,
+              "sortino": 0.41213877479286604,
+              "max_drawdown": -0.3462264638870718,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0015843044675618076,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7591953456137219,
+              "sharpe": -1.1609480929163432,
+              "sortino": -1.4727397547332655,
+              "max_drawdown": -0.45525796281563957,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps_doubled": {
+          "policy": {
+            "annualized_return": -0.5356772685395816,
+            "sharpe": -0.9965468750078085,
+            "sortino": -1.3174499666183013,
+            "max_drawdown": -0.31640997317307973,
+            "turnover": 35.08334068726542,
+            "total_costs": 0.05613334509962467,
+            "time_in_market": 0.44565217391304346
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.927112794786404,
+              "sharpe": 1.6211132194897573,
+              "sortino": 2.3824481215480655,
+              "max_drawdown": -0.2790794116299321,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.1143901318484148,
+              "sharpe": 0.3032151095406396,
+              "sortino": 0.4099530197461724,
+              "max_drawdown": -0.3462410349111852,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0019499131908453018,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7594822006994397,
+              "sharpe": -1.1620706010042277,
+              "sortino": -1.4740618020660168,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz": {
+          "policy": {
+            "annualized_return": -0.6083073812259991,
+            "sharpe": -1.2886447942896544,
+            "sortino": -1.6911127984624799,
+            "max_drawdown": -0.31974053914036327,
+            "turnover": 35.08334068726542,
+            "total_costs": 0.09888715767059522,
+            "time_in_market": 0.44565217391304346
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9185440056549359,
+              "sharpe": 1.6177960771592736,
+              "sortino": 2.3770229990250513,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0023374889769327695,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11597449517671934,
+              "sharpe": 0.30117965133827473,
+              "sortino": 0.40718565803015744,
+              "max_drawdown": -0.34623257126451634,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.002401017418940727,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz_daily": {
+          "policy": {
+            "annualized_return": -0.9166195364220743,
+            "sharpe": -3.815002847183642,
+            "sortino": -4.574729737926806,
+            "max_drawdown": -0.47992488456672133,
+            "turnover": 35.08334068726542,
+            "total_costs": 0.4826333388012431,
+            "time_in_market": 0.44565217391304346
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.7338894946148589,
+              "sharpe": 1.5440275498077445,
+              "sortino": 2.2558244662908034,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.01863852564444518,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.15029671353119498,
+              "sharpe": 0.2581377459917754,
+              "sortino": 0.34815311079048733,
+              "max_drawdown": -0.3472364949926666,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.012333419645079636,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "run_id": "179e1b8963ad4f3a975da9bda7cd00d8",
+      "seed": 10,
+      "config_hash": "6a83cdd8233873d352b34a0eee0a274d88837a89e12b6f986ee22ca36d9752cb",
+      "experiment_hash": "920e76aa182cdb44b511afce5dbd3f9f43454ccfa499d8fcf764455e518cf93d",
+      "trained_timesteps": 50176,
+      "checkpoint": 50000,
+      "validation_days": 92,
+      "policy": {
+        "annualized_return": -0.36084780802509064,
+        "sharpe": -0.23821999235063757,
+        "sortino": -0.31383912128793745,
+        "max_drawdown": -0.32689235350674617,
+        "turnover": 56.1753338424018,
+        "total_costs": 0.07302793399512231,
+        "time_in_market": 0.7282608695652174
+      },
+      "baselines": {
+        "buy_and_hold_btc": {
+          "annualized_return": 1.9306038345102654,
+          "sharpe": 1.6224620273406902,
+          "sortino": 2.3846533293668766,
+          "max_drawdown": -0.2790794116299318,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "equal_weight_btc_eth": {
+          "annualized_return": -0.11310304976252078,
+          "sharpe": 0.3048055645161268,
+          "sortino": 0.41213877479286604,
+          "max_drawdown": -0.3462264638870718,
+          "turnover": 1.2186957442783135,
+          "total_costs": 0.0015843044675618076,
+          "time_in_market": 1.0
+        },
+        "buy_and_hold_eth": {
+          "annualized_return": -0.7591953456137219,
+          "sharpe": -1.1609480929163432,
+          "sortino": -1.4727397547332655,
+          "max_drawdown": -0.45525796281563957,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "cash": {
+          "annualized_return": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "max_drawdown": 0.0,
+          "turnover": 0.0,
+          "total_costs": 0.0,
+          "time_in_market": 0.0
+        }
+      },
+      "diagnostics": {
+        "action_frequencies": [
+          0.25809151785714285,
+          0.21299027423469388,
+          0.2203643176020408,
+          0.30855389030612246
+        ],
+        "training_mean_turnover_per_day": 0.805235483046452,
+        "training_mean_cost_bps_per_day": 10.468061279606683,
+        "final_rollout_action_frequencies": [
+          0.306640625,
+          0.203125,
+          0.1630859375,
+          0.3271484375
+        ],
+        "final_rollout_turnover_per_day": 0.7774619837468123,
+        "final_rollout_cost_bps_per_day": 10.107005788708534,
+        "policy_collapse": false,
+        "final_policy_entropy": 0.9951457381248474,
+        "validation_action_frequencies": [
+          0.2717391304347826,
+          0.10869565217391304,
+          0.2391304347826087,
+          0.3804347826086957
+        ],
+        "validation_turnover_per_day": 0.6106014548087152,
+        "equal_weight_turnover_per_day": 0.013246692872590364,
+        "validation_turnover_vs_equal_weight": 46.094633632833165,
+        "train_minus_validation_sharpe": 2.0980667496362657
+      },
+      "model_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\models\\prototype\\179e1b8963ad4f3a975da9bda7cd00d8",
+      "tensorboard_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\runs\\prototype\\179e1b8963ad4f3a975da9bda7cd00d8",
+      "strategy_statistics": {
+        "ppo": {
+          "cumulative_return": -0.10669116881416847,
+          "sharpe": -0.23821999235063757,
+          "sharpe_standard_error": 1.9944335985190915,
+          "sharpe_ci_low": -4.077485797896316,
+          "sharpe_ci_high": 3.9003699104914786
+        },
+        "buy_and_hold_btc": {
+          "cumulative_return": 0.31129009070147745,
+          "sharpe": 1.6224620273406902,
+          "sharpe_standard_error": 2.0262314482554715,
+          "sharpe_ci_low": -1.837024171019604,
+          "sharpe_ci_high": 5.666914778008556
+        },
+        "equal_weight_btc_eth": {
+          "cumulative_return": -0.029800200739858892,
+          "sharpe": 0.3048055645161268,
+          "sharpe_standard_error": 2.0108023643933968,
+          "sharpe_ci_low": -2.9842999243054753,
+          "sharpe_ci_high": 4.137899965393633
+        },
+        "buy_and_hold_eth": {
+          "cumulative_return": -0.30153336107433304,
+          "sharpe": -1.1609480929163432,
+          "sharpe_standard_error": 1.9661276470310163,
+          "sharpe_ci_low": -4.247088240575121,
+          "sharpe_ci_high": 2.5738135588317324
+        },
+        "cash": {
+          "cumulative_return": 0.0,
+          "sharpe": null,
+          "sharpe_standard_error": null,
+          "sharpe_ci_low": null,
+          "sharpe_ci_high": null
+        }
+      },
+      "paired_tests": {
+        "buy_and_hold_btc": {
+          "difference": -1.8606820196913276,
+          "standard_error": 1.1274162955072613,
+          "p_value": 0.134
+        },
+        "equal_weight_btc_eth": {
+          "difference": -0.5430255568667643,
+          "standard_error": 1.1697560553637214,
+          "p_value": 0.677
+        },
+        "buy_and_hold_eth": {
+          "difference": 0.9227281005657056,
+          "standard_error": 1.4258201301427533,
+          "p_value": 0.543
+        }
+      },
+      "random_nulls": {
+        "uniform": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 1.0,
+          "sharpe_percentiles": {
+            "p05": -2.089653064555064,
+            "p25": -1.0428884422444749,
+            "p50": -0.31500851101263916,
+            "p75": 0.4554031696818468,
+            "p95": 1.5981396387239526
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.38389157505863364,
+            "p25": -0.24939305256914163,
+            "p50": -0.12678836784297992,
+            "p75": 0.014613966676568802,
+            "p95": 0.2554475125760219
+          },
+          "turnover_percentiles": {
+            "p05": 71.02147627149625,
+            "p25": 76.9549062368306,
+            "p50": 80.96414426925826,
+            "p75": 84.90583289336075,
+            "p95": 90.09470540258035
+          },
+          "total_costs_percentiles": {
+            "p05": 0.09232791915294512,
+            "p25": 0.10004137810787975,
+            "p50": 0.10525338755003572,
+            "p75": 0.11037758276136894,
+            "p95": 0.11712311702335444
+          },
+          "policy_sharpe_rank": 0.527,
+          "policy_cumulative_return_rank": 0.552
+        },
+        "matched_switching": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 0.717948717948718,
+          "sharpe_percentiles": {
+            "p05": -1.8152088733607463,
+            "p25": -0.87687383639098,
+            "p50": -0.12290388568420188,
+            "p75": 0.5681042023366136,
+            "p95": 1.7031995128413329
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.3494075194008021,
+            "p25": -0.22226888896293293,
+            "p50": -0.09714490696334416,
+            "p75": 0.03601633166118698,
+            "p95": 0.29042451988058493
+          },
+          "turnover_percentiles": {
+            "p05": 49.08133559463927,
+            "p25": 54.1238861296386,
+            "p50": 58.087712879339676,
+            "p75": 62.077212954951044,
+            "p95": 69.05354101611901
+          },
+          "total_costs_percentiles": {
+            "p05": 0.06380573627303106,
+            "p25": 0.07036105196853017,
+            "p50": 0.07551402674314157,
+            "p75": 0.08070037684143636,
+            "p95": 0.0897696033209547
+          },
+          "policy_sharpe_rank": 0.455,
+          "policy_cumulative_return_rank": 0.476
+        }
+      },
+      "cost_scenarios": {
+        "fee_only": {
+          "policy": {
+            "annualized_return": -0.3165889024920187,
+            "sharpe": -0.14727612960062172,
+            "sortino": -0.19449251304789164,
+            "max_drawdown": -0.31996681262495685,
+            "turnover": 56.1753338424018,
+            "total_costs": 0.056175333842401795,
+            "time_in_market": 0.7282608695652174
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9340979874510742,
+              "sharpe": 1.623810509789279,
+              "sortino": 2.386857570629075,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.111814421020267,
+              "sharpe": 0.30639623240206837,
+              "sortino": 0.41432507432762955,
+              "max_drawdown": -0.3462118928629585,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0012186957442783136,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps": {
+          "policy": {
+            "annualized_return": -0.36084780802509064,
+            "sharpe": -0.23821999235063757,
+            "sortino": -0.31383912128793745,
+            "max_drawdown": -0.32689235350674617,
+            "turnover": 56.1753338424018,
+            "total_costs": 0.07302793399512231,
+            "time_in_market": 0.7282608695652174
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9306038345102654,
+              "sharpe": 1.6224620273406902,
+              "sortino": 2.3846533293668766,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11310304976252078,
+              "sharpe": 0.3048055645161268,
+              "sortino": 0.41213877479286604,
+              "max_drawdown": -0.3462264638870718,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0015843044675618076,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7591953456137219,
+              "sharpe": -1.1609480929163432,
+              "sortino": -1.4727397547332655,
+              "max_drawdown": -0.45525796281563957,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps_doubled": {
+          "policy": {
+            "annualized_return": -0.4022549781865308,
+            "sharpe": -0.3291413676131496,
+            "sortino": -0.4325812332943882,
+            "max_drawdown": -0.333749886869409,
+            "turnover": 56.1753338424018,
+            "total_costs": 0.08988053414784289,
+            "time_in_market": 0.7282608695652174
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.927112794786404,
+              "sharpe": 1.6211132194897573,
+              "sortino": 2.3824481215480655,
+              "max_drawdown": -0.2790794116299321,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.1143901318484148,
+              "sharpe": 0.3032151095406396,
+              "sortino": 0.4099530197461724,
+              "max_drawdown": -0.3462410349111852,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0019499131908453018,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7594822006994397,
+              "sharpe": -1.1620706010042277,
+              "sortino": -1.4740618020660168,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz": {
+          "policy": {
+            "annualized_return": -0.5738196697168751,
+            "sharpe": -0.7928539537088118,
+            "sortino": -1.0309756328546422,
+            "max_drawdown": -0.37053928798182556,
+            "turnover": 56.1753338424018,
+            "total_costs": 0.1748324344844607,
+            "time_in_market": 0.7282608695652174
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9185440056549359,
+              "sharpe": 1.6177960771592736,
+              "sortino": 2.3770229990250513,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0023374889769327695,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11597449517671934,
+              "sharpe": 0.30117965133827473,
+              "sortino": 0.40718565803015744,
+              "max_drawdown": -0.34623257126451634,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.002401017418940727,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz_daily": {
+          "policy": {
+            "annualized_return": -0.908034406220598,
+            "sharpe": -2.7976878842377766,
+            "sortino": -3.4366524022536153,
+            "max_drawdown": -0.5131724906977364,
+            "turnover": 56.1753338424018,
+            "total_costs": 0.5556588906319261,
+            "time_in_market": 0.7282608695652174
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.7338894946148589,
+              "sharpe": 1.5440275498077445,
+              "sortino": 2.2558244662908034,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.01863852564444518,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.15029671353119498,
+              "sharpe": 0.2581377459917754,
+              "sortino": 0.34815311079048733,
+              "max_drawdown": -0.3472364949926666,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.012333419645079636,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "run_id": "deedcb85d5144e1895a617390678cbc9",
+      "seed": 11,
+      "config_hash": "4b75535e02b3452c60a9e8a3c8437cf3a7e8439c0d828b3029b5019b5415dd66",
+      "experiment_hash": "920e76aa182cdb44b511afce5dbd3f9f43454ccfa499d8fcf764455e518cf93d",
+      "trained_timesteps": 50176,
+      "checkpoint": 50000,
+      "validation_days": 92,
+      "policy": {
+        "annualized_return": -0.33170274734077976,
+        "sharpe": -0.40147087458051056,
+        "sortino": -0.5460434128573908,
+        "max_drawdown": -0.321306344345191,
+        "turnover": 42.00422653329437,
+        "total_costs": 0.05460549449328269,
+        "time_in_market": 0.3804347826086957
+      },
+      "baselines": {
+        "buy_and_hold_btc": {
+          "annualized_return": 1.9306038345102654,
+          "sharpe": 1.6224620273406902,
+          "sortino": 2.3846533293668766,
+          "max_drawdown": -0.2790794116299318,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "equal_weight_btc_eth": {
+          "annualized_return": -0.11310304976252078,
+          "sharpe": 0.3048055645161268,
+          "sortino": 0.41213877479286604,
+          "max_drawdown": -0.3462264638870718,
+          "turnover": 1.2186957442783135,
+          "total_costs": 0.0015843044675618076,
+          "time_in_market": 1.0
+        },
+        "buy_and_hold_eth": {
+          "annualized_return": -0.7591953456137219,
+          "sharpe": -1.1609480929163432,
+          "sortino": -1.4727397547332655,
+          "max_drawdown": -0.45525796281563957,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "cash": {
+          "annualized_return": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "max_drawdown": 0.0,
+          "turnover": 0.0,
+          "total_costs": 0.0,
+          "time_in_market": 0.0
+        }
+      },
+      "diagnostics": {
+        "action_frequencies": [
+          0.2741549744897959,
+          0.2846580038265306,
+          0.2534080038265306,
+          0.18777901785714285
+        ],
+        "training_mean_turnover_per_day": 0.8636530767316578,
+        "training_mean_cost_bps_per_day": 11.227489997514628,
+        "final_rollout_action_frequencies": [
+          0.369140625,
+          0.2548828125,
+          0.2578125,
+          0.1181640625
+        ],
+        "final_rollout_turnover_per_day": 0.7363613779117499,
+        "final_rollout_cost_bps_per_day": 9.572697912852746,
+        "policy_collapse": false,
+        "final_policy_entropy": 0.8481277227401733,
+        "validation_action_frequencies": [
+          0.6195652173913043,
+          0.1956521739130435,
+          0.17391304347826086,
+          0.010869565217391304
+        ],
+        "validation_turnover_per_day": 0.45656767970972145,
+        "equal_weight_turnover_per_day": 0.013246692872590364,
+        "validation_turnover_vs_equal_weight": 34.46654075104563,
+        "train_minus_validation_sharpe": 3.2152714251850343
+      },
+      "model_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\models\\prototype\\deedcb85d5144e1895a617390678cbc9",
+      "tensorboard_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\runs\\prototype\\deedcb85d5144e1895a617390678cbc9",
+      "strategy_statistics": {
+        "ppo": {
+          "cumulative_return": -0.09659442232928873,
+          "sharpe": -0.40147087458051056,
+          "sharpe_standard_error": 1.9967201862549755,
+          "sharpe_ci_low": -3.548609288145193,
+          "sharpe_ci_high": 2.910093924537002
+        },
+        "buy_and_hold_btc": {
+          "cumulative_return": 0.31129009070147745,
+          "sharpe": 1.6224620273406902,
+          "sharpe_standard_error": 2.0262314482554715,
+          "sharpe_ci_low": -1.837024171019604,
+          "sharpe_ci_high": 5.666914778008556
+        },
+        "equal_weight_btc_eth": {
+          "cumulative_return": -0.029800200739858892,
+          "sharpe": 0.3048055645161268,
+          "sharpe_standard_error": 2.0108023643933968,
+          "sharpe_ci_low": -2.9842999243054753,
+          "sharpe_ci_high": 4.137899965393633
+        },
+        "buy_and_hold_eth": {
+          "cumulative_return": -0.30153336107433304,
+          "sharpe": -1.1609480929163432,
+          "sharpe_standard_error": 1.9661276470310163,
+          "sharpe_ci_low": -4.247088240575121,
+          "sharpe_ci_high": 2.5738135588317324
+        },
+        "cash": {
+          "cumulative_return": 0.0,
+          "sharpe": null,
+          "sharpe_standard_error": null,
+          "sharpe_ci_low": null,
+          "sharpe_ci_high": null
+        }
+      },
+      "paired_tests": {
+        "buy_and_hold_btc": {
+          "difference": -2.0239329019212007,
+          "standard_error": 1.2977978560760228,
+          "p_value": 0.141
+        },
+        "equal_weight_btc_eth": {
+          "difference": -0.7062764390966373,
+          "standard_error": 1.1782812079400402,
+          "p_value": 0.578
+        },
+        "buy_and_hold_eth": {
+          "difference": 0.7594772183358326,
+          "standard_error": 1.1573152408433371,
+          "p_value": 0.539
+        }
+      },
+      "random_nulls": {
+        "uniform": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 1.0,
+          "sharpe_percentiles": {
+            "p05": -2.089653064555064,
+            "p25": -1.0428884422444749,
+            "p50": -0.31500851101263916,
+            "p75": 0.4554031696818468,
+            "p95": 1.5981396387239526
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.38389157505863364,
+            "p25": -0.24939305256914163,
+            "p50": -0.12678836784297992,
+            "p75": 0.014613966676568802,
+            "p95": 0.2554475125760219
+          },
+          "turnover_percentiles": {
+            "p05": 71.02147627149625,
+            "p25": 76.9549062368306,
+            "p50": 80.96414426925826,
+            "p75": 84.90583289336075,
+            "p95": 90.09470540258035
+          },
+          "total_costs_percentiles": {
+            "p05": 0.09232791915294512,
+            "p25": 0.10004137810787975,
+            "p50": 0.10525338755003572,
+            "p75": 0.11037758276136894,
+            "p95": 0.11712311702335444
+          },
+          "policy_sharpe_rank": 0.465,
+          "policy_cumulative_return_rank": 0.564
+        },
+        "matched_switching": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 0.43956043956043955,
+          "sharpe_percentiles": {
+            "p05": -1.59892147163618,
+            "p25": -0.6637126255015805,
+            "p50": 0.0009337396591991712,
+            "p75": 0.644154540452255,
+            "p95": 1.8282632675986539
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.32634733330450727,
+            "p25": -0.18806399117924472,
+            "p50": -0.07527531231363702,
+            "p75": 0.05182348869193044,
+            "p95": 0.3058256761003149
+          },
+          "turnover_percentiles": {
+            "p05": 27.1452068426574,
+            "p25": 32.13229447272941,
+            "p50": 36.122842258014614,
+            "p75": 40.08662954757892,
+            "p95": 46.01934851768109
+          },
+          "total_costs_percentiles": {
+            "p05": 0.03528876889545462,
+            "p25": 0.041771982814548234,
+            "p50": 0.046959694935419016,
+            "p75": 0.05211261841185259,
+            "p95": 0.059825153072985415
+          },
+          "policy_sharpe_rank": 0.349,
+          "policy_cumulative_return_rank": 0.452
+        }
+      },
+      "cost_scenarios": {
+        "fee_only": {
+          "policy": {
+            "annualized_return": -0.29738084151957767,
+            "sharpe": -0.31486052858241004,
+            "sortino": -0.4300557689567636,
+            "max_drawdown": -0.3186489303054538,
+            "turnover": 42.00422653329437,
+            "total_costs": 0.04200422653329437,
+            "time_in_market": 0.3804347826086957
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9340979874510742,
+              "sharpe": 1.623810509789279,
+              "sortino": 2.386857570629075,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.111814421020267,
+              "sharpe": 0.30639623240206837,
+              "sortino": 0.41432507432762955,
+              "max_drawdown": -0.3462118928629585,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0012186957442783136,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps": {
+          "policy": {
+            "annualized_return": -0.33170274734077976,
+            "sharpe": -0.40147087458051056,
+            "sortino": -0.5460434128573908,
+            "max_drawdown": -0.321306344345191,
+            "turnover": 42.00422653329437,
+            "total_costs": 0.05460549449328269,
+            "time_in_market": 0.3804347826086957
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9306038345102654,
+              "sharpe": 1.6224620273406902,
+              "sortino": 2.3846533293668766,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11310304976252078,
+              "sharpe": 0.3048055645161268,
+              "sortino": 0.41213877479286604,
+              "max_drawdown": -0.3462264638870718,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0015843044675618076,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7591953456137219,
+              "sharpe": -1.1609480929163432,
+              "sortino": -1.4727397547332655,
+              "max_drawdown": -0.45525796281563957,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps_doubled": {
+          "policy": {
+            "annualized_return": -0.3643626706207255,
+            "sharpe": -0.4881949732241396,
+            "sortino": -0.6612109787000698,
+            "max_drawdown": -0.3239545553824984,
+            "turnover": 42.00422653329437,
+            "total_costs": 0.067206762453271,
+            "time_in_market": 0.3804347826086957
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.927112794786404,
+              "sharpe": 1.6211132194897573,
+              "sortino": 2.3824481215480655,
+              "max_drawdown": -0.2790794116299321,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.1143901318484148,
+              "sharpe": 0.3032151095406396,
+              "sortino": 0.4099530197461724,
+              "max_drawdown": -0.3462410349111852,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0019499131908453018,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7594822006994397,
+              "sharpe": -1.1620706010042277,
+              "sortino": -1.4740618020660168,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz": {
+          "policy": {
+            "annualized_return": -0.4925915534642938,
+            "sharpe": -0.8846994866574454,
+            "sortino": -1.186060378569285,
+            "max_drawdown": -0.32765940223133894,
+            "turnover": 42.00422653329437,
+            "total_costs": 0.12373021664731534,
+            "time_in_market": 0.3804347826086957
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9185440056549359,
+              "sharpe": 1.6177960771592736,
+              "sortino": 2.3770229990250513,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0023374889769327695,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11597449517671934,
+              "sharpe": 0.30117965133827473,
+              "sortino": 0.40718565803015744,
+              "max_drawdown": -0.34623257126451634,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.002401017418940727,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz_daily": {
+          "policy": {
+            "annualized_return": -0.8205971282907542,
+            "sharpe": -2.3808991976464635,
+            "sortino": -2.934499258913712,
+            "max_drawdown": -0.4189773450253924,
+            "turnover": 42.00422653329437,
+            "total_costs": 0.38085353961091795,
+            "time_in_market": 0.3804347826086957
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.7338894946148589,
+              "sharpe": 1.5440275498077445,
+              "sortino": 2.2558244662908034,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.01863852564444518,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.15029671353119498,
+              "sharpe": 0.2581377459917754,
+              "sortino": 0.34815311079048733,
+              "max_drawdown": -0.3472364949926666,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.012333419645079636,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "run_id": "961f6c93070e4b9985cff5676a2d316e",
+      "seed": 12,
+      "config_hash": "b509fe5b94a9f08f2ca0944957baca237a1904d8c8e2a1509a85f7e9c78be0ab",
+      "experiment_hash": "920e76aa182cdb44b511afce5dbd3f9f43454ccfa499d8fcf764455e518cf93d",
+      "trained_timesteps": 50176,
+      "checkpoint": 50000,
+      "validation_days": 92,
+      "policy": {
+        "annualized_return": 0.07570680438048939,
+        "sharpe": 0.4857088949111606,
+        "sortino": 0.6714163201845439,
+        "max_drawdown": -0.33445248327999466,
+        "turnover": 31.496831741967963,
+        "total_costs": 0.04094588126455836,
+        "time_in_market": 0.717391304347826
+      },
+      "baselines": {
+        "buy_and_hold_btc": {
+          "annualized_return": 1.9306038345102654,
+          "sharpe": 1.6224620273406902,
+          "sortino": 2.3846533293668766,
+          "max_drawdown": -0.2790794116299318,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "equal_weight_btc_eth": {
+          "annualized_return": -0.11310304976252078,
+          "sharpe": 0.3048055645161268,
+          "sortino": 0.41213877479286604,
+          "max_drawdown": -0.3462264638870718,
+          "turnover": 1.2186957442783135,
+          "total_costs": 0.0015843044675618076,
+          "time_in_market": 1.0
+        },
+        "buy_and_hold_eth": {
+          "annualized_return": -0.7591953456137219,
+          "sharpe": -1.1609480929163432,
+          "sortino": -1.4727397547332655,
+          "max_drawdown": -0.45525796281563957,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "cash": {
+          "annualized_return": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "max_drawdown": 0.0,
+          "turnover": 0.0,
+          "total_costs": 0.0,
+          "time_in_market": 0.0
+        }
+      },
+      "diagnostics": {
+        "action_frequencies": [
+          0.28284438775510207,
+          0.1992984693877551,
+          0.2188097895408163,
+          0.29904735331632654
+        ],
+        "training_mean_turnover_per_day": 0.7397213989932798,
+        "training_mean_cost_bps_per_day": 9.616378186914845,
+        "final_rollout_action_frequencies": [
+          0.306640625,
+          0.205078125,
+          0.203125,
+          0.28515625
+        ],
+        "final_rollout_turnover_per_day": 0.6548330661498024,
+        "final_rollout_cost_bps_per_day": 8.512829859947413,
+        "policy_collapse": false,
+        "final_policy_entropy": 0.9260889291763306,
+        "validation_action_frequencies": [
+          0.2826086956521739,
+          0.03260869565217391,
+          0.07608695652173914,
+          0.6086956521739131
+        ],
+        "validation_turnover_per_day": 0.34235686676052135,
+        "equal_weight_turnover_per_day": 0.013246692872590364,
+        "validation_turnover_vs_equal_weight": 25.844704791859055,
+        "train_minus_validation_sharpe": 1.419166096683406
+      },
+      "model_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\models\\prototype\\961f6c93070e4b9985cff5676a2d316e",
+      "tensorboard_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\runs\\prototype\\961f6c93070e4b9985cff5676a2d316e",
+      "strategy_statistics": {
+        "ppo": {
+          "cumulative_return": 0.018564658953760055,
+          "sharpe": 0.4857088949111606,
+          "sharpe_standard_error": 2.014108934902187,
+          "sharpe_ci_low": -3.0696912805910057,
+          "sharpe_ci_high": 4.437206414752091
+        },
+        "buy_and_hold_btc": {
+          "cumulative_return": 0.31129009070147745,
+          "sharpe": 1.6224620273406902,
+          "sharpe_standard_error": 2.0262314482554715,
+          "sharpe_ci_low": -1.837024171019604,
+          "sharpe_ci_high": 5.666914778008556
+        },
+        "equal_weight_btc_eth": {
+          "cumulative_return": -0.029800200739858892,
+          "sharpe": 0.3048055645161268,
+          "sharpe_standard_error": 2.0108023643933968,
+          "sharpe_ci_low": -2.9842999243054753,
+          "sharpe_ci_high": 4.137899965393633
+        },
+        "buy_and_hold_eth": {
+          "cumulative_return": -0.30153336107433304,
+          "sharpe": -1.1609480929163432,
+          "sharpe_standard_error": 1.9661276470310163,
+          "sharpe_ci_low": -4.247088240575121,
+          "sharpe_ci_high": 2.5738135588317324
+        },
+        "cash": {
+          "cumulative_return": 0.0,
+          "sharpe": null,
+          "sharpe_standard_error": null,
+          "sharpe_ci_low": null,
+          "sharpe_ci_high": null
+        }
+      },
+      "paired_tests": {
+        "buy_and_hold_btc": {
+          "difference": -1.1367531324295297,
+          "standard_error": 1.3008864906480655,
+          "p_value": 0.389
+        },
+        "equal_weight_btc_eth": {
+          "difference": 0.18090333039503387,
+          "standard_error": 1.0160637998971271,
+          "p_value": 0.843
+        },
+        "buy_and_hold_eth": {
+          "difference": 1.646656987827504,
+          "standard_error": 0.8488599496862986,
+          "p_value": 0.079
+        }
+      },
+      "random_nulls": {
+        "uniform": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 1.0,
+          "sharpe_percentiles": {
+            "p05": -2.089653064555064,
+            "p25": -1.0428884422444749,
+            "p50": -0.31500851101263916,
+            "p75": 0.4554031696818468,
+            "p95": 1.5981396387239526
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.38389157505863364,
+            "p25": -0.24939305256914163,
+            "p50": -0.12678836784297992,
+            "p75": 0.014613966676568802,
+            "p95": 0.2554475125760219
+          },
+          "turnover_percentiles": {
+            "p05": 71.02147627149625,
+            "p25": 76.9549062368306,
+            "p50": 80.96414426925826,
+            "p75": 84.90583289336075,
+            "p95": 90.09470540258035
+          },
+          "total_costs_percentiles": {
+            "p05": 0.09232791915294512,
+            "p25": 0.10004137810787975,
+            "p50": 0.10525338755003572,
+            "p75": 0.11037758276136894,
+            "p95": 0.11712311702335444
+          },
+          "policy_sharpe_rank": 0.759,
+          "policy_cumulative_return_rank": 0.758
+        },
+        "matched_switching": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 0.43956043956043955,
+          "sharpe_percentiles": {
+            "p05": -1.59892147163618,
+            "p25": -0.6637126255015805,
+            "p50": 0.0009337396591991712,
+            "p75": 0.644154540452255,
+            "p95": 1.8282632675986539
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.32634733330450727,
+            "p25": -0.18806399117924472,
+            "p50": -0.07527531231363702,
+            "p75": 0.05182348869193044,
+            "p95": 0.3058256761003149
+          },
+          "turnover_percentiles": {
+            "p05": 27.1452068426574,
+            "p25": 32.13229447272941,
+            "p50": 36.122842258014614,
+            "p75": 40.08662954757892,
+            "p95": 46.01934851768109
+          },
+          "total_costs_percentiles": {
+            "p05": 0.03528876889545462,
+            "p25": 0.041771982814548234,
+            "p50": 0.046959694935419016,
+            "p75": 0.05211261841185259,
+            "p95": 0.059825153072985415
+          },
+          "policy_sharpe_rank": 0.69,
+          "policy_cumulative_return_rank": 0.692
+        }
+      },
+      "cost_scenarios": {
+        "fee_only": {
+          "policy": {
+            "annualized_return": 0.11684595324850122,
+            "sharpe": 0.5336767844999031,
+            "sortino": 0.7387260493861675,
+            "max_drawdown": -0.3309779389550802,
+            "turnover": 31.496831741967963,
+            "total_costs": 0.031496831741967955,
+            "time_in_market": 0.717391304347826
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9340979874510742,
+              "sharpe": 1.623810509789279,
+              "sortino": 2.386857570629075,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.111814421020267,
+              "sharpe": 0.30639623240206837,
+              "sortino": 0.41432507432762955,
+              "max_drawdown": -0.3462118928629585,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0012186957442783136,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps": {
+          "policy": {
+            "annualized_return": 0.07570680438048939,
+            "sharpe": 0.4857088949111606,
+            "sortino": 0.6714163201845439,
+            "max_drawdown": -0.33445248327999466,
+            "turnover": 31.496831741967963,
+            "total_costs": 0.04094588126455836,
+            "time_in_market": 0.717391304347826
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9306038345102654,
+              "sharpe": 1.6224620273406902,
+              "sortino": 2.3846533293668766,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11310304976252078,
+              "sharpe": 0.3048055645161268,
+              "sortino": 0.41213877479286604,
+              "max_drawdown": -0.3462264638870718,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0015843044675618076,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7591953456137219,
+              "sharpe": -1.1609480929163432,
+              "sortino": -1.4727397547332655,
+              "max_drawdown": -0.45525796281563957,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps_doubled": {
+          "policy": {
+            "annualized_return": 0.036071494334948224,
+            "sharpe": 0.43772898730549736,
+            "sortino": 0.6042674109069878,
+            "max_drawdown": -0.33791000275512983,
+            "turnover": 31.496831741967963,
+            "total_costs": 0.05039493078714874,
+            "time_in_market": 0.717391304347826
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.927112794786404,
+              "sharpe": 1.6211132194897573,
+              "sortino": 2.3824481215480655,
+              "max_drawdown": -0.2790794116299321,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.1143901318484148,
+              "sharpe": 0.3032151095406396,
+              "sortino": 0.4099530197461724,
+              "max_drawdown": -0.3462410349111852,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0019499131908453018,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7594822006994397,
+              "sharpe": -1.1620706010042277,
+              "sortino": -1.4740618020660168,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz": {
+          "policy": {
+            "annualized_return": -0.13621995079712498,
+            "sharpe": 0.20460514722853135,
+            "sortino": 0.2812021505770698,
+            "max_drawdown": -0.35180868420717415,
+            "turnover": 31.496831741967963,
+            "total_costs": 0.09610531625035149,
+            "time_in_market": 0.717391304347826
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9185440056549359,
+              "sharpe": 1.6177960771592736,
+              "sortino": 2.3770229990250513,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0023374889769327695,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11597449517671934,
+              "sharpe": 0.30117965133827473,
+              "sortino": 0.40718565803015744,
+              "max_drawdown": -0.34623257126451634,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.002401017418940727,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz_daily": {
+          "policy": {
+            "annualized_return": -0.6669107726146646,
+            "sharpe": -1.0000807424329181,
+            "sortino": -1.3249750568011665,
+            "max_drawdown": -0.43549657551689,
+            "turnover": 31.496831741967963,
+            "total_costs": 0.3334030203090356,
+            "time_in_market": 0.717391304347826
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.7338894946148589,
+              "sharpe": 1.5440275498077445,
+              "sortino": 2.2558244662908034,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.01863852564444518,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.15029671353119498,
+              "sharpe": 0.2581377459917754,
+              "sortino": 0.34815311079048733,
+              "max_drawdown": -0.3472364949926666,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.012333419645079636,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "run_id": "15d2ddd1af524cb1a0ef940362da8281",
+      "seed": 13,
+      "config_hash": "768c1399fd89bb0a142641cb47c15c4758acb363bdfbed5aaf2e01877d60d7fc",
+      "experiment_hash": "920e76aa182cdb44b511afce5dbd3f9f43454ccfa499d8fcf764455e518cf93d",
+      "trained_timesteps": 50176,
+      "checkpoint": 50000,
+      "validation_days": 92,
+      "policy": {
+        "annualized_return": 0.4080656253487771,
+        "sharpe": 0.8449614829952099,
+        "sortino": 1.2151090131545659,
+        "max_drawdown": -0.30618260259543306,
+        "turnover": 26.367215326684903,
+        "total_costs": 0.034277379924690383,
+        "time_in_market": 0.5217391304347826
+      },
+      "baselines": {
+        "buy_and_hold_btc": {
+          "annualized_return": 1.9306038345102654,
+          "sharpe": 1.6224620273406902,
+          "sortino": 2.3846533293668766,
+          "max_drawdown": -0.2790794116299318,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "equal_weight_btc_eth": {
+          "annualized_return": -0.11310304976252078,
+          "sharpe": 0.3048055645161268,
+          "sortino": 0.41213877479286604,
+          "max_drawdown": -0.3462264638870718,
+          "turnover": 1.2186957442783135,
+          "total_costs": 0.0015843044675618076,
+          "time_in_market": 1.0
+        },
+        "buy_and_hold_eth": {
+          "annualized_return": -0.7591953456137219,
+          "sharpe": -1.1609480929163432,
+          "sortino": -1.4727397547332655,
+          "max_drawdown": -0.45525796281563957,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "cash": {
+          "annualized_return": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "max_drawdown": 0.0,
+          "turnover": 0.0,
+          "total_costs": 0.0,
+          "time_in_market": 0.0
+        }
+      },
+      "diagnostics": {
+        "action_frequencies": [
+          0.24679129464285715,
+          0.21480389030612246,
+          0.21257174744897958,
+          0.32583306760204084
+        ],
+        "training_mean_turnover_per_day": 0.7225215876364678,
+        "training_mean_cost_bps_per_day": 9.392780639276399,
+        "final_rollout_action_frequencies": [
+          0.2626953125,
+          0.166015625,
+          0.2880859375,
+          0.283203125
+        ],
+        "final_rollout_turnover_per_day": 0.5629113606147745,
+        "final_rollout_cost_bps_per_day": 7.317847687992061,
+        "policy_collapse": false,
+        "final_policy_entropy": 0.7806538939476013,
+        "validation_action_frequencies": [
+          0.4782608695652174,
+          0.0,
+          0.03260869565217391,
+          0.4891304347826087
+        ],
+        "validation_turnover_per_day": 0.28660016659440113,
+        "equal_weight_turnover_per_day": 0.013246692872590364,
+        "validation_turnover_vs_equal_weight": 21.635601379981043,
+        "train_minus_validation_sharpe": 0.6162176871411795
+      },
+      "model_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\models\\prototype\\15d2ddd1af524cb1a0ef940362da8281",
+      "tensorboard_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\runs\\prototype\\15d2ddd1af524cb1a0ef940362da8281",
+      "strategy_statistics": {
+        "ppo": {
+          "cumulative_return": 0.09008688244621692,
+          "sharpe": 0.8449614829952099,
+          "sharpe_standard_error": 2.015970138775279,
+          "sharpe_ci_low": -2.8048795366477313,
+          "sharpe_ci_high": 5.01849604398333
+        },
+        "buy_and_hold_btc": {
+          "cumulative_return": 0.31129009070147745,
+          "sharpe": 1.6224620273406902,
+          "sharpe_standard_error": 2.0262314482554715,
+          "sharpe_ci_low": -1.837024171019604,
+          "sharpe_ci_high": 5.666914778008556
+        },
+        "equal_weight_btc_eth": {
+          "cumulative_return": -0.029800200739858892,
+          "sharpe": 0.3048055645161268,
+          "sharpe_standard_error": 2.0108023643933968,
+          "sharpe_ci_low": -2.9842999243054753,
+          "sharpe_ci_high": 4.137899965393633
+        },
+        "buy_and_hold_eth": {
+          "cumulative_return": -0.30153336107433304,
+          "sharpe": -1.1609480929163432,
+          "sharpe_standard_error": 1.9661276470310163,
+          "sharpe_ci_low": -4.247088240575121,
+          "sharpe_ci_high": 2.5738135588317324
+        },
+        "cash": {
+          "cumulative_return": 0.0,
+          "sharpe": null,
+          "sharpe_standard_error": null,
+          "sharpe_ci_low": null,
+          "sharpe_ci_high": null
+        }
+      },
+      "paired_tests": {
+        "buy_and_hold_btc": {
+          "difference": -0.7775005443454802,
+          "standard_error": 1.1884563596893662,
+          "p_value": 0.538
+        },
+        "equal_weight_btc_eth": {
+          "difference": 0.5401559184790832,
+          "standard_error": 1.0660006776527544,
+          "p_value": 0.657
+        },
+        "buy_and_hold_eth": {
+          "difference": 2.005909575911553,
+          "standard_error": 1.1057023475504593,
+          "p_value": 0.097
+        }
+      },
+      "random_nulls": {
+        "uniform": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 1.0,
+          "sharpe_percentiles": {
+            "p05": -2.089653064555064,
+            "p25": -1.0428884422444749,
+            "p50": -0.31500851101263916,
+            "p75": 0.4554031696818468,
+            "p95": 1.5981396387239526
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.38389157505863364,
+            "p25": -0.24939305256914163,
+            "p50": -0.12678836784297992,
+            "p75": 0.014613966676568802,
+            "p95": 0.2554475125760219
+          },
+          "turnover_percentiles": {
+            "p05": 71.02147627149625,
+            "p25": 76.9549062368306,
+            "p50": 80.96414426925826,
+            "p75": 84.90583289336075,
+            "p95": 90.09470540258035
+          },
+          "total_costs_percentiles": {
+            "p05": 0.09232791915294512,
+            "p25": 0.10004137810787975,
+            "p50": 0.10525338755003572,
+            "p75": 0.11037758276136894,
+            "p95": 0.11712311702335444
+          },
+          "policy_sharpe_rank": 0.84,
+          "policy_cumulative_return_rank": 0.837
+        },
+        "matched_switching": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 0.36630036630036633,
+          "sharpe_percentiles": {
+            "p05": -1.6032011234483792,
+            "p25": -0.6182348308121951,
+            "p50": 0.024186194847448494,
+            "p75": 0.7165440576270221,
+            "p95": 1.7561157323680916
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.3175289548182138,
+            "p25": -0.18232839344904728,
+            "p50": -0.0710590628642804,
+            "p75": 0.06519717226830411,
+            "p95": 0.2927015309122954
+          },
+          "turnover_percentiles": {
+            "p05": 21.29412069344329,
+            "p25": 27.03424877324877,
+            "p50": 30.173011957908145,
+            "p75": 34.13083258010393,
+            "p95": 39.20386214567235
+          },
+          "total_costs_percentiles": {
+            "p05": 0.027682356901476277,
+            "p25": 0.03514452340522341,
+            "p50": 0.0392249155452806,
+            "p75": 0.04437008235413511,
+            "p95": 0.05096502078937406
+          },
+          "policy_sharpe_rank": 0.787,
+          "policy_cumulative_return_rank": 0.783
+        }
+      },
+      "cost_scenarios": {
+        "fee_only": {
+          "policy": {
+            "annualized_return": 0.4530070270247963,
+            "sharpe": 0.8919590705007068,
+            "sortino": 1.2845483548509815,
+            "max_drawdown": -0.30363817592678066,
+            "turnover": 26.367215326684903,
+            "total_costs": 0.026367215326684908,
+            "time_in_market": 0.5217391304347826
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9340979874510742,
+              "sharpe": 1.623810509789279,
+              "sortino": 2.386857570629075,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.111814421020267,
+              "sharpe": 0.30639623240206837,
+              "sortino": 0.41432507432762955,
+              "max_drawdown": -0.3462118928629585,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0012186957442783136,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps": {
+          "policy": {
+            "annualized_return": 0.4080656253487771,
+            "sharpe": 0.8449614829952099,
+            "sortino": 1.2151090131545659,
+            "max_drawdown": -0.30618260259543306,
+            "turnover": 26.367215326684903,
+            "total_costs": 0.034277379924690383,
+            "time_in_market": 0.5217391304347826
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9306038345102654,
+              "sharpe": 1.6224620273406902,
+              "sortino": 2.3846533293668766,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11310304976252078,
+              "sharpe": 0.3048055645161268,
+              "sortino": 0.41213877479286604,
+              "max_drawdown": -0.3462264638870718,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0015843044675618076,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7591953456137219,
+              "sharpe": -1.1609480929163432,
+              "sortino": -1.4727397547332655,
+              "max_drawdown": -0.45525796281563957,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps_doubled": {
+          "policy": {
+            "annualized_return": 0.36450155433218095,
+            "sharpe": 0.7979787229058222,
+            "sortino": 1.1458757795876526,
+            "max_drawdown": -0.30871848097551335,
+            "turnover": 26.367215326684903,
+            "total_costs": 0.04218754452269584,
+            "time_in_market": 0.5217391304347826
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.927112794786404,
+              "sharpe": 1.6211132194897573,
+              "sortino": 2.3824481215480655,
+              "max_drawdown": -0.2790794116299321,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.1143901318484148,
+              "sharpe": 0.3032151095406396,
+              "sortino": 0.4099530197461724,
+              "max_drawdown": -0.3462410349111852,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0019499131908453018,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7594822006994397,
+              "sharpe": -1.1620706010042277,
+              "sortino": -1.4740618020660168,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz": {
+          "policy": {
+            "annualized_return": 0.14561925848880983,
+            "sharpe": 0.5373160467336678,
+            "sortino": 0.7647023801413635,
+            "max_drawdown": -0.3260653799597971,
+            "turnover": 26.367215326684903,
+            "total_costs": 0.08613290598458785,
+            "time_in_market": 0.5217391304347826
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9185440056549359,
+              "sharpe": 1.6177960771592736,
+              "sortino": 2.3770229990250513,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0023374889769327695,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11597449517671934,
+              "sharpe": 0.30117965133827473,
+              "sortino": 0.40718565803015744,
+              "max_drawdown": -0.34623257126451634,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.002401017418940727,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz_daily": {
+          "policy": {
+            "annualized_return": -0.61616170301328,
+            "sharpe": -1.0719032473370531,
+            "sortino": -1.463333545351863,
+            "max_drawdown": -0.40764135728268824,
+            "turnover": 26.367215326684903,
+            "total_costs": 0.3579820960299848,
+            "time_in_market": 0.5217391304347826
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.7338894946148589,
+              "sharpe": 1.5440275498077445,
+              "sortino": 2.2558244662908034,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.01863852564444518,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.15029671353119498,
+              "sharpe": 0.2581377459917754,
+              "sortino": 0.34815311079048733,
+              "max_drawdown": -0.3472364949926666,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.012333419645079636,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "run_id": "e45cb88cc06842f98d14b741be3457bc",
+      "seed": 14,
+      "config_hash": "22f50714f3d4171891c974493710f6c9279b52f0503cf3bb7262a0669a09bd13",
+      "experiment_hash": "920e76aa182cdb44b511afce5dbd3f9f43454ccfa499d8fcf764455e518cf93d",
+      "trained_timesteps": 50176,
+      "checkpoint": 50000,
+      "validation_days": 92,
+      "policy": {
+        "annualized_return": -0.1785799244535873,
+        "sharpe": 0.16564545528211733,
+        "sortino": 0.22475772748937034,
+        "max_drawdown": -0.33289693600915515,
+        "turnover": 22.420214710141707,
+        "total_costs": 0.029146279123184217,
+        "time_in_market": 0.8695652173913043
+      },
+      "baselines": {
+        "buy_and_hold_btc": {
+          "annualized_return": 1.9306038345102654,
+          "sharpe": 1.6224620273406902,
+          "sortino": 2.3846533293668766,
+          "max_drawdown": -0.2790794116299318,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "equal_weight_btc_eth": {
+          "annualized_return": -0.11310304976252078,
+          "sharpe": 0.3048055645161268,
+          "sortino": 0.41213877479286604,
+          "max_drawdown": -0.3462264638870718,
+          "turnover": 1.2186957442783135,
+          "total_costs": 0.0015843044675618076,
+          "time_in_market": 1.0
+        },
+        "buy_and_hold_eth": {
+          "annualized_return": -0.7591953456137219,
+          "sharpe": -1.1609480929163432,
+          "sortino": -1.4727397547332655,
+          "max_drawdown": -0.45525796281563957,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "cash": {
+          "annualized_return": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "max_drawdown": 0.0,
+          "turnover": 0.0,
+          "total_costs": 0.0,
+          "time_in_market": 0.0
+        }
+      },
+      "diagnostics": {
+        "action_frequencies": [
+          0.26267538265306123,
+          0.24256616709183673,
+          0.2594666772959184,
+          0.2352917729591837
+        ],
+        "training_mean_turnover_per_day": 0.6929628230150543,
+        "training_mean_cost_bps_per_day": 9.008516699197694,
+        "final_rollout_action_frequencies": [
+          0.2939453125,
+          0.224609375,
+          0.2314453125,
+          0.25
+        ],
+        "final_rollout_turnover_per_day": 0.5029178541260928,
+        "final_rollout_cost_bps_per_day": 6.537932103639205,
+        "policy_collapse": false,
+        "final_policy_entropy": 0.8156484961509705,
+        "validation_action_frequencies": [
+          0.13043478260869565,
+          0.13043478260869565,
+          0.06521739130434782,
+          0.6739130434782609
+        ],
+        "validation_turnover_per_day": 0.24369798597980116,
+        "equal_weight_turnover_per_day": 0.013246692872590364,
+        "validation_turnover_vs_equal_weight": 18.396892592267562,
+        "train_minus_validation_sharpe": 1.6959385057014722
+      },
+      "model_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\models\\prototype\\e45cb88cc06842f98d14b741be3457bc",
+      "tensorboard_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\runs\\prototype\\e45cb88cc06842f98d14b741be3457bc",
+      "strategy_statistics": {
+        "ppo": {
+          "cumulative_return": -0.04837514313353279,
+          "sharpe": 0.16564545528211733,
+          "sharpe_standard_error": 2.0068099817505245,
+          "sharpe_ci_low": -3.4223088976103617,
+          "sharpe_ci_high": 4.160253893678029
+        },
+        "buy_and_hold_btc": {
+          "cumulative_return": 0.31129009070147745,
+          "sharpe": 1.6224620273406902,
+          "sharpe_standard_error": 2.0262314482554715,
+          "sharpe_ci_low": -1.837024171019604,
+          "sharpe_ci_high": 5.666914778008556
+        },
+        "equal_weight_btc_eth": {
+          "cumulative_return": -0.029800200739858892,
+          "sharpe": 0.3048055645161268,
+          "sharpe_standard_error": 2.0108023643933968,
+          "sharpe_ci_low": -2.9842999243054753,
+          "sharpe_ci_high": 4.137899965393633
+        },
+        "buy_and_hold_eth": {
+          "cumulative_return": -0.30153336107433304,
+          "sharpe": -1.1609480929163432,
+          "sharpe_standard_error": 1.9661276470310163,
+          "sharpe_ci_low": -4.247088240575121,
+          "sharpe_ci_high": 2.5738135588317324
+        },
+        "cash": {
+          "cumulative_return": 0.0,
+          "sharpe": null,
+          "sharpe_standard_error": null,
+          "sharpe_ci_low": null,
+          "sharpe_ci_high": null
+        }
+      },
+      "paired_tests": {
+        "buy_and_hold_btc": {
+          "difference": -1.4568165720585728,
+          "standard_error": 0.3776759379609039,
+          "p_value": 0.002
+        },
+        "equal_weight_btc_eth": {
+          "difference": -0.13916010923400943,
+          "standard_error": 0.2628580931073721,
+          "p_value": 0.656
+        },
+        "buy_and_hold_eth": {
+          "difference": 1.3265935481984605,
+          "standard_error": 0.7314805079762989,
+          "p_value": 0.081
+        }
+      },
+      "random_nulls": {
+        "uniform": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 1.0,
+          "sharpe_percentiles": {
+            "p05": -2.089653064555064,
+            "p25": -1.0428884422444749,
+            "p50": -0.31500851101263916,
+            "p75": 0.4554031696818468,
+            "p95": 1.5981396387239526
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.38389157505863364,
+            "p25": -0.24939305256914163,
+            "p50": -0.12678836784297992,
+            "p75": 0.014613966676568802,
+            "p95": 0.2554475125760219
+          },
+          "turnover_percentiles": {
+            "p05": 71.02147627149625,
+            "p25": 76.9549062368306,
+            "p50": 80.96414426925826,
+            "p75": 84.90583289336075,
+            "p95": 90.09470540258035
+          },
+          "total_costs_percentiles": {
+            "p05": 0.09232791915294512,
+            "p25": 0.10004137810787975,
+            "p50": 0.10525338755003572,
+            "p75": 0.11037758276136894,
+            "p95": 0.11712311702335444
+          },
+          "policy_sharpe_rank": 0.664,
+          "policy_cumulative_return_rank": 0.658
+        },
+        "matched_switching": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 0.29304029304029305,
+          "sharpe_percentiles": {
+            "p05": -1.6471883342808533,
+            "p25": -0.5894251852263273,
+            "p50": 0.05515424010974329,
+            "p75": 0.7449667106189267,
+            "p95": 1.70956656733254
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.31782715939952283,
+            "p25": -0.17331201720447767,
+            "p50": -0.06506277407746205,
+            "p75": 0.07058592632141403,
+            "p95": 0.28454238867026516
+          },
+          "turnover_percentiles": {
+            "p05": 16.29343675309455,
+            "p25": 21.056275101427225,
+            "p50": 24.155614063440964,
+            "p75": 27.3603037719057,
+            "p95": 33.01723859481911
+          },
+          "total_costs_percentiles": {
+            "p05": 0.021181467779022915,
+            "p25": 0.027373157631855397,
+            "p50": 0.03140229828247325,
+            "p75": 0.03556839490347741,
+            "p95": 0.04292241017326484
+          },
+          "policy_sharpe_rank": 0.542,
+          "policy_cumulative_return_rank": 0.537
+        }
+      },
+      "cost_scenarios": {
+        "fee_only": {
+          "policy": {
+            "annualized_return": -0.15633771181242181,
+            "sharpe": 0.19826993758682257,
+            "sortino": 0.2692832802875823,
+            "max_drawdown": -0.33083778790147345,
+            "turnover": 22.420214710141707,
+            "total_costs": 0.02242021471014171,
+            "time_in_market": 0.8695652173913043
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9340979874510742,
+              "sharpe": 1.623810509789279,
+              "sortino": 2.386857570629075,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.111814421020267,
+              "sharpe": 0.30639623240206837,
+              "sortino": 0.41432507432762955,
+              "max_drawdown": -0.3462118928629585,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0012186957442783136,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps": {
+          "policy": {
+            "annualized_return": -0.1785799244535873,
+            "sharpe": 0.16564545528211733,
+            "sortino": 0.22475772748937034,
+            "max_drawdown": -0.33289693600915515,
+            "turnover": 22.420214710141707,
+            "total_costs": 0.029146279123184217,
+            "time_in_market": 0.8695652173913043
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9306038345102654,
+              "sharpe": 1.6224620273406902,
+              "sortino": 2.3846533293668766,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11310304976252078,
+              "sharpe": 0.3048055645161268,
+              "sortino": 0.41213877479286604,
+              "max_drawdown": -0.3462264638870718,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0015843044675618076,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7591953456137219,
+              "sharpe": -1.1609480929163432,
+              "sortino": -1.4727397547332655,
+              "max_drawdown": -0.45525796281563957,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps_doubled": {
+          "policy": {
+            "annualized_return": -0.20024258207109563,
+            "sharpe": 0.13304738925558107,
+            "sortino": 0.18035316935735793,
+            "max_drawdown": -0.33495034212291686,
+            "turnover": 22.420214710141707,
+            "total_costs": 0.03587234353622673,
+            "time_in_market": 0.8695652173913043
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.927112794786404,
+              "sharpe": 1.6211132194897573,
+              "sortino": 2.3824481215480655,
+              "max_drawdown": -0.2790794116299321,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.1143901318484148,
+              "sharpe": 0.3032151095406396,
+              "sortino": 0.4099530197461724,
+              "max_drawdown": -0.3462410349111852,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0019499131908453018,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7594822006994397,
+              "sharpe": -1.1620706010042277,
+              "sortino": -1.4740618020660168,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz": {
+          "policy": {
+            "annualized_return": -0.29523246573723305,
+            "sharpe": -0.01998643857944023,
+            "sortino": -0.026971143192287043,
+            "max_drawdown": -0.3467732874978684,
+            "turnover": 22.420214710141707,
+            "total_costs": 0.06763217178332637,
+            "time_in_market": 0.8695652173913043
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9185440056549359,
+              "sharpe": 1.6177960771592736,
+              "sortino": 2.3770229990250513,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0023374889769327695,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11597449517671934,
+              "sharpe": 0.30117965133827473,
+              "sortino": 0.40718565803015744,
+              "max_drawdown": -0.34623257126451634,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.002401017418940727,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz_daily": {
+          "policy": {
+            "annualized_return": -0.6109998583839937,
+            "sharpe": -0.721110674193006,
+            "sortino": -0.9596143968131958,
+            "max_drawdown": -0.3935332637536215,
+            "turnover": 22.420214710141707,
+            "total_costs": 0.21546087460779292,
+            "time_in_market": 0.8695652173913043
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.7338894946148589,
+              "sharpe": 1.5440275498077445,
+              "sortino": 2.2558244662908034,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.01863852564444518,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.15029671353119498,
+              "sharpe": 0.2581377459917754,
+              "sortino": 0.34815311079048733,
+              "max_drawdown": -0.3472364949926666,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.012333419645079636,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "run_id": "bb1117da4d344fe99655cdc56ae10cad",
+      "seed": 15,
+      "config_hash": "382edecfa46ab075d6dd930c94fda49e530eef5d72ca5072a619f1f54bc68493",
+      "experiment_hash": "920e76aa182cdb44b511afce5dbd3f9f43454ccfa499d8fcf764455e518cf93d",
+      "trained_timesteps": 50176,
+      "checkpoint": 50000,
+      "validation_days": 92,
+      "policy": {
+        "annualized_return": -0.03680245760365414,
+        "sharpe": 0.2657153674872884,
+        "sortino": 0.375205349704382,
+        "max_drawdown": -0.29032030168845147,
+        "turnover": 37.110994512162804,
+        "total_costs": 0.04824429286581164,
+        "time_in_market": 0.4673913043478261
+      },
+      "baselines": {
+        "buy_and_hold_btc": {
+          "annualized_return": 1.9306038345102654,
+          "sharpe": 1.6224620273406902,
+          "sortino": 2.3846533293668766,
+          "max_drawdown": -0.2790794116299318,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "equal_weight_btc_eth": {
+          "annualized_return": -0.11310304976252078,
+          "sharpe": 0.3048055645161268,
+          "sortino": 0.41213877479286604,
+          "max_drawdown": -0.3462264638870718,
+          "turnover": 1.2186957442783135,
+          "total_costs": 0.0015843044675618076,
+          "time_in_market": 1.0
+        },
+        "buy_and_hold_eth": {
+          "annualized_return": -0.7591953456137219,
+          "sharpe": -1.1609480929163432,
+          "sortino": -1.4727397547332655,
+          "max_drawdown": -0.45525796281563957,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "cash": {
+          "annualized_return": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "max_drawdown": 0.0,
+          "turnover": 0.0,
+          "total_costs": 0.0,
+          "time_in_market": 0.0
+        }
+      },
+      "diagnostics": {
+        "action_frequencies": [
+          0.33816964285714285,
+          0.23172433035714285,
+          0.20954241071428573,
+          0.22056361607142858
+        ],
+        "training_mean_turnover_per_day": 0.7111983649106652,
+        "training_mean_cost_bps_per_day": 9.245578743840941,
+        "final_rollout_action_frequencies": [
+          0.365234375,
+          0.22265625,
+          0.1943359375,
+          0.2177734375
+        ],
+        "final_rollout_turnover_per_day": 0.5993178308479692,
+        "final_rollout_cost_bps_per_day": 7.791131801023588,
+        "policy_collapse": false,
+        "final_policy_entropy": 0.8195928335189819,
+        "validation_action_frequencies": [
+          0.532608695652174,
+          0.14130434782608695,
+          0.03260869565217391,
+          0.29347826086956524
+        ],
+        "validation_turnover_per_day": 0.40338037513220437,
+        "equal_weight_turnover_per_day": 0.013246692872590364,
+        "validation_turnover_vs_equal_weight": 30.45140239998062,
+        "train_minus_validation_sharpe": 1.9636172397164642
+      },
+      "model_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\models\\prototype\\bb1117da4d344fe99655cdc56ae10cad",
+      "tensorboard_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\runs\\prototype\\bb1117da4d344fe99655cdc56ae10cad",
+      "strategy_statistics": {
+        "ppo": {
+          "cumulative_return": -0.00940671454441722,
+          "sharpe": 0.2657153674872884,
+          "sharpe_standard_error": 2.0051503997761335,
+          "sharpe_ci_low": -3.446656863511116,
+          "sharpe_ci_high": 4.214301041955206
+        },
+        "buy_and_hold_btc": {
+          "cumulative_return": 0.31129009070147745,
+          "sharpe": 1.6224620273406902,
+          "sharpe_standard_error": 2.0262314482554715,
+          "sharpe_ci_low": -1.837024171019604,
+          "sharpe_ci_high": 5.666914778008556
+        },
+        "equal_weight_btc_eth": {
+          "cumulative_return": -0.029800200739858892,
+          "sharpe": 0.3048055645161268,
+          "sharpe_standard_error": 2.0108023643933968,
+          "sharpe_ci_low": -2.9842999243054753,
+          "sharpe_ci_high": 4.137899965393633
+        },
+        "buy_and_hold_eth": {
+          "cumulative_return": -0.30153336107433304,
+          "sharpe": -1.1609480929163432,
+          "sharpe_standard_error": 1.9661276470310163,
+          "sharpe_ci_low": -4.247088240575121,
+          "sharpe_ci_high": 2.5738135588317324
+        },
+        "cash": {
+          "cumulative_return": 0.0,
+          "sharpe": null,
+          "sharpe_standard_error": null,
+          "sharpe_ci_low": null,
+          "sharpe_ci_high": null
+        }
+      },
+      "paired_tests": {
+        "buy_and_hold_btc": {
+          "difference": -1.356746659853402,
+          "standard_error": 0.9404979392389545,
+          "p_value": 0.175
+        },
+        "equal_weight_btc_eth": {
+          "difference": -0.03909019702883832,
+          "standard_error": 0.9342225969506545,
+          "p_value": 0.981
+        },
+        "buy_and_hold_eth": {
+          "difference": 1.4266634604036317,
+          "standard_error": 1.1570085270999984,
+          "p_value": 0.256
+        }
+      },
+      "random_nulls": {
+        "uniform": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 1.0,
+          "sharpe_percentiles": {
+            "p05": -2.089653064555064,
+            "p25": -1.0428884422444749,
+            "p50": -0.31500851101263916,
+            "p75": 0.4554031696818468,
+            "p95": 1.5981396387239526
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.38389157505863364,
+            "p25": -0.24939305256914163,
+            "p50": -0.12678836784297992,
+            "p75": 0.014613966676568802,
+            "p95": 0.2554475125760219
+          },
+          "turnover_percentiles": {
+            "p05": 71.02147627149625,
+            "p25": 76.9549062368306,
+            "p50": 80.96414426925826,
+            "p75": 84.90583289336075,
+            "p95": 90.09470540258035
+          },
+          "total_costs_percentiles": {
+            "p05": 0.09232791915294512,
+            "p25": 0.10004137810787975,
+            "p50": 0.10525338755003572,
+            "p75": 0.11037758276136894,
+            "p95": 0.11712311702335444
+          },
+          "policy_sharpe_rank": 0.696,
+          "policy_cumulative_return_rank": 0.717
+        },
+        "matched_switching": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 0.5128205128205129,
+          "sharpe_percentiles": {
+            "p05": -1.6753553324641368,
+            "p25": -0.7331322360785495,
+            "p50": -0.04046412239510777,
+            "p75": 0.6146980866531059,
+            "p95": 1.7656503931322323
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.33204663248177946,
+            "p25": -0.1983877264310179,
+            "p50": -0.08157182132604712,
+            "p75": 0.04593578474127955,
+            "p95": 0.30033374799531287
+          },
+          "turnover_percentiles": {
+            "p05": 32.20338770073652,
+            "p25": 38.13421523876184,
+            "p50": 42.164571116236324,
+            "p75": 46.149335310819595,
+            "p95": 51.350121732453424
+          },
+          "total_costs_percentiles": {
+            "p05": 0.04186440401095748,
+            "p25": 0.049574479810390384,
+            "p50": 0.054813942451107225,
+            "p75": 0.05999413590406547,
+            "p95": 0.06675515825218943
+          },
+          "policy_sharpe_rank": 0.622,
+          "policy_cumulative_return_rank": 0.655
+        }
+      },
+      "cost_scenarios": {
+        "fee_only": {
+          "policy": {
+            "annualized_return": 0.006749443468472672,
+            "sharpe": 0.33381927447032494,
+            "sortino": 0.4724359303664326,
+            "max_drawdown": -0.28710666323765166,
+            "turnover": 37.110994512162804,
+            "total_costs": 0.03711099451216281,
+            "time_in_market": 0.4673913043478261
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9340979874510742,
+              "sharpe": 1.623810509789279,
+              "sortino": 2.386857570629075,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.111814421020267,
+              "sharpe": 0.30639623240206837,
+              "sortino": 0.41432507432762955,
+              "max_drawdown": -0.3462118928629585,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0012186957442783136,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps": {
+          "policy": {
+            "annualized_return": -0.03680245760365414,
+            "sharpe": 0.2657153674872884,
+            "sortino": 0.375205349704382,
+            "max_drawdown": -0.29032030168845147,
+            "turnover": 37.110994512162804,
+            "total_costs": 0.04824429286581164,
+            "time_in_market": 0.4673913043478261
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9306038345102654,
+              "sharpe": 1.6224620273406902,
+              "sortino": 2.3846533293668766,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11310304976252078,
+              "sharpe": 0.3048055645161268,
+              "sortino": 0.41213877479286604,
+              "max_drawdown": -0.3462264638870718,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0015843044675618076,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7591953456137219,
+              "sharpe": -1.1609480929163432,
+              "sortino": -1.4727397547332655,
+              "max_drawdown": -0.45525796281563957,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps_doubled": {
+          "policy": {
+            "annualized_return": -0.07848315801715978,
+            "sharpe": 0.197566698881413,
+            "sortino": 0.278344642548417,
+            "max_drawdown": -0.2935204082872058,
+            "turnover": 37.110994512162804,
+            "total_costs": 0.059377591219460485,
+            "time_in_market": 0.4673913043478261
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.927112794786404,
+              "sharpe": 1.6211132194897573,
+              "sortino": 2.3824481215480655,
+              "max_drawdown": -0.2790794116299321,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.1143901318484148,
+              "sharpe": 0.3032151095406396,
+              "sortino": 0.4099530197461724,
+              "max_drawdown": -0.3462410349111852,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0019499131908453018,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7594822006994397,
+              "sharpe": -1.1620706010042277,
+              "sortino": -1.4740618020660168,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz": {
+          "policy": {
+            "annualized_return": -0.24431212810045608,
+            "sharpe": -0.11019366659456359,
+            "sortino": -0.1539840577805375,
+            "max_drawdown": -0.3097791396019898,
+            "turnover": 37.110994512162804,
+            "total_costs": 0.10922152180432806,
+            "time_in_market": 0.4673913043478261
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9185440056549359,
+              "sharpe": 1.6177960771592736,
+              "sortino": 2.3770229990250513,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0023374889769327695,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11597449517671934,
+              "sharpe": 0.30117965133827473,
+              "sortino": 0.40718565803015744,
+              "max_drawdown": -0.34623257126451634,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.002401017418940727,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz_daily": {
+          "policy": {
+            "annualized_return": -0.7637211743028994,
+            "sharpe": -1.8560337253802177,
+            "sortino": -2.3684124995286906,
+            "max_drawdown": -0.43617123572711547,
+            "turnover": 37.110994512162804,
+            "total_costs": 0.39718230164783186,
+            "time_in_market": 0.4673913043478261
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.7338894946148589,
+              "sharpe": 1.5440275498077445,
+              "sortino": 2.2558244662908034,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.01863852564444518,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.15029671353119498,
+              "sharpe": 0.2581377459917754,
+              "sortino": 0.34815311079048733,
+              "max_drawdown": -0.3472364949926666,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.012333419645079636,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        }
+      }
+    },
+    {
+      "run_id": "2240ed6541924688bcd930e60ab2b9c1",
+      "seed": 16,
+      "config_hash": "675c9fb417d87fd0833e839b4fdae34b35d25b2df28ca60f8275fc93ea8e7210",
+      "experiment_hash": "920e76aa182cdb44b511afce5dbd3f9f43454ccfa499d8fcf764455e518cf93d",
+      "trained_timesteps": 50176,
+      "checkpoint": 50000,
+      "validation_days": 92,
+      "policy": {
+        "annualized_return": 0.6374981227967296,
+        "sharpe": 1.041488115049138,
+        "sortino": 1.5201481302371322,
+        "max_drawdown": -0.2573183603975454,
+        "turnover": 38.29023581474161,
+        "total_costs": 0.04977730655916408,
+        "time_in_market": 0.6521739130434783
+      },
+      "baselines": {
+        "buy_and_hold_btc": {
+          "annualized_return": 1.9306038345102654,
+          "sharpe": 1.6224620273406902,
+          "sortino": 2.3846533293668766,
+          "max_drawdown": -0.2790794116299318,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "equal_weight_btc_eth": {
+          "annualized_return": -0.11310304976252078,
+          "sharpe": 0.3048055645161268,
+          "sortino": 0.41213877479286604,
+          "max_drawdown": -0.3462264638870718,
+          "turnover": 1.2186957442783135,
+          "total_costs": 0.0015843044675618076,
+          "time_in_market": 1.0
+        },
+        "buy_and_hold_eth": {
+          "annualized_return": -0.7591953456137219,
+          "sharpe": -1.1609480929163432,
+          "sortino": -1.4727397547332655,
+          "max_drawdown": -0.45525796281563957,
+          "turnover": 1.0,
+          "total_costs": 0.0013,
+          "time_in_market": 1.0
+        },
+        "cash": {
+          "annualized_return": 0.0,
+          "sharpe": null,
+          "sortino": null,
+          "max_drawdown": 0.0,
+          "turnover": 0.0,
+          "total_costs": 0.0,
+          "time_in_market": 0.0
+        }
+      },
+      "diagnostics": {
+        "action_frequencies": [
+          0.2168765943877551,
+          0.2159000318877551,
+          0.21422592474489796,
+          0.35299744897959184
+        ],
+        "training_mean_turnover_per_day": 0.7314416454633896,
+        "training_mean_cost_bps_per_day": 9.508741391026403,
+        "final_rollout_action_frequencies": [
+          0.2861328125,
+          0.19140625,
+          0.15625,
+          0.3662109375
+        ],
+        "final_rollout_turnover_per_day": 0.55867643073883,
+        "final_rollout_cost_bps_per_day": 7.262793599604772,
+        "policy_collapse": false,
+        "final_policy_entropy": 0.823834240436554,
+        "validation_action_frequencies": [
+          0.34782608695652173,
+          0.08695652173913043,
+          0.13043478260869565,
+          0.43478260869565216
+        ],
+        "validation_turnover_per_day": 0.41619821537762614,
+        "equal_weight_turnover_per_day": 0.013246692872590364,
+        "validation_turnover_vs_equal_weight": 31.41902808351587,
+        "train_minus_validation_sharpe": 1.2633946424891134
+      },
+      "model_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\models\\prototype\\2240ed6541924688bcd930e60ab2b9c1",
+      "tensorboard_dir": "D:\\Dev\\Crypto-Financial-Advisor\\runs\\fold1-prototype-v1\\runs\\prototype\\2240ed6541924688bcd930e60ab2b9c1",
+      "strategy_statistics": {
+        "ppo": {
+          "cumulative_return": 0.13236203506138533,
+          "sharpe": 1.041488115049138,
+          "sharpe_standard_error": 2.0121392648989302,
+          "sharpe_ci_low": -2.5808273166472677,
+          "sharpe_ci_high": 5.226963563494838
+        },
+        "buy_and_hold_btc": {
+          "cumulative_return": 0.31129009070147745,
+          "sharpe": 1.6224620273406902,
+          "sharpe_standard_error": 2.0262314482554715,
+          "sharpe_ci_low": -1.837024171019604,
+          "sharpe_ci_high": 5.666914778008556
+        },
+        "equal_weight_btc_eth": {
+          "cumulative_return": -0.029800200739858892,
+          "sharpe": 0.3048055645161268,
+          "sharpe_standard_error": 2.0108023643933968,
+          "sharpe_ci_low": -2.9842999243054753,
+          "sharpe_ci_high": 4.137899965393633
+        },
+        "buy_and_hold_eth": {
+          "cumulative_return": -0.30153336107433304,
+          "sharpe": -1.1609480929163432,
+          "sharpe_standard_error": 1.9661276470310163,
+          "sharpe_ci_low": -4.247088240575121,
+          "sharpe_ci_high": 2.5738135588317324
+        },
+        "cash": {
+          "cumulative_return": 0.0,
+          "sharpe": null,
+          "sharpe_standard_error": null,
+          "sharpe_ci_low": null,
+          "sharpe_ci_high": null
+        }
+      },
+      "paired_tests": {
+        "buy_and_hold_btc": {
+          "difference": -0.5809739122915522,
+          "standard_error": 1.558839507459096,
+          "p_value": 0.704
+        },
+        "equal_weight_btc_eth": {
+          "difference": 0.7366825505330111,
+          "standard_error": 1.4796570577786756,
+          "p_value": 0.653
+        },
+        "buy_and_hold_eth": {
+          "difference": 2.202436207965481,
+          "standard_error": 1.5064869082641656,
+          "p_value": 0.214
+        }
+      },
+      "random_nulls": {
+        "uniform": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 1.0,
+          "sharpe_percentiles": {
+            "p05": -2.089653064555064,
+            "p25": -1.0428884422444749,
+            "p50": -0.31500851101263916,
+            "p75": 0.4554031696818468,
+            "p95": 1.5981396387239526
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.38389157505863364,
+            "p25": -0.24939305256914163,
+            "p50": -0.12678836784297992,
+            "p75": 0.014613966676568802,
+            "p95": 0.2554475125760219
+          },
+          "turnover_percentiles": {
+            "p05": 71.02147627149625,
+            "p25": 76.9549062368306,
+            "p50": 80.96414426925826,
+            "p75": 84.90583289336075,
+            "p95": 90.09470540258035
+          },
+          "total_costs_percentiles": {
+            "p05": 0.09232791915294512,
+            "p25": 0.10004137810787975,
+            "p50": 0.10525338755003572,
+            "p75": 0.11037758276136894,
+            "p95": 0.11712311702335444
+          },
+          "policy_sharpe_rank": 0.878,
+          "policy_cumulative_return_rank": 0.876
+        },
+        "matched_switching": {
+          "draws": 1000,
+          "seed": 0,
+          "switch_probability": 0.5274725274725275,
+          "sharpe_percentiles": {
+            "p05": -1.7078527143863393,
+            "p25": -0.7191938016006912,
+            "p50": -0.08876649339397068,
+            "p75": 0.5969519877456745,
+            "p95": 1.7614166431009566
+          },
+          "cumulative_return_percentiles": {
+            "p05": -0.3329528318071217,
+            "p25": -0.19737627511059758,
+            "p50": -0.08856904916564101,
+            "p75": 0.041425131490791224,
+            "p95": 0.29272194761007775
+          },
+          "turnover_percentiles": {
+            "p05": 33.21634371121584,
+            "p25": 39.118455835963616,
+            "p50": 43.2001530605003,
+            "p75": 47.15516164103819,
+            "p95": 53.09284695426724
+          },
+          "total_costs_percentiles": {
+            "p05": 0.04318124682458059,
+            "p25": 0.050853992586752696,
+            "p50": 0.05616019897865038,
+            "p75": 0.061301710133349646,
+            "p95": 0.06902070104054742
+          },
+          "policy_sharpe_rank": 0.848,
+          "policy_cumulative_return_rank": 0.848
+        }
+      },
+      "cost_scenarios": {
+        "fee_only": {
+          "policy": {
+            "annualized_return": 0.7139454582197615,
+            "sharpe": 1.1048075426036166,
+            "sortino": 1.615926552108303,
+            "max_drawdown": -0.25281586448923765,
+            "turnover": 38.29023581474161,
+            "total_costs": 0.03829023581474161,
+            "time_in_market": 0.6521739130434783
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9340979874510742,
+              "sharpe": 1.623810509789279,
+              "sortino": 2.386857570629075,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.111814421020267,
+              "sharpe": 0.30639623240206837,
+              "sortino": 0.41432507432762955,
+              "max_drawdown": -0.3462118928629585,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0012186957442783136,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps": {
+          "policy": {
+            "annualized_return": 0.6374981227967296,
+            "sharpe": 1.041488115049138,
+            "sortino": 1.5201481302371322,
+            "max_drawdown": -0.2573183603975454,
+            "turnover": 38.29023581474161,
+            "total_costs": 0.04977730655916408,
+            "time_in_market": 0.6521739130434783
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9306038345102654,
+              "sharpe": 1.6224620273406902,
+              "sortino": 2.3846533293668766,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11310304976252078,
+              "sharpe": 0.3048055645161268,
+              "sortino": 0.41213877479286604,
+              "max_drawdown": -0.3462264638870718,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0015843044675618076,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7591953456137219,
+              "sharpe": -1.1609480929163432,
+              "sortino": -1.4727397547332655,
+              "max_drawdown": -0.45525796281563957,
+              "turnover": 1.0,
+              "total_costs": 0.0013,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "fixed_bps_doubled": {
+          "policy": {
+            "annualized_return": 0.5644381973664114,
+            "sharpe": 0.9782113336661831,
+            "sortino": 1.4248113569084664,
+            "max_drawdown": -0.2617950539421141,
+            "turnover": 38.29023581474161,
+            "total_costs": 0.06126437730358658,
+            "time_in_market": 0.6521739130434783
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.927112794786404,
+              "sharpe": 1.6211132194897573,
+              "sortino": 2.3824481215480655,
+              "max_drawdown": -0.2790794116299321,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.1143901318484148,
+              "sharpe": 0.3032151095406396,
+              "sortino": 0.4099530197461724,
+              "max_drawdown": -0.3462410349111852,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.0019499131908453018,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7594822006994397,
+              "sharpe": -1.1620706010042277,
+              "sortino": -1.4740618020660168,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.0016,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz": {
+          "policy": {
+            "annualized_return": 0.2911128270190571,
+            "sharpe": 0.7126274864625206,
+            "sortino": 1.030537923503897,
+            "max_drawdown": -0.2776761625187506,
+            "turnover": 38.29023581474161,
+            "total_costs": 0.10952552354712312,
+            "time_in_market": 0.6521739130434783
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.9185440056549359,
+              "sharpe": 1.6177960771592736,
+              "sortino": 2.3770229990250513,
+              "max_drawdown": -0.2790794116299318,
+              "turnover": 1.0,
+              "total_costs": 0.0023374889769327695,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.11597449517671934,
+              "sharpe": 0.30117965133827473,
+              "sortino": 0.40718565803015744,
+              "max_drawdown": -0.34623257126451634,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.002401017418940727,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        },
+        "corwin_schultz_daily": {
+          "policy": {
+            "annualized_return": -0.6724300458172237,
+            "sharpe": -1.087276259867871,
+            "sortino": -1.46724867879804,
+            "max_drawdown": -0.3967637184997117,
+            "turnover": 38.29023581474161,
+            "total_costs": 0.4506871044350165,
+            "time_in_market": 0.6521739130434783
+          },
+          "baselines": {
+            "buy_and_hold_btc": {
+              "annualized_return": 1.7338894946148589,
+              "sharpe": 1.5440275498077445,
+              "sortino": 2.2558244662908034,
+              "max_drawdown": -0.2790794116299319,
+              "turnover": 1.0,
+              "total_costs": 0.01863852564444518,
+              "time_in_market": 1.0
+            },
+            "equal_weight_btc_eth": {
+              "annualized_return": -0.15029671353119498,
+              "sharpe": 0.2581377459917754,
+              "sortino": 0.34815311079048733,
+              "max_drawdown": -0.3472364949926666,
+              "turnover": 1.2186957442783135,
+              "total_costs": 0.012333419645079636,
+              "time_in_market": 1.0
+            },
+            "buy_and_hold_eth": {
+              "annualized_return": -0.7589082347182212,
+              "sharpe": -1.1598249058743317,
+              "sortino": -1.4714163625337808,
+              "max_drawdown": -0.4552579628156397,
+              "turnover": 1.0,
+              "total_costs": 0.001,
+              "time_in_market": 1.0
+            },
+            "cash": {
+              "annualized_return": 0.0,
+              "sharpe": null,
+              "sortino": null,
+              "max_drawdown": 0.0,
+              "turnover": 0.0,
+              "total_costs": 0.0,
+              "time_in_market": 0.0
+            }
+          }
+        }
+      }
+    }
+  ],
+  "baselines": {
+    "buy_and_hold_btc": {
+      "annualized_return": 1.9306038345102654,
+      "sharpe": 1.6224620273406902,
+      "sortino": 2.3846533293668766,
+      "max_drawdown": -0.2790794116299318,
+      "turnover": 1.0,
+      "total_costs": 0.0013,
+      "time_in_market": 1.0
+    },
+    "equal_weight_btc_eth": {
+      "annualized_return": -0.11310304976252078,
+      "sharpe": 0.3048055645161268,
+      "sortino": 0.41213877479286604,
+      "max_drawdown": -0.3462264638870718,
+      "turnover": 1.2186957442783135,
+      "total_costs": 0.0015843044675618076,
+      "time_in_market": 1.0
+    },
+    "buy_and_hold_eth": {
+      "annualized_return": -0.7591953456137219,
+      "sharpe": -1.1609480929163432,
+      "sortino": -1.4727397547332655,
+      "max_drawdown": -0.45525796281563957,
+      "turnover": 1.0,
+      "total_costs": 0.0013,
+      "time_in_market": 1.0
+    },
+    "cash": {
+      "annualized_return": 0.0,
+      "sharpe": null,
+      "sortino": null,
+      "max_drawdown": 0.0,
+      "turnover": 0.0,
+      "total_costs": 0.0,
+      "time_in_market": 0.0
+    }
+  },
+  "median_iqr": {
+    "annualized_return": {
+      "median": 0.019452173388417628,
+      "q25": -0.29342204161898167,
+      "q75": 0.34312693212058254,
+      "iqr": 0.6365489737395642
+    },
+    "sharpe": {
+      "median": 0.37571213119922453,
+      "q25": -0.13725363044244884,
+      "q75": 0.7654111717954863,
+      "iqr": 0.9026648022379352
+    },
+    "sortino": {
+      "median": 0.523310834944463,
+      "q25": -0.1791899090936105,
+      "q75": 1.0974271895727976,
+      "iqr": 1.276617098666408
+    },
+    "max_drawdown": {
+      "median": -0.30995444834990926,
+      "q25": -0.3254958512163574,
+      "q75": -0.27110027273285564,
+      "iqr": 0.05439557848350174
+    },
+    "turnover": {
+      "median": 36.09716759971411,
+      "q25": 27.649619430505666,
+      "q75": 38.88942062539729,
+      "iqr": 11.239801194891626
+    },
+    "total_costs": {
+      "median": 0.04692631787962834,
+      "q25": 0.03594450525965738,
+      "q75": 0.05055624681301649,
+      "iqr": 0.014611741553359106
+    },
+    "time_in_market": {
+      "median": 0.5380434782608696,
+      "q25": 0.45108695652173914,
+      "q75": 0.7010869565217391,
+      "iqr": 0.25
+    }
+  },
+  "failures": []
+}

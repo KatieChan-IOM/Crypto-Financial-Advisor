@@ -585,6 +585,16 @@ of them can be fitted to the sealed path.
   from the mean replacement behind the ranking), so passing it is not
   guaranteed by construction. Direction consistency is checked against the
   Shapley sign, not assumed from the template.
+- **Hyper-parameter tuning (added 6/12/2026).** Only the learning rate
+  (1e-4 or 3e-4) and the entropy coefficient (0, 0.01 or 0.03) are tuned:
+  they govern how fast and how widely the policy explores, and with about
+  580 training days per fold a wider search would mostly fit noise. The six
+  combinations are tried after the reward variant and the overtrading
+  control are fixed, with ten seeds on each development fold (240 runs),
+  and chosen by the selection rule above; if none beats the defaults by
+  more than its bootstrap interval, the defaults stay. Every combination is
+  a trial in the ledger and counts in the deflated Sharpe ratio. All other
+  PPO settings stay at `configs/proto.yaml` (Preliminary Report, Table J.1).
 - **Timing assumption.** Binance daily bars close at 00:00 UTC, the same
   instant the next bar opens, so the primary next-open fill is
   instantaneous execution at the close. The one-day delay (open of t+2) is
